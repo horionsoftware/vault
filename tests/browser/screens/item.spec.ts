@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 
+import type { Fields } from '../../../src/vault/items'
 import { choose, field, fill, names, open, PASSWORD, press, search, stand, test, title } from '../hands'
 import { LOGINS, OTHERS } from '../logins'
 import { again, answer, calls, chooseIn, dialog, kept, pick, section, toast, values } from './rows'
@@ -277,6 +278,38 @@ test('what stood in a field before is under earlier values', async ({ page }) =>
   await press(page, 'Back')
   await expect(title(page)).toHaveText('View login')
 })
+
+/** Each way to something of an item, and what is there after the main password. */
+const WAYS: Record<string, [go: (page: Page) => Promise<void>, isThere: (page: Page) => Promise<void>]> = {
+  open: [(page) => page.getByRole('button', { name: 'Bank 40291177', exact: true }).click(), (page) => expect(title(page)).toHaveText('View login')],
+  'open out of the search': [(page) => search(page).fill('bank').then(() => search(page).press('Enter')), (page) => expect(title(page)).toHaveText('View login')],
+  'copy the password': [(page) => choose(page, 'Copy, Bank', 'Copy password'), (page) => expect(toast(page)).toHaveText('Password copied')],
+  'copy the code': [(page) => choose(page, 'Copy, Bank', 'Copy verification code'), (page) => expect(toast(page)).toHaveText('Verification code copied')],
+  'copy a note': [(page) => press(page, 'Copy note, Wi-Fi'), (page) => expect(toast(page)).toHaveText('Note copied')],
+  'copy an address': [(page) => choose(page, 'Copy, Me', 'Copy address'), (page) => expect(toast(page)).toHaveText('Address copied')],
+  edit: [(page) => choose(page, 'More, Bank', 'Edit'), (page) => expect(title(page)).toHaveText('Edit login')],
+  clone: [(page) => choose(page, 'More, Bank', 'Clone'), (page) => expect(field(page, 'Item name')).toHaveValue('Bank - Clone')],
+  delete: [(page) => choose(page, 'More, Bank', 'Delete'), (page) => expect(dialog(page)).toContainText('Move it to the trash?')],
+}
+for (const [way, [go, isThere]] of Object.entries(WAYS)) {
+  test(`an item that asks for the main password does so before it gives anything away: ${way}`, async ({ page }) => {
+    const asking = (fields?: Fields) => ({ ...fields, reprompt: true })
+    await stand(page, '/?tab', { bank: asking(LOGINS.bank), wifi: asking(LOGINS.wifi), me: asking(OTHERS.me) })
+    await go(page)
+    await expect(again(page)).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(search(page)).toBeVisible()
+    expect(await calls(page), 'nothing left the vault').toEqual([])
+    await go(page)
+    await again(page).fill('not this one')
+    await answer(page, 'OK')
+    await expect(page.getByRole('alert')).toHaveText(/^Wrong password/)
+    await again(page).fill(PASSWORD)
+    await answer(page, 'OK')
+    await isThere(page)
+  })
+}
 
 test('the wish for the main password is a tick in the form, and what a row shows can be copied without it', async ({ page }) => {
   await stand(page, '/?tab', { bank: LOGINS.bank! })

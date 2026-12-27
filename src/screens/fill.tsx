@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 
 import { code } from '../vault/code'
 import type { Entry } from '../vault/entry'
+import { detailOf } from '../vault/kinds'
 import type { Item } from '../vault/shown'
 import { groupOf, isBlocked } from '../vault/site'
 import { useHere } from './here'
@@ -35,12 +36,12 @@ export const useConfirm = () => {
   }
 }
 
-/** Copies a value of an item, for a verification code the one of this moment. */
+/** Copies a value of an item, for a verification code the one of this moment. What the list shows of it anyway needs no main password. */
 export const useCopyOf = () => {
   const copy = useCopy()
   const confirm = useConfirm()
-  return async (entry: Entry, { what, text, secret = false }: { what: string, text: string, secret?: boolean }) => {
-    if (secret && !(await confirm(entry))) return
+  return async (entry: Entry, { what, text }: { what: string, text: string }) => {
+    if (text !== detailOf(entry) && !(await confirm(entry))) return
     await copy(what === 'Verification code' ? await code(text).then((now) => now.code, () => text) : text, what)
   }
 }

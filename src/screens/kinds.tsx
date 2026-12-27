@@ -1,7 +1,7 @@
 import { CreditCard, FileText, Globe, IdCard, KeyRound, type LucideIcon, StickyNote } from 'lucide-preact'
 
 import type { Entry } from '../vault/entry'
-import { isSecret, labelOf, wholeAddress } from '../vault/kinds'
+import { labelOf, wholeAddress } from '../vault/kinds'
 import type { Item } from '../vault/shown'
 import { useHere } from './here'
 
@@ -31,12 +31,12 @@ export const Face = ({ item: { entry } }: { item: Item }) => {
   return <span class="kind">{icons && iconOf && website ? <img src={iconOf(website)} alt="" /> : <Icon aria-hidden />}</span>
 }
 
-type Value = { what: string, text: string, secret?: boolean }
+type Value = { what: string, text: string }
 /** What can be copied of an item from the list. */
 export const copiesOf = ({ type, username, password, code, notes, parts }: Entry): Value[] => {
-  const part = (name: string) => ({ what: labelOf(name), text: parts[name], secret: isSecret(name) })
-  const all: Record<string, (Omit<Value, 'text'> & { text?: string })[]> = {
-    login: [{ what: 'Username', text: username }, { what: 'Password', text: password, secret: true }, { what: 'Verification code', text: code, secret: true }],
+  const part = (name: string) => ({ what: labelOf(name), text: parts[name] })
+  const all: Record<string, { what: string, text?: string }[]> = {
+    login: [{ what: 'Username', text: username }, { what: 'Password', text: password }, { what: 'Verification code', text: code }],
     card: [part('number'), part('code')],
     identity: [part('username'), part('email'), part('phone'), { what: 'Address', text: wholeAddress(parts) }],
     note: [{ what: 'Note', text: notes }],
