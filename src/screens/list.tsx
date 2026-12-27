@@ -18,13 +18,13 @@ const ROWS = 100
 
 /** Opens the form of a new item, or goes on with one that was left unfinished here. */
 export const useAdd = () => {
-  const { host: { page }, items, draft, keep, go } = useHere()
+  const { host: { page }, items, filter: { folder }, draft, keep, go } = useHere()
   return async (type: string, from?: Fields) => {
     const origin = page && new URL(page.href).origin
     const left = draft.findLast((one) => !from && one.after.type === type && one.origin === origin && !items.some(({ id }) => id === one.id))
     const id = left?.id ?? newId()
     if (!left) {
-      const entry = toEntry({ type, ...from })
+      const entry = toEntry({ type, ...(from ?? (folder ? { folder } : {})) })
       const start = from || type !== 'login' ? entry : { ...entry, name: page && hostOf(page.href), sites: [{ address: origin ?? '' }] }
       await keep(id, { id, before: start, after: start, origin })
     }
@@ -33,16 +33,16 @@ export const useAdd = () => {
 }
 
 export const List = ({ isAway }: { isAway: boolean }) => {
-  const { host: { page, left, leave }, items, folders, settings, choose, ask, go } = useHere()
+  const { host: { page, left, leave }, items, folders, filter, setFilter, isWide, settings, choose, ask, go } = useHere()
   const { canFill } = useFill()
   const confirm = useConfirm()
   const add = useAdd()
   const [query, setQuery] = useState(left?.query ?? '')
-  const [folder, setFolder] = useState(left?.folder)
-  const [type, setType] = useState(left?.type)
   const [rows, setRows] = useState(ROWS)
   const search = useRef<HTMLInputElement>(null)
   const body = useRef<HTMLDivElement>(null)
+  const { folder, type } = filter
+  const isFavourite = isWide && filter.isFavourite
 
   useLayoutEffect(() => {
     // on a phone that would put a keyboard over half of the list
@@ -54,21 +54,22 @@ export const List = ({ isAway }: { isAway: boolean }) => {
     body.current!.scrollTop = 0
     setRows(ROWS)
     leave?.({ query, folder, type })
-  }, [query, folder, type])
+  }, [query, filter])
 
   const { cards, identities, rule, closed, chips: hasChips, blocked } = settings
   const all = useMemo(() => items.filter(({ deleted }) => !deleted), [items])
   const words = plain(query).trim().split(/\s+/)
-  const isFiltered = folder !== undefined || type !== undefined
+  const isFiltered = folder !== undefined || type !== undefined || isFavourite
   const found = all.filter(({ entry, text }) =>
-    (folder === undefined || (entry.folder ?? '') === folder) && (type === undefined || entry.type === type) && words.every((word) => text.includes(word)))
+    (folder === undefined || (entry.folder ?? '') === folder) && (type === undefined || entry.type === type) && (!isFavourite || entry.favourite) &&
+    words.every((word) => text.includes(word)))
 
   const fitting = useMemo(() => {
     const isWanted = ({ entry }: Item) => canFill(entry) && (entry.type === 'card' ? cards : entry.type === 'identity' ? identities : true)
     return page ? suggested(all, page, rule).filter(isWanted) : []
   }, [all, page, settings])
   const suggestions = fitting.filter((item) => found.includes(item))
-  const favourites = found.filter((item) => item.entry.favourite && !suggestions.includes(item))
+  const favourites = isFavourite ? [] : found.filter((item) => item.entry.favourite && !suggestions.includes(item))
   /** What Enter in the search opens. */
   const chosen = query ? found[0] : undefined
   const open = async ({ id, entry }: Item) => (await confirm(entry)) && go(`item/${id}`)
@@ -145,20 +146,20 @@ export const List = ({ isAway }: { isAway: boolean }) => {
           {/* the row that is lit, for those who only hear it */}
           <span id="chosen" class="unseen" aria-live="polite">{chosen ? `${chosen.name} ${chosen.detail}` : query && 'Nothing found'}</span>
         </form>
-        <Press icon={SlidersHorizontal} label="Filters" aria-expanded={hasChips} class={!hasChips && isFiltered ? 'icon dot' : 'icon'} onClick={() => void choose({ chips: !hasChips })} />
-        {hasChips && (
+        {!isWide && <Press icon={SlidersHorizontal} label="Filters" aria-expanded={hasChips} class={!hasChips && isFiltered ? 'icon dot' : 'icon'} onClick={() => void choose({ chips: !hasChips })} />}
+        {!isWide && hasChips && (
           <div class="chips">
-            <Chip name="Folder" icon={<FolderClosed aria-hidden />} value={folder === '' ? 'No folder' : folder} clear={() => setFolder(undefined)}>
+            <Chip name="Folder" icon={<FolderClosed aria-hidden />} value={folder === '' ? 'No folder' : folder} clear={() => setFilter({ type })}>
               {folders.map((name) => (
-                <Choice key={name} icon={FolderClosed} act={() => setFolder(name)}>
+                <Choice key={name} icon={FolderClosed} act={() => setFilter({ type, folder: name })}>
                   <span style={{ paddingLeft: `${name.split('/').length - 1}em` }}>{name.split('/').at(-1)}</span>
                 </Choice>
               ))}
-              <Choice icon={FolderClosed} act={() => setFolder('')}>No folder</Choice>
+              <Choice icon={FolderClosed} act={() => setFilter({ type, folder: '' })}>No folder</Choice>
             </Chip>
-            <Chip name="Type" icon={<Lines aria-hidden />} value={type && typeOf(type).name} clear={() => setType(undefined)}>
+            <Chip name="Type" icon={<Lines aria-hidden />} value={type && typeOf(type).name} clear={() => setFilter({ folder })}>
               {[...new Set([...Object.keys(TYPES), ...all.map(({ entry }) => entry.type)])].map((type) => (
-                <Choice key={type} icon={typeOf(type).icon} act={() => setType(type)}>{typeOf(type).name}</Choice>
+                <Choice key={type} icon={typeOf(type).icon} act={() => setFilter({ folder, type })}>{typeOf(type).name}</Choice>
               ))}
             </Chip>
           </div>

@@ -1,7 +1,7 @@
 import './style.css'
 
-import { RefreshCw, Settings as Wheel, Vault as Safe } from 'lucide-preact'
-import type { ComponentChild, FunctionComponent } from 'preact'
+import { FolderClosed, type LucideIcon, RefreshCw, Settings as Wheel, Star, Trash2, Vault as Safe } from 'lucide-preact'
+import { type ComponentChild, Fragment, type FunctionComponent } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { type Item, suggested } from '../vault/shown'
@@ -9,9 +9,10 @@ import { Edit } from './edit'
 import { useConfirm, useFill } from './fill'
 import { Folders } from './folders'
 import { GeneratorTab, Made } from './generator'
-import { Context, FILE_WORDS, look, type Seen, useHere } from './here'
+import { Context, FILE_WORDS, type Filter, look, type Seen, useHere } from './here'
 import { type Draft, type Host, SETTINGS } from './host'
 import { Past, View } from './item'
+import { TYPES } from './kinds'
 import { List } from './list'
 import { Front, Logo } from './parts'
 import { back, move, usePlace } from './place'
@@ -58,6 +59,35 @@ const Begin = ({ item, fills }: { item?: Item, fills: boolean }) => {
   return null
 }
 
+/** Under the first tab of a wide window: what the list there shows. */
+const Filters = ({ isInList, isInTrash }: { isInList: boolean, isInTrash: boolean }) => {
+  const { folders, filter, setFilter, go } = useHere()
+  const line = (name: string, Icon: LucideIcon, to: Filter, depth = 0) => (
+    <li key={`${Object.keys(to)} ${name}`}>
+      <button
+        type="button"
+        style={{ paddingLeft: `${depth + .75}rem` }}
+        aria-current={isInList && Object.entries(to).every(([of, value]) => filter[of as keyof Filter] === value) ? 'true' : undefined}
+        onClick={() => {
+          setFilter(to)
+          go('')
+        }}
+      >
+        <Icon aria-hidden /><span>{name.split('/').at(-1)}</span>
+      </button>
+    </li>
+  )
+  return (
+    <ul>
+      {line('Favorites', Star, { isFavourite: true })}
+      {Object.entries(TYPES).map(([type, { name, icon }]) => line(name, icon, { type }))}
+      {folders.map((folder) => line(folder, FolderClosed, { folder }, folder.split('/').length - 1))}
+      {folders.length > 0 && line('No folder', FolderClosed, { folder: '' })}
+      <li><button type="button" aria-current={isInTrash ? 'page' : undefined} onClick={() => go('trash')}><Trash2 aria-hidden />Trash</button></li>
+    </ul>
+  )
+}
+
 /** All screens, the same in the popup, the extension's tab and the website. `host` has what differs. */
 export const App = ({ host }: { host: Host }) => {
   const place = usePlace()
@@ -70,6 +100,7 @@ export const App = ({ host }: { host: Host }) => {
   const [dialog, setDialog] = useState<{ show: (close: () => void) => ComponentChild, close: () => void }>()
   const looks = useRef({ begun: 0, shown: 0, wasOpen: false })
   const [isWide, setWide] = useState(false)
+  const [filter, setFilter] = useState<Filter>({ folder: host.left?.folder, type: host.left?.type })
 
   const refresh = async () => {
     const mine = (looks.current.begun += 1)
@@ -161,8 +192,9 @@ export const App = ({ host }: { host: Host }) => {
     : Place && <Place />
   const tab = place.startsWith('settings') || ['password', 'folders', 'trash', 'import', 'export', 'sync', 'other'].includes(name) ? 'settings' : ['generator', 'made'].includes(name) ? 'generator' : ''
   const isBeside = isWide && tab === '' && name !== 'account' && name !== 'ready'
+  const isFiltered = Object.values(filter).some((value) => value !== undefined)
   return (
-    <Context.Provider value={{ host, status, items, folders, settings, choose, syncs, refresh, go, draft, keep, say: (text) => setSaid({ text }), ask }}>
+    <Context.Provider value={{ host, status, items, folders, filter, setFilter, isWide, settings, choose, syncs, refresh, go, draft, keep, say: (text) => setSaid({ text }), ask }}>
       {/* some browsers send what stands in a field to a website that checks the spelling */}
       <div class={shape} spellcheck={false} data-inner={!front && !TABS.some(([to]) => to === (inner ? place : '')) || undefined}>
         {front || (
@@ -174,7 +206,19 @@ export const App = ({ host }: { host: Host }) => {
             <nav aria-label="Vault">
               <p><Logo />Vault</p>
               {TABS.map(([to, label, Icon]) => (
-                <button key={to} type="button" aria-current={tab === to ? 'page' : undefined} onClick={() => go(to)}><Icon aria-hidden />{label}</button>
+                <Fragment key={to}>
+                  <button
+                    type="button"
+                    aria-current={tab === to && !(isWide && (to ? place === 'trash' : isFiltered)) ? 'page' : undefined}
+                    onClick={() => {
+                      if (isWide && !to) setFilter({})
+                      go(to)
+                    }}
+                  >
+                    <Icon aria-hidden />{label}
+                  </button>
+                  {isWide && !to && <Filters isInList={isBeside} isInTrash={place === 'trash'} />}
+                </Fragment>
               ))}
             </nav>
           </>

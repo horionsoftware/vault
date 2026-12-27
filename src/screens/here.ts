@@ -2,10 +2,12 @@ import { type ComponentChild, createContext } from 'preact'
 import { useContext } from 'preact/hooks'
 
 import { type Item, order, toItem } from '../vault/shown'
-import type { Vault } from '../vault/vault'
 import type { Draft, Host, Settings } from './host'
 
-export type Status = Awaited<ReturnType<Vault['status']>>
+export type Status = Awaited<ReturnType<Host['vault']['status']>>
+
+/** What the list shows of the vault. The folder `''` is that of the items without one. */
+export type Filter = { folder?: string, type?: string, isFavourite?: boolean }
 
 /** What every screen gets from the app. */
 export type Here = {
@@ -14,6 +16,10 @@ export type Here = {
   /** All items by their names, the deleted ones too. */
   items: Item[]
   folders: string[]
+  filter: Filter
+  setFilter: (filter: Filter) => void
+  /** The filters and the list stand side by side with the item. */
+  isWide: boolean
   settings: Settings
   choose: (change: Partial<Settings>) => Promise<void>
   /** A sync runs that nobody pressed for. */

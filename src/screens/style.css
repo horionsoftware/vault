@@ -85,14 +85,20 @@ nav button[aria-current] svg { stroke-width: 2.25 }
     grid-area: 1 / 1;
     flex-direction: column;
     gap: .25rem;
-    padding: 0 .75rem;
+    padding: 0 .75rem 1rem;
     border: 0;
     border-right: 1px solid var(--line);
+    overflow-y: auto;
+    scrollbar-width: thin;
   }
   .app:not(.popup) > nav > p { display: flex; align-items: center; gap: .5rem; height: 3.75rem; padding-inline: .5rem; font-size: 1.125em; font-weight: 600 }
   .app:not(.popup) > nav > p > .logo { width: 1.75rem; height: 1.75rem }
   .app:not(.popup) > nav button { flex-direction: row; justify-content: start; gap: .75rem; min-height: 2.5rem; padding-inline: .75rem; border-radius: 8px; font-size: 1em }
   .app:not(.popup) > nav button[aria-current] { background: var(--hold) }
+  .app:not(.popup) > nav > ul { display: grid; padding-left: 1.25rem }
+  .app:not(.popup) > nav > ul button { gap: .625rem; width: 100%; min-height: 2rem }
+  .app:not(.popup) > nav > ul svg { width: 1.125rem; height: 1.125rem }
+  .app:not(.popup) > nav > ul span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   .app:not(.popup) > main { grid-area: 1 / 2 }
   .app:not(.popup) > main.both { grid-template-columns: minmax(20rem, 26rem) minmax(0, 1fr) }
   .app:not(.popup) > main.both > .screen:first-child { border-right: 1px solid var(--line) }
@@ -236,6 +242,7 @@ option { background: var(--raised); color: var(--ink) }
 .front > .logo { width: 4.5rem; height: 4.5rem; justify-self: center }
 .front > h1 { padding-bottom: 1rem; font-size: 1.625em; font-weight: 600; text-align: center }
 .front > .quiet { color: var(--dim) }
+.front > .or { color: var(--dim); text-align: center }
 .none { padding-top: 5rem; text-align: center }
 .none > p { color: var(--dim) }
 
