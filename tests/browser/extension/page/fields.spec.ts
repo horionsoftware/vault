@@ -92,7 +92,7 @@ const pages: Record<string, Page> = {
   'an address on a page about something else': { html: '<form><input type="email"><button>Send me more</button></form>', path: '/designing/accessories/blog/index/authors' },
   'a message to somebody': { html: '<form><input name="name"><input name="email"><textarea></textarea></form>', path: '/login' },
   'an address for a delivery': '<form><input name="email" autocomplete="email"><input name="street" autocomplete="new-password"></form><form><input type="tel"></form>',
-  'a payment': '<form><input name="cardnumber" autocomplete="cc-number"><input type="password" name="cvv" maxlength="3"></form><form><input name="owner"><input type="password" autocomplete="cc-csc"></form>',
+  'a payment': '<form><input name="cardnumber" autocomplete="cc-number"><input type="password" name="cvv" maxlength="3"></form><form><input name="owner"><input type="password" autocomplete="cc-csc"></form><form><input name="cardnumber"><input type="password" name="csc"></form>',
 }
 
 /** One of each, with everything in it. */
