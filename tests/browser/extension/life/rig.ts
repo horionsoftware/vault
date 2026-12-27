@@ -233,14 +233,14 @@ const HANDS = `({
     return found
   },
   field: (label) => {
-    const found = [...view.document.querySelectorAll('input, textarea')].find((one) => one.ariaLabel === label || one.labels[0]?.innerText === label)
+    const found = [...view.document.querySelectorAll('input, textarea, select')].find((one) => one.ariaLabel === label || one.labels[0]?.innerText === label)
     if (!found) throw Error('no field ' + label + ' in: ' + view.document.body.innerText)
     return found
   },
   type(label, text) {
     const field = this.field(label)
     field.value = text
-    field.dispatchEvent(new view.Event('input', { bubbles: true }))
+    for (const name of ['input', 'change']) field.dispatchEvent(new view.Event(name, { bubbles: true }))
   },
 })`
 const MIDDLE = '(({ x, y, width, height }) => [x + width / 2, y + height / 2])'
@@ -288,6 +288,7 @@ const start = async (name: 'chrome' | 'firefox', isAllowed: boolean) => {
       /** `row` is some of the text of a row, for a button that each of them has. */
       press: (button: string, row?: string) => act(`find(${JSON.stringify([button, row]).slice(1, -1)}).click()`),
       type: (label: string, text: string) => act(`type(${JSON.stringify(label)}, ${JSON.stringify(text)})`),
+      valueOf: (label: string): Promise<string> => act(`field(${JSON.stringify(label)}).value`),
     }
   }
 
@@ -372,6 +373,7 @@ const start = async (name: 'chrome' | 'firefox', isAllowed: boolean) => {
             evaluate,
             isOpen: () => tab.evaluate(CORNER).then((corner) => !!corner, () => false),
             text: (): Promise<string> => inFrame('text()').catch(() => ''),
+            type: (label: string, text: string) => inFrame(`type(${JSON.stringify(label)}, ${JSON.stringify(text)})`),
             /** As a person does it, since nothing else counts there. */
             press: async (button: string, row?: string) => {
               await expect.poll(() => tab.evaluate(CORNER)).toBeTruthy()
