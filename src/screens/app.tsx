@@ -207,7 +207,7 @@ export const App = ({ host }: { host: Host }) => {
         {front || (
           <>
             <main class={isBeside ? 'both' : undefined}>
-              <List isAway={!!inner && !isBeside} />
+              <List isAlone={!inner} isAway={!!inner && !isBeside} />
               {inner}
             </main>
             <nav aria-label="Vault">

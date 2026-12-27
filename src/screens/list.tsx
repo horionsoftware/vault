@@ -33,7 +33,8 @@ export const useAdd = () => {
   }
 }
 
-export const List = ({ isAway }: { isAway: boolean }) => {
+/** `isAlone`: nothing is open, neither over it nor beside it. */
+export const List = ({ isAlone, isAway }: { isAlone: boolean, isAway: boolean }) => {
   const { host: { page, left, leave }, items, folders, filter, setFilter, isWide, settings, choose, ask, go } = useHere()
   const { canFill } = useFill()
   const confirm = useConfirm()
@@ -47,10 +48,10 @@ export const List = ({ isAway }: { isAway: boolean }) => {
 
   useLayoutEffect(() => {
     // on a phone that would put a keyboard over half of the list
-    if (isAway || !matchMedia('(hover: hover)').matches) return
+    if (!isAlone || !matchMedia('(hover: hover)').matches) return
     search.current!.focus()
     search.current!.select()
-  }, [isAway])
+  }, [isAlone])
   useLayoutEffect(() => {
     body.current!.scrollTop = 0
     setRows(ROWS)
