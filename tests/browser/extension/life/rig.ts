@@ -344,6 +344,8 @@ const start = async (name: 'chrome' | 'firefox', isAllowed: boolean) => {
       const { id, windowId } = await inside(`((url) => ${open})(${JSON.stringify(url)})`)
       const tab = await browser.find(url)
       await expect.poll(() => tab.evaluate('document.readyState').catch(() => '')).toBe('complete')
+      // Playwright's browsers leave the keyboard to a page in the back as well, and as long as it is there Firefox's background copies nothing
+      await inside('document.activeElement.blur()')
       const press = async (selector: string) => {
         const [x, y] = await tab.evaluate(`${MIDDLE}(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect())`)
         await tab.press(x, y)
