@@ -81,6 +81,7 @@ for (const [name, [before, [first, entry], inside]] of Object.entries(DIALOGS)) 
       await standIn.vault.remove('phone')
       standIn.tell()
     })
+    await expect(names(page), 'before it the rows still move').toHaveCount(3)
     await before(page)
     for (const way of ['Escape', 'Cancel']) {
       await enter(page, button(page, first!))

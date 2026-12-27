@@ -19,7 +19,7 @@ export const chooseIn = async (within: Locator, menu: string, name: string) => {
 export const pick = (page: Page, label: string) => page.getByRole('combobox', { name: label, exact: true })
 /** To tick. A dialog can have the same name. */
 export const tick = (page: Page, name: string) => page.getByRole('checkbox', { name, exact: true })
-/** One that is closed is gone from the page a moment later, and only then can the next one open. */
+/** What the person is asked. One that is closed stays on the page for a moment more. */
 export const dialog = (page: Page) => page.locator('dialog')
 export const answer = (page: Page, button: string) => dialog(page).getByRole('button', { name: button, exact: true }).click()
 /** Where an item asks for the main password once more. */
