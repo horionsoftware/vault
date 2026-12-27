@@ -131,19 +131,30 @@ inBoth((rig, name) => {
 
   test('the menu is as wide as its field, wider than a narrow one, and never outside of the window', async () => {
     const page = rig()
-    await page.open(['width: 420px', 'width: 90px', 'width: 90px; margin-left: auto', ''].map((style) => `<input type="password" style="${style}">`).join(''))
+    await page.open(['width: 420px', 'width: 90px', 'width: 90px; margin-left: auto'].map((style) => `<input type="password" style="${style}">`).join(''))
     await page.press('input')
     for (const [at, [width, left]] of [[420, 0], [260, 0], [260, -164]].entries()) {
       await isUnder(page, `input:nth-of-type(${at + 1})`, width, left)
-      if (at === 2) await page.give({ menu: { isShut: false, rows: Array.from({ length: 20 }, (_, at) => row(String(at), `Shop ${at}`, 'ada')) } })
       await page.key('Tab')
     }
-    const { top } = await boxOf(page, 'input:nth-of-type(4)')
-    await expect.poll(() => page.evaluate(`oursAt(100, ${top + 100})`)).toEqual({ left: 10, top: top + 42, width: 260, height: 320 })
-    // from the first row up to the last one, which was out of sight
+  })
+
+  test('a long list goes along with the arrows, and its last row takes a press', async () => {
+    const page = rig()
+    await page.give({ menu: { isShut: false, rows: Array.from({ length: 20 }, (_, at) => row(String(at), `Shop ${at}`, 'ada')) } })
+    await page.open(form)
+    await page.press('input')
+    const { top } = await boxOf(page, 'input')
+    const isAt = (further: number) => expect.poll(() => page.evaluate(`oursAt(100, ${top + 100})`)).toEqual({ left: 10, top: top + 42 + further, width: 260, height: 320 })
+    await isAt(0)
     for (const key of ['ArrowDown', 'ArrowUp']) await page.key(key)
     await expect.poll(() => lit(page)).toBe('row: Shop 19')
-    expect(await page.inFrame('document.querySelector("[data-at]").getBoundingClientRect().bottom <= innerHeight')).toBe(true)
+    await expect.poll(() => page.inFrame('document.querySelector("[data-at]").getBoundingClientRect().bottom <= innerHeight')).toBe(true)
+    // once it has moved it takes no press for a moment, in which Chrome says again whether it is seen
+    await page.evaluate('void (all("form")[0].style.transform = "translateY(30px)")')
+    await isAt(30)
+    await page.choose('Shop 19')
+    await expect.poll(() => chosen(page)).toEqual([['pick', '19']])
   })
 
   test('the menu opens above a field with too little room under it, and not at all where there is none on either side', async () => {
