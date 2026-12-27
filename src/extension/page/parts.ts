@@ -102,18 +102,21 @@ export const read = (all: Control[]) => {
 }
 
 const plain = (text: string) => text.normalize('NFKD').replace(/[\p{M}\s.]/gu, '').toLowerCase()
+/** In English and in the language of the page, which can have any text for that. */
+const inWords = (say: (language: string) => string | undefined) =>
+  ['en', document.documentElement.lang || 'en'].flatMap((language) => {
+    try {
+      return say(language) ?? []
+    } catch {
+      return []
+    }
+  })
 /** Such as `GB`, `United Kingdom` and what the language of the page says. */
 const countryNames = (country: string) =>
-  /^[a-z]{2}$/i.test(country) ? [country, ...['en', document.documentElement.lang || 'en'].flatMap((language) => {
-    try {
-      return new Intl.DisplayNames([language], { type: 'region' }).of(country.toUpperCase()) ?? []
-    } catch {
-      return [] // a page can have any text for its language
-    }
-  })] : [country]
+  /^[a-z]{2}$/i.test(country) ? [country, ...inWords((language) => new Intl.DisplayNames([language], { type: 'region' }).of(country.toUpperCase()))] : [country]
 const monthNames = (month: string) => {
-  const name = (style: 'long' | 'short', language: string) => new Date(2000, Number(month) - 1).toLocaleDateString(language, { month: style })
-  return [month, String(Number(month)), name('long', 'en'), name('short', 'en')]
+  const name = (style: 'long' | 'short') => inWords((language) => new Date(2000, Number(month) - 1).toLocaleDateString(language, { month: style }))
+  return [month, String(Number(month)), ...name('long'), ...name('short')]
 }
 
 /** The option of a list that says the same. */
