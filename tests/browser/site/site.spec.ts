@@ -451,6 +451,16 @@ test('a new main password opens the vault from then on', async ({ page }) => {
   await expect(title(page)).toHaveText('Settings')
 })
 
+test('the settings have only what does something on a website', async ({ page }) => {
+  await begin(page)
+  await open(page, 'Settings')
+  await expect(page.locator('main .lines b')).toHaveText(['Account security', 'Autofill', 'Vault', 'Appearance', 'About'])
+  for (const [name, inside] of [['Account security', ['Unlock with a passkey', 'Lock']], ['Autofill', ['Default match detection']], ['Appearance', ['Theme']]] as const) {
+    await open(page, 'Settings', name)
+    await expect(page.locator('main label'), name).toHaveText([...inside])
+  }
+})
+
 test('a copy that the disk changed is not used, and removing it leaves the two ways to go on', async ({ page }) => {
   await begin(page)
   await exchange(page, 'damaged')
