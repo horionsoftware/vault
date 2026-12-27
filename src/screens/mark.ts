@@ -8,3 +8,8 @@ export const MARK: [d: string, fill: string][] = [
   ['M235.9 100L105 326.8l21.5 37.3 109-188.7 66.5 115.1h43.9z', '#4572b5'],
   ['M235.5 175.4l21.5 37.3-65.9 114.1h218.7l-21.5 37.3H126.5z', '#51bb8d'],
 ]
+/** The same while the vault is locked, for an icon that is too small for more. */
+export const SHUT: typeof MARK = [
+  ['M100 16h312a84 84 0 0 1 84 84v312a84 84 0 0 1-84 84H100a84 84 0 0 1-84-84V100a84 84 0 0 1 84-84z', '#15181c'],
+  ['M170 226v-46a86 86 0 0 1 172 0v46h22v170H148V226zm44 0h84v-46a42 42 0 0 0-84 0z', '#eceef1'],
+]

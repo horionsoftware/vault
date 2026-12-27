@@ -1,14 +1,10 @@
-import { MARK } from '../../screens/mark'
+import { MARK, SHUT } from '../../screens/mark'
 import { closest } from './fields'
 import type { Message, Order, Shows } from './page'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const ICON = 20
 const GAP = 4
-const SHUT: typeof MARK = [
-  ['M100 16h312a84 84 0 0 1 84 84v312a84 84 0 0 1-84 84H100a84 84 0 0 1-84-84V100a84 84 0 0 1 84-84z', '#15181c'],
-  ['M170 226v-46a86 86 0 0 1 172 0v46h22v170H148V226zm44 0h84v-46a42 42 0 0 0-84 0z', '#eceef1'],
-]
 /** The least room for a menu, which is one row of it, and the most that it takes. */
 const LEAST = 56
 const MOST = 320
@@ -46,7 +42,7 @@ const frame = (token: string, style: string) => {
   return made
 }
 
-/** Vault's mark, and a lock while the vault is locked. No image, since the rules of a page can forbid them. */
+/** Not an image, since the rules of a page can forbid them. */
 const makeIcon = ({ token, isShut }: Shows) => {
   const made = layer('button', token, `display: grid; width: ${ICON}px; height: ${ICON}px; cursor: pointer`)
   made.inner.ariaLabel = 'Vault'
@@ -231,9 +227,11 @@ window.addEventListener('keydown', (event) => {
   if (!event.isTrusted || event.isComposing || !now || event.composedPath()[0] !== now.field) return
   const { key } = event
   if (key === 'Escape' && now.menu) closeMenu()
-  else if (key === 'ArrowDown' && !now.menu) openMenu()
-  else if (key === 'ArrowDown' || (now.isLit && ['ArrowUp', 'ArrowLeft', 'ArrowRight', 'Enter'].includes(key))) {
-    if (now.height) now.isLit = true
+  else if (key === 'ArrowDown' && !now.menu) {
+    openMenu()
+    if (!now.menu) return
+  } else if (key === 'ArrowDown' || (now.isLit && ['ArrowUp', 'ArrowLeft', 'ArrowRight', 'Enter'].includes(key))) {
+    now.isLit = !!now.height
     now.menu!.inner.contentWindow!.postMessage({ token: now.shows.token, key }, '*')
   } else return
   taken.add(event.code)

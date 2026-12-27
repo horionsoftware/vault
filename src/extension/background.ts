@@ -77,7 +77,7 @@ const lockIfLate = async () => {
 
 const all = { key, ...vault }
 const fills = startFills(all)
-const count = startBadge(fills)
+const count = startBadge(all, fills)
 const menu = startMenu(all, fills)
 const offers = startOffers(all, fills)
 const presses = startPresses(all, fills, lock)

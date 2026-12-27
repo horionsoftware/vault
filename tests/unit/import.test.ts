@@ -27,7 +27,7 @@ const shows = (fields: Fields = {}) => {
     ...(fields.type !== undefined && { type }),
     ...(sites.length && { sites: sites.map(({ address, rule }) => (rule ? { address, rule } : address)) }),
     ...(Object.keys(parts).length && { parts }),
-    ...(lines.length && { lines: lines.map(({ id: _, ...line }) => line) }),
+    ...(lines.length && { lines: lines.map((line) => ({ ...line, id: undefined })) }),
   }
 }
 const logins = async (file: string) => Object.values(await found(file)).map(shows)

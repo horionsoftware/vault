@@ -8,7 +8,7 @@ const { version, dependencies } = JSON.parse(readFileSync('package.json', 'utf8'
 
 /** Whatever else is in a build is refused until it is named here. A new kind of file on the website also needs its type in places.mjs. */
 const everywhere = [/^icon-\d+\.png$/, /^licenses\/\w+\.txt$/]
-const extension = [...everywhere, /^manifest\.json$/, /^[\w-]+\.(css|html|js)$/]
+const extension = [...everywhere, /^shut-\d+\.png$/, /^manifest\.json$/, /^[\w-]+\.(css|html|js)$/]
 const belongs = {
   site: [
     ...everywhere,

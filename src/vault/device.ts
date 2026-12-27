@@ -158,9 +158,9 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
 
   /** A file counts in seconds. */
   const timeOf = (at: number) => (at < 1e11 ? at * 1000 : at)
-  const earlierIn = ({ deleted: _, ...item }: Item = {}) =>
+  const earlierIn = (item: Item = {}) =>
     Object.entries(item).flatMap(([field, all]) => {
-      const writes = left(all)
+      const writes = field === 'deleted' ? [] : left(all)
       const others = writes.filter(([, , value], at) => at && value !== null && !equal(value, writes[at - 1]![2]))
       return others.map(([at, , value]) => ({ field, value, at: timeOf(at) }))
     }).sort((one, other) => other.at - one.at)

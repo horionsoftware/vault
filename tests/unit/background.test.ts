@@ -52,7 +52,7 @@ const startBrowser = () => {
       onAlarm: on('alarm'),
     },
     idle: { onStateChanged: on('idle') },
-    action: { setBadgeBackgroundColor: async () => {}, setBadgeTextColor: async () => {}, setBadgeText: async () => {}, openPopup: async () => void did.push('popup') },
+    action: { setIcon: async () => {}, setBadgeBackgroundColor: async () => {}, setBadgeTextColor: async () => {}, setBadgeText: async () => {}, openPopup: async () => void did.push('popup') },
     commands: { onCommand: on('key') },
     contextMenus: { removeAll: async () => {}, create: ({ title }: { title?: string }) => void did.push(title), onClicked: on('click') },
     tabs: { get: async () => ({ id: 7, url: 'https://shop.example/' }), query: async () => [], sendMessage: async (_: number, order: object) => void tell(order), onActivated: on('front'), onUpdated: on('page') },

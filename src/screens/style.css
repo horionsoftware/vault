@@ -97,7 +97,7 @@ nav button[aria-current] svg { stroke-width: 2.25 }
   .app:not(.popup) > main.both { grid-template-columns: minmax(20rem, 26rem) minmax(0, 1fr) }
   .app:not(.popup) > main.both > .screen:first-child { border-right: 1px solid var(--line) }
   .app:not(.popup) > main.both > .screen + .screen { grid-area: 1 / 2 }
-  .app:not(.popup) > main > .screen:last-child > * { padding-inline: max(1.5rem, 50% - 18rem) }
+  .app:not(.popup) > main:not(.both) > .screen > *, .app:not(.popup) > main.both > .screen + .screen > * { padding-inline: max(1.5rem, 50% - 18rem) }
 }
 
 /* what one can press */
@@ -325,7 +325,7 @@ svg.clock { width: 1.75rem; height: 1.75rem; fill: none; stroke: currentColor; s
 .lines > li > :first-child { display: flex; flex: 1; gap: .75rem; align-items: center; justify-content: start; min-width: 0; min-height: 3rem; padding: .375rem .5rem .375rem .75rem; border: 0; font-weight: 500; white-space: normal; text-align: start }
 .lines > li > label { cursor: pointer }
 .lines > li > * > svg:first-child { color: var(--dim) }
-.lines > li > * > :last-child:not(:first-child) { margin-left: auto }
+.lines > li > * > :last-child:not(:first-child, b) { margin-left: auto }
 .lines > li > * > span { color: var(--dim); font-weight: 400 }
 .names { max-height: 16rem; overflow-y: auto; padding-block: .5rem; border-block: 1px solid var(--line) }
 .names > li { overflow-wrap: anywhere }

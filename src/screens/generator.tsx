@@ -45,7 +45,8 @@ export const Generator = ({ kinds = ['password', 'words', 'username'], take, lea
   const { kind, password, words, username } = choices
   const use = async () => {
     await act(() => vault.keepMade(made))
-    take ? take(made) : await copy(made, KINDS.find(([one]) => one === kind)![1])
+    if (take) take(made)
+    else await copy(made, KINDS.find(([one]) => one === kind)![1])
   }
   /** A number that counts once the person has left its field. */
   const count = (label: string, name: string, value: number, [least, most]: [number, number], set: (value: number) => void) => (

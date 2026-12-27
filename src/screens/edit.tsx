@@ -129,7 +129,8 @@ export const Edit = ({ id, item }: { id: string, item?: Item }) => {
     say(item ? 'Saved' : `${typeOf(type).name} added`)
     // a page that waits for the login that was just made
     if (login && !item && page?.kinds.some((kind) => /assword/.test(kind)) && group(entry) !== 'other' && (await fill({ id, entry }, before.password))) return
-    item ? back(`item/${id}`) : go(`item/${id}`, true)
+    if (item) back(`item/${id}`)
+    else go(`item/${id}`, true)
   }
   const cancel = async () => {
     await keep(id)
