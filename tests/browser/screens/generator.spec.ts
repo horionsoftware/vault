@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 
 import { choose, field, fill, open, press, stand, test, title } from '../hands'
-import { pick } from './rows'
+import { calls, pick, toast } from './rows'
 
 test.use({ baseURL: 'http://localhost:4570', viewport: { width: 390, height: 844 } })
 
@@ -136,6 +136,36 @@ test('words that load late never take the place of what was made after them', as
   answer()
   await page.evaluate((words) => import(words), words)
   expect(await made(page).textContent()).toBe(password)
+})
+
+test('what was copied is in the history, the last one on top, until somebody clears it', async ({ page }) => {
+  await stand(page, '/?tab', {})
+  await open(page, 'Generator')
+  await press(page, 'Generator history')
+  await expect(page.getByText('Nothing yet')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Clear history' })).toHaveCount(0)
+  await press(page, 'Back')
+  const taken: string[] = []
+  for (const name of ['Password', 'Passphrase']) {
+    await kind(page, name).check()
+    await expect(made(page)).not.toHaveText(taken[0] ?? '')
+    taken.unshift((await made(page).textContent())!)
+    await press(page, 'Copy')
+    await expect(toast(page)).toHaveText(`${name} copied`)
+    await expect.poll(async () => (await calls(page)).at(-1)).toEqual(['copied', taken[0]])
+  }
+  await page.reload()
+  await press(page, 'Generator history')
+  const history = page.getByRole('main').getByRole('listitem')
+  await expect(history.locator('.code')).toHaveText(taken)
+  await history.last().getByRole('button', { name: 'Copy' }).click()
+  await expect(toast(page)).toHaveText('Value copied')
+  await expect.poll(async () => (await calls(page)).at(-1)).toEqual(['copied', taken[1]])
+  await press(page, 'Clear history')
+  await expect(toast(page)).toHaveText('Cleared')
+  await expect(page.getByText('Nothing yet')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Nothing yet')).toBeVisible()
 })
 
 test('a form takes what the generator makes for its field, or stays as it was', async ({ page }) => {

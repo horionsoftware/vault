@@ -45,11 +45,7 @@ export const Generator = ({ kinds = ['password', 'words', 'username'], take, lea
   if (!choices) return <Screen title="Generator" back={leave}>{null}</Screen>
 
   const { kind, password, words, username } = choices
-  const use = async () => {
-    await act(() => vault.keepMade(made))
-    if (take) take(made)
-    else await copy(made, KINDS.find(([one]) => one === kind)![1])
-  }
+  const keep = () => act(() => vault.keepMade(made))
   /** A number that counts once the person has left its field. */
   const count = (label: string, name: string, value: number, [least, most]: [number, number], set: (value: number) => void) => (
     <div onFocusOut={() => {
@@ -85,7 +81,7 @@ export const Generator = ({ kinds = ['password', 'words', 'username'], take, lea
       title={title}
       back={leave}
       beside={take ? popOut && <Press icon={PictureInPicture2} label="Open in a window" onClick={() => void popOut()} /> : <Corner />}
-      foot={take && <button type="button" class="main" aria-disabled={!made} onClick={() => made && void use()}>Use this {kind === 'words' ? 'passphrase' : kind}</button>}
+      foot={take && <button type="button" class="main" aria-disabled={!made} onClick={() => made && void keep().then(() => take(made))}>Use this {kind === 'words' ? 'passphrase' : kind}</button>}
     >
       <div class="stack">
         {kinds.length > 1 && (
@@ -98,7 +94,7 @@ export const Generator = ({ kinds = ['password', 'words', 'username'], take, lea
         <div class="made">
           <output class="code"><Coloured text={made} /></output>
           <Press icon={RefreshCw} label="Generate" onClick={() => void show(choices)} />
-          <Press icon={Copy} label="Copy" aria-disabled={!made} onClick={() => made && void act(() => vault.keepMade(made)).then(() => copy(made, 'It'))} />
+          <Press icon={Copy} label="Copy" aria-disabled={!made} onClick={() => made && void keep().then(() => copy(made, KINDS.find(([one]) => one === kind)![1]))} />
         </div>
         {kind === 'password' && (
           <Part name="Options">
@@ -173,7 +169,7 @@ export const Made = () => {
           <li key={at} class="card">
             <div class="value">
               <div><span class="code"><Coloured text={value} /></span><span class="label">{timeOf(at)}</span></div>
-              <Press icon={Copy} label="Copy" onClick={() => void copy(value, 'It')} />
+              <Press icon={Copy} label="Copy" onClick={() => void copy(value, 'Value')} />
             </div>
           </li>
         ))}
