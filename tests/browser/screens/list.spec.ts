@@ -1,0 +1,329 @@
+import { expect } from '@playwright/test'
+
+import type { Fields } from '../../../src/vault/items'
+import { choose, field, names, open, press, search, stand, test, title } from '../hands'
+import { LOGINS, OTHERS } from '../logins'
+import { calls, chooseIn, dialog, kept, namesIn, pick, section, toast } from './rows'
+
+test.use({ baseURL: 'http://localhost:4570' })
+
+const ALL = { ...LOGINS, ...OTHERS }
+const favourite = (fields?: Fields) => ({ ...fields, favourite: true })
+const inFolder = (folder: string, fields?: Fields) => ({ ...fields, folder })
+const PHONE = { width: 390, height: 844 }
+const SHOP = { name: 'Shop ada', exact: true }
+
+test.describe('beside a web page', () => {
+  test.skip(({ browserName }) => browserName === 'webkit', 'Safari has no extension of ours')
+
+  test('what fits the page is on top, the one used last first, then the favorites, then everything', async ({ page }) => {
+    await stand(page, '/?popup', { ...ALL, bank: favourite(LOGINS.bank), shop: favourite(LOGINS.shop) })
+    await expect(namesIn(page, 'Autofill suggestions'), 'another host of the same owner comes last').toHaveText(['Shop', 'Shop, work', 'Shop seller', 'Debit card', 'Me'])
+    await expect(page.getByRole('heading', { level: 3 })).toHaveText(['Cards', 'Identities'])
+    await expect(namesIn(page, 'Favorites'), 'without what stands above').toHaveText(['Bank'])
+    await expect(namesIn(page, 'All items')).toHaveText(['Bank', 'Cinema', 'Debit card', /./, /./, /./, /./, /./, 'Me', /./, /./, 'Server', 'Shop', 'Shop seller', 'Shop, work', 'Trains', 'Wi-Fi'])
+    await expect(page.locator('.group > :is(.heading, summary)')).toHaveText(['Autofill suggestions5', 'Favorites1', 'All items17'])
+
+    await section(page, 'Autofill suggestions').getByRole('button', { name: 'Shop seller ada@work.example' }).click()
+    await expect.poll(() => calls(page)).toEqual([['fill', 'seller', { sure: false }]])
+    await page.reload()
+    await expect(namesIn(page, 'Autofill suggestions')).toHaveText(['Shop seller', 'Shop', 'Shop, work', 'Debit card', 'Me'])
+  })
+
+  test('a press on a suggestion fills, and anywhere else it opens', async ({ page }) => {
+    await stand(page, '/?popup')
+    const suggestions = section(page, 'Autofill suggestions')
+    await suggestions.getByRole('button', SHOP).click()
+    const word = suggestions.getByText('Fill', { exact: true }).nth(1)
+    await expect(word).toHaveCSS('opacity', '0')
+    await suggestions.getByRole('button', { name: 'Shop, work ada@work.example' }).hover()
+    await expect(word, 'it says so under the mouse').toHaveCSS('opacity', '1')
+    await word.click()
+    await expect.poll(async () => (await calls(page)).map(([, id]) => id)).toEqual(['shop', 'work'])
+
+    await section(page, 'All items').getByRole('button', SHOP).click()
+    await expect(title(page)).toHaveText('View login')
+    await press(page, 'Back')
+    await search(page).fill('shop')
+    await section(page, 'Search results').getByRole('button', SHOP).click()
+    await expect(title(page)).toHaveText('View login')
+    expect(await calls(page)).toHaveLength(2)
+  })
+
+  test('a page that nothing was saved for has no logins on top', async ({ page }) => {
+    await stand(page, '/?popup&page=https://weather.example')
+    await expect(page.locator('.group > .heading')).toHaveText('Autofill suggestions0')
+    await expect(namesIn(page, 'All items')).toHaveCount(14)
+  })
+
+  test('the menu of a row has what can be done there', async ({ page }) => {
+    await stand(page, '/?popup', ALL)
+    const [suggestions, all] = [section(page, 'Autofill suggestions'), section(page, 'All items')]
+    for (const [within, name, first] of [
+      [suggestions, 'Shop', ['View']],
+      [all, 'Shop', ['Autofill']],
+      [all, 'Debit card', ['Autofill']],
+      [all, 'Server', []],
+      [all, 'Wi-Fi', []],
+    ] as const) {
+      await within.getByRole('button', { name: `More, ${name}`, exact: true }).click()
+      await expect(page.getByRole('menuitem'), name).toHaveText([...first, 'Favorite', 'Edit', 'Clone', 'Delete'])
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('menu')).toHaveCount(0)
+    }
+
+    await chooseIn(suggestions, 'More, Shop', 'View')
+    await expect(title(page)).toHaveText('View login')
+    await press(page, 'Back')
+    await chooseIn(all, 'More, Shop', 'Autofill')
+    await expect.poll(() => calls(page)).toEqual([['fill', 'shop', { sure: false }]])
+    await expect(search(page), 'the list stays').toBeVisible()
+  })
+
+  test('with nothing in it the vault says so, and offers a first login of this page', async ({ page }) => {
+    await stand(page, '/?popup', {})
+    await expect(page.locator('.body.list')).toHaveText('Your vault is emptyNew loginImport')
+    await press(page, 'New login')
+    await expect(field(page, 'Item name')).toHaveValue('shop.example')
+    await press(page, 'Cancel')
+    await press(page, 'Import')
+    await expect.poll(() => calls(page), 'a file closes a popup').toEqual([['openTab', '#import']])
+  })
+})
+
+test('every value of a row can be copied', async ({ page }) => {
+  await stand(page, '/?tab', { ...ALL, door: { name: 'Door', password: '4711' }, idea: { name: 'Idea' } })
+  const menus: Record<string, Record<string, string | RegExp>> = {
+    Bank: { username: '40291177', password: 'wide-Harbor-41!', 'verification code': /^\d{6}$/ },
+    'Debit card': { number: '4111111111111111', 'security code': '731' },
+    Me: { username: 'ada', email: 'ada@mail.example', phone: '+44 7700 900123', address: '12 Garden Street\nHarbor, HB1 2CD\nNowhere' },
+    Server: { 'private key': /^-----BEGIN/, 'public key': 'ssh-ed25519 AAAAmadeup ada@attic', fingerprint: 'SHA256:made/up/and/no/key/at/all' },
+  }
+  const isCopied = async (value: string | RegExp) =>
+    expect.poll(async () => (await calls(page)).at(-1)).toEqual(['copied', typeof value === 'string' ? value : expect.stringMatching(value)])
+  for (const [name, all] of Object.entries(menus)) {
+    for (const [what, value] of Object.entries(all)) {
+      await press(page, `Copy, ${name}`)
+      await expect(page.getByRole('menuitem')).toHaveText(Object.keys(all).map((what) => `Copy ${what}`))
+      await page.getByRole('menuitem', { name: `Copy ${what}` }).click()
+      await expect(toast(page)).toHaveText(new RegExp(`^${what} copied$`, 'i'))
+      await isCopied(value)
+    }
+  }
+  // one value alone needs no menu
+  await press(page, 'Copy password, Door')
+  await isCopied('4711')
+  await press(page, 'Copy note, Wi-Fi')
+  await isCopied(LOGINS.wifi!.notes as string)
+  await expect(page.getByRole('button', { name: /^Copy.*Idea/ })).toHaveCount(0)
+})
+
+test('a favorite, a clone and what goes to the trash, out of the menu of a row', async ({ page }) => {
+  const { cinema } = LOGINS
+  const bank = { ...LOGINS.bank, folder: 'Money', 'passkey a1': { credentialId: 'a1' } }
+  await stand(page, '/?tab', { bank, cinema: cinema! })
+  await choose(page, 'More, Bank', 'Favorite')
+  await expect(namesIn(page, 'Favorites')).toHaveText(['Bank'])
+
+  const all = section(page, 'All items')
+  await chooseIn(all, 'More, Bank', 'Clone')
+  await expect(title(page)).toHaveText('New login')
+  await expect(field(page, 'Item name')).toHaveValue('Bank - Clone')
+  expect(Object.keys(await kept(page)), 'nothing is saved yet').toEqual(['bank', 'cinema'])
+  await press(page, 'Save')
+  await expect(title(page)).toHaveText('View login')
+  const { bank: _, cinema: __, ...made } = await kept(page)
+  const { 'passkey a1': ___, ...rest } = bank
+  expect(Object.values(made), 'without the star, and the passkey is for one login alone').toEqual([{ ...rest, type: 'login', name: 'Bank - Clone' }])
+
+  await chooseIn(all, 'More, Bank', 'Unfavorite')
+  await expect(section(page, 'Favorites')).toHaveCount(0)
+  await chooseIn(all, 'More, Cinema', 'Delete')
+  await expect(dialog(page)).toContainText('Move it to the trash?')
+  await dialog(page).getByRole('button', { name: 'Delete' }).click()
+  await expect(toast(page)).toHaveText('Moved to the trash')
+  await expect(names(page)).toHaveText(['Bank', 'Bank - Clone'])
+})
+
+test('an edit out of the menu of a row leads back to the list', async ({ page }) => {
+  await stand(page, '/?tab')
+  await page.setViewportSize(PHONE)
+  for (const [button, name] of [['Cancel', 'Bank'], ['Save', 'My bank']] as const) {
+    await choose(page, 'More, Bank', 'Edit')
+    await expect(title(page)).toHaveText('Edit login')
+    await field(page, 'Item name').fill('My bank')
+    await press(page, button)
+    await expect(search(page)).toBeVisible()
+    await expect(names(page).filter({ hasText: /bank/i })).toHaveText([name])
+  }
+})
+
+test('a website opens out of its row, and only one that a browser can open', async ({ page, context }) => {
+  await context.route('https://**', (route) => route.fulfill({ contentType: 'text/html', body: '' }))
+  await stand(page, '/?tab', {
+    bank: LOGINS.bank!,
+    phone: { name: 'Phone', username: 'ada', 'site androidapp://com.phone': true, 'site https://phone.example/login': 'exact' },
+    shop: { name: 'Shop', username: 'ada', 'site ^https://.*\\.shop': 'pattern' },
+    wifi: LOGINS.wifi!,
+  })
+  const links = page.getByRole('link')
+  await expect(links).toHaveCount(2)
+  await expect(page.getByRole('link', { name: 'Open website, Phone' })).toHaveAttribute('href', 'https://phone.example/login')
+  const opens = page.waitForEvent('popup')
+  await page.getByRole('link', { name: 'Open website, Bank' }).click()
+  await expect(await opens).toHaveURL('https://bank.example/')
+  expect(Object.keys((await page.evaluate(() => standIn.vault.memory())).used), 'it was used now').toEqual(['bank'])
+})
+
+test('a section that somebody closed stays closed, but shows what they look for', async ({ page }) => {
+  await stand(page, '/?tab', { ...LOGINS, bank: favourite(LOGINS.bank) })
+  const all = section(page, 'All items')
+  await page.getByRole('heading', { name: 'All items' }).click()
+  await expect(all.getByRole('button', SHOP)).toBeHidden()
+  await page.reload()
+  await expect(section(page, 'Favorites').getByRole('button', { name: 'Bank 40291177', exact: true })).toBeVisible()
+  await expect(all.getByRole('button', SHOP)).toBeHidden()
+  await search(page).fill('shop')
+  await expect(section(page, 'Search results').getByRole('button', SHOP)).toBeVisible()
+  await search(page).fill('')
+  await expect(all.getByRole('button', SHOP)).toBeHidden()
+  await page.getByRole('heading', { name: 'All items' }).click()
+  await expect(all.getByRole('button', SHOP)).toBeVisible()
+  await page.reload()
+  await expect(all.getByRole('button', SHOP)).toBeVisible()
+})
+
+test('a search goes over everything, and Enter opens what it lights', async ({ page }) => {
+  await stand(page, '/?tab', { ...ALL, bakery: inFolder('Food', { name: 'Bäckerei', username: 'ada', 'site https://rye.example': true }) })
+  await page.setViewportSize(PHONE)
+  for (const [words, found] of [
+    ['BACK', ['Bäckerei']],
+    ['ada back', ['Bäckerei']],
+    ['rye.ex', ['Bäckerei']],
+    ['food', ['Bäckerei']],
+    ['visa', ['Debit card']],
+    ['mail', ['Electricity', 'Mail', 'Trains']],
+    ['wide-Harbor', []],
+  ] as const) {
+    await search(page).fill(words)
+    await expect(names(page), words).toHaveText([...found])
+  }
+  await expect(page.locator('.body.list')).toHaveText('Nothing found')
+  await expect(search(page), 'also for those who only hear it').toHaveAccessibleDescription('Nothing found')
+  await press(page, 'Clear')
+  await expect(search(page)).toBeFocused()
+  await search(page).press('Enter')
+  await expect(search(page), 'nothing is lit before somebody typed').toHaveAccessibleDescription('')
+  await search(page).fill('shop')
+  await expect(page.locator('.group > summary')).toHaveText('Search results3')
+  await expect(search(page)).toHaveAccessibleDescription('Shop ada')
+  await search(page).press('Enter')
+  await expect(title(page)).toHaveText('View login')
+  await expect(page.locator('.head')).toContainText('Shop')
+  await press(page, 'Back')
+  await expect(search(page), 'the next search takes its place').toHaveValue('shop')
+  await expect(search(page)).toBeFocused()
+  await page.keyboard.type('m')
+  await expect(search(page)).toHaveValue('m')
+})
+
+test('the arrows go through the rows, and what somebody types goes to the search', async ({ page }) => {
+  await stand(page, '/?tab', { ...LOGINS, bank: favourite(LOGINS.bank) })
+  const row = (name: string, within = 'All items') => section(page, within).getByRole('button', { name, exact: true })
+  await expect(search(page)).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(search(page), 'nothing is above it').toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(row('Bank 40291177', 'Favorites')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(row('Cinema ada')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('ArrowUp')
+  await expect(row('Bank 40291177'), 'also from the buttons of a row').toBeFocused()
+  await page.keyboard.type('sh')
+  await expect(search(page)).toHaveValue('sh')
+  await page.keyboard.press('ArrowDown')
+  await expect(row('Shop seller ada@work.example', 'Search results'), 'the first one is lit already').toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
+  await search(page).fill('cinema')
+  await expect(names(page)).toHaveText(['Cinema'])
+  await page.keyboard.press('ArrowDown')
+  await expect(search(page), 'the only row is the one that Enter takes').toBeFocused()
+})
+
+test('every row comes into sight, and the list stays where it was', async ({ page }) => {
+  const many = Object.fromEntries(Array.from({ length: 250 }, (_, at) => [`many ${at}`, { name: `Login ${at}`, password: 'made up' }]))
+  await stand(page, '/?tab', { ...LOGINS, ...many })
+  await page.setViewportSize(PHONE)
+  await expect(async () => {
+    await page.locator('.body.list').evaluate((list) => list.scrollTo(0, list.scrollHeight))
+    await expect(names(page).last()).toHaveText('Wi-Fi', { timeout: 200 })
+    await expect(names(page).last()).toBeInViewport({ timeout: 200 })
+  }).toPass()
+  await expect(names(page)).toHaveCount(264)
+  await names(page).last().click()
+  await expect(title(page)).toHaveText('View note')
+  await page.goBack()
+  await expect(names(page).last()).toBeInViewport()
+})
+
+/** Two folders, one inside of the other, and something in no folder. */
+const FOLDERS = {
+  bank: favourite(inFolder('Money', LOGINS.bank)),
+  card: inFolder('Money/Cards', OTHERS.card),
+  shop: inFolder('Money', LOGINS.shop),
+  wifi: LOGINS.wifi!,
+}
+
+test('a wide window has the filters at its side and the item beside the list', async ({ page }) => {
+  await stand(page, '/?tab', FOLDERS)
+  const side = page.getByRole('navigation').getByRole('button')
+  const now = page.getByRole('navigation').locator('[aria-current]')
+  await expect(side).toHaveText(['Vault', 'Favorites', 'Login', 'Card', 'Identity', 'Note', 'SSH key', 'Money', 'Cards', 'No folder', 'Trash', 'Generator', 'Settings'])
+  await expect(page.getByRole('button', { name: 'Filters' }), 'there is no second place for them').toHaveCount(0)
+  await expect(now).toHaveText('Vault')
+  for (const [filter, inside] of [
+    ['Favorites', ['Bank']],
+    ['Note', ['Wi-Fi']],
+    ['Cards', ['Debit card']],
+    ['No folder', ['Wi-Fi']],
+    ['Money', ['Bank', 'Shop']],
+  ] as const) {
+    await open(page, filter)
+    await expect(now).toHaveText(filter)
+    await expect(namesIn(page, 'Items')).toHaveText([...inside])
+  }
+
+  await namesIn(page, 'Items').getByText('Shop').click()
+  await expect(title(page)).toHaveText('View login')
+  await expect(names(page), 'the list is still there').toHaveText(['Bank', 'Bank', 'Shop'])
+  await expect(now).toHaveText('Money')
+  await choose(page, 'Add', 'Card')
+  await expect(title(page)).toHaveText('New card')
+  await expect(pick(page, 'Folder'), 'it goes where the person is').toHaveValue('Money')
+  await press(page, 'Cancel')
+  await open(page, 'Vault')
+  await expect(now).toHaveText('Vault')
+  await expect(namesIn(page, 'All items')).toHaveCount(4)
+  await open(page, 'Trash')
+  await expect(now).toHaveText('Trash')
+  await expect(title(page)).toHaveText('Trash')
+  await expect(search(page), 'it has the whole width').toBeHidden()
+})
+
+test('in a vault that is empty again there is a way to begin', async ({ page }) => {
+  await stand(page, '/?tab', { shop: LOGINS.shop! })
+  await page.setViewportSize(PHONE)
+  await page.evaluate(async () => {
+    await standIn.vault.remove('shop')
+    standIn.tell()
+  })
+  await expect(page.locator('.body.list')).toHaveText('Your vault is emptyNew loginImport')
+  await press(page, 'Import')
+  await expect(title(page)).toHaveText('Import')
+  await press(page, 'Back')
+  await press(page, 'New login')
+  await expect(title(page)).toHaveText('New login')
+})
