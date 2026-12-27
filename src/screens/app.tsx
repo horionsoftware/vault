@@ -4,7 +4,7 @@ import { FolderClosed, type LucideIcon, RefreshCw, Settings as Wheel, Star, Tras
 import { type ComponentChild, Fragment, type FunctionComponent } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 
-import { type Item, suggested } from '../vault/shown'
+import { type Item, nested, suggested } from '../vault/shown'
 import { Edit } from './edit'
 import { useConfirm, useFill } from './fill'
 import { Folders } from './folders'
@@ -62,8 +62,8 @@ const Begin = ({ item, fills }: { item?: Item, fills: boolean }) => {
 /** Under the first tab of a wide window: what the list there shows. */
 const Filters = ({ isInList, isInTrash }: { isInList: boolean, isInTrash: boolean }) => {
   const { folders, filter, setFilter, go } = useHere()
-  const line = (name: string, Icon: LucideIcon, to: Filter, depth = 0) => (
-    <li key={`${Object.keys(to)} ${name}`}>
+  const line = (label: string, Icon: LucideIcon, to: Filter, depth = 0) => (
+    <li key={Object.entries(to).join()}>
       <button
         type="button"
         style={{ paddingLeft: `${depth + .75}rem` }}
@@ -73,7 +73,7 @@ const Filters = ({ isInList, isInTrash }: { isInList: boolean, isInTrash: boolea
           go('')
         }}
       >
-        <Icon aria-hidden /><span>{name.split('/').at(-1)}</span>
+        <Icon aria-hidden /><span>{label}</span>
       </button>
     </li>
   )
@@ -81,7 +81,7 @@ const Filters = ({ isInList, isInTrash }: { isInList: boolean, isInTrash: boolea
     <ul>
       {line('Favorites', Star, { isFavourite: true })}
       {Object.entries(TYPES).map(([type, { name, icon }]) => line(name, icon, { type }))}
-      {folders.map((folder) => line(folder, FolderClosed, { folder }, folder.split('/').length - 1))}
+      {nested(folders).map(({ name, label, depth }) => line(label, FolderClosed, { folder: name }, depth))}
       {folders.length > 0 && line('No folder', FolderClosed, { folder: '' })}
       <li><button type="button" aria-current={isInTrash ? 'page' : undefined} onClick={() => go('trash')}><Trash2 aria-hidden />Trash</button></li>
     </ul>

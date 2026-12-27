@@ -4,7 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 
 import { newId, toEntry } from '../vault/entry'
 import type { Fields } from '../vault/items'
-import { type Item, plain, suggested } from '../vault/shown'
+import { type Item, nested, plain, suggested } from '../vault/shown'
 import { isBlocked } from '../vault/site'
 import { hostOf } from '../vault/tidy'
 import { useConfirm, useCopyOf, useDelete, useFill } from './fill'
@@ -152,10 +152,8 @@ export const List = ({ isAlone, isAway }: { isAlone: boolean, isAway: boolean })
         {!isWide && hasChips && (
           <div class="chips">
             <Chip name="Folder" icon={<FolderClosed aria-hidden />} value={folder === '' ? 'No folder' : folder} clear={() => setFilter({ type })}>
-              {folders.map((name) => (
-                <Choice key={name} icon={FolderClosed} act={() => setFilter({ type, folder: name })}>
-                  <span style={{ paddingLeft: `${name.split('/').length - 1}em` }}>{name.split('/').at(-1)}</span>
-                </Choice>
+              {nested(folders).map(({ name, label, depth }) => (
+                <Choice key={name} icon={FolderClosed} act={() => setFilter({ type, folder: name })}><span style={{ paddingLeft: `${depth}em` }}>{label}</span></Choice>
               ))}
               <Choice icon={FolderClosed} act={() => setFilter({ type, folder: '' })}>No folder</Choice>
             </Chip>

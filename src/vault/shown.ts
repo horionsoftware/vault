@@ -11,6 +11,17 @@ export type Item = { id: string, deleted: boolean, used: number, entry: Entry, n
 export const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 
 export const order = new Intl.Collator(undefined, { numeric: true }).compare
+/** For names of folders: `Money/Cards` comes right after `Money`, and before `Money box`. */
+export const orderFolders = (one: string, other: string) => {
+  const [parts, others] = [one.split('/'), other.split('/')]
+  return parts.map((part, at) => (at < others.length ? order(part, others[at]!) : 1)).find(Boolean) ?? -1
+}
+/** How a list of folders shows each: `Money/Cards` is `Cards`, a step further in, but only where there is a folder `Money`. */
+export const nested = (folders: string[]) =>
+  folders.map((name) => {
+    const above = folders.filter((other) => name.startsWith(`${other}/`)).map(({ length }) => length + 1)
+    return { name, depth: above.length, label: name.slice(Math.max(0, ...above)) }
+  })
 
 export const toItem = ({ id, deleted, fields, used = 0 }: { id: string, deleted: boolean, fields: Fields, used?: number }): Item => {
   const entry = toEntry(fields)

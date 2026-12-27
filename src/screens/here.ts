@@ -1,7 +1,7 @@
 import { type ComponentChild, createContext } from 'preact'
 import { useContext } from 'preact/hooks'
 
-import { type Item, order, toItem } from '../vault/shown'
+import { type Item, order, orderFolders, toItem } from '../vault/shown'
 import type { Draft, Host, Settings } from './host'
 
 export type Status = Awaited<ReturnType<Host['vault']['status']>>
@@ -58,7 +58,7 @@ export const look = async (vault: Host['vault'], wait: () => void): Promise<Seen
     const status = await vault.status()
     if (!status.open) return { status, items: [], folders: [] }
     const [items, folders] = await Promise.all([vault.list(), vault.folders()])
-    return { status, items: items.map(toItem).sort((one, other) => order(one.name, other.name)), folders: folders.sort(order) }
+    return { status, items: items.map(toItem).sort((one, other) => order(one.name, other.name)), folders: folders.sort(orderFolders) }
   } catch (error) {
     const why = whyOf(error)
     if (why === 'damaged' || why === 'newer') return { status: CLOSED, items: [], folders: [], why }
