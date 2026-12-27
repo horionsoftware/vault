@@ -134,6 +134,7 @@ test('about says which version it is, and leads to the page about privacy and to
   await open(page, 'Settings', 'About')
   await expect(page.locator('.card')).toHaveText(`Version${version}`)
   await expect(page.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', 'https://vault.fkn.app/privacy/')
+  await expect(page.getByRole('link', { name: 'Privacy' }), 'a line like all others').toHaveCSS('text-decoration-line', 'none')
   await expect(page.getByRole('link', { name: 'Source code' })).toHaveAttribute('href', 'https://github.com/horionsoftware/vault')
 })
 

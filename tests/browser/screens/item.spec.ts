@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 import type { Fields } from '../../../src/vault/items'
 import { choose, field, fill, names, open, PASSWORD, press, search, stand, test, title } from '../hands'
@@ -254,6 +254,8 @@ test('a verification code runs out and comes anew, and what makes none stays hid
   await page.clock.pauseAt('2026-12-28T10:05:01Z')
   const clock = page.getByRole('img', { name: '29 seconds' })
   await expect(clock).not.toHaveClass(/danger/)
+  const middle = async (one: Locator) => one.boundingBox().then((box) => box!.y + box!.height / 2)
+  expect(await middle(clock), 'level with the button beside it').toBeCloseTo(await middle(page.getByRole('button', { name: 'Copy, Verification code' })), 0)
   const first = await code()
   await page.clock.fastForward(24_000)
   await expect(page.getByRole('img', { name: '5 seconds' }), 'it says so in another colour').toHaveClass(/danger/)
