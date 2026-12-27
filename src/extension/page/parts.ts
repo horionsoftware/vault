@@ -62,8 +62,11 @@ const partIn = (control: Control, standard: Record<string, string>, own: [string
 
 const isStandard = (control: Control) => /\bcc-/.test(control.getAttribute('autocomplete') ?? '')
 
-/** Two parts of an address make one. A card has a number, or says in the words of the standard that it is one: each part can have a frame of its own. */
-const slots = (all: Control[]): Map<Control, Slot> => {
+/**
+ * Two parts of an address make one, and one beside the name of a new account. A card has a number, or says in the words of the standard that it is one:
+ * each part can have a frame of its own.
+ */
+const slots = (all: Control[], isNew: boolean): Map<Control, Slot> => {
   // a gift card has a number and a code too
   const texts = all.filter((control) => control.type !== 'checkbox' && !/gift/i.test(words(control)))
   const cards = texts.flatMap((control) => {
@@ -83,7 +86,7 @@ const slots = (all: Control[]): Map<Control, Slot> => {
     const part = taken.has(control) || (control as HTMLInputElement).type === 'password' ? undefined : partIn(control, PERSON, PERSON_WORDS)
     return part ? [[control, { of: 'identity', part } as Slot] as const] : []
   })
-  return new Map([...taken, ...(new Set(persons.map(([, { part }]) => part)).size > 1 ? persons : [])])
+  return new Map([...taken, ...(new Set(persons.map(([, { part }]) => part)).size > (isNew ? 0 : 1) ? persons : [])])
 }
 
 /** What every control of a form is for: first those of a sign-in, and a card or an address in the rest. `isNew`: it makes an account, or a password. */
@@ -91,7 +94,7 @@ export const read = (all: Control[]) => {
   const signIn: Map<Control, Kind> = kinds(all.filter(isField))
   const has = (kind: Kind) => [...signIn.values()].includes(kind)
   const isNew = has('newPassword') && !has('password')
-  const rest = slots(all.filter((control) => !signIn.has(control)))
+  const rest = slots(all.filter((control) => !signIn.has(control)), isNew)
   // whoever makes an account may also want to give an address of theirs
   if (isNew) for (const [control, kind] of signIn) if (kind === 'username') rest.set(control, { of: 'identity', part: /mail/i.test(`${control.type} ${words(control)}`) ? 'email' : 'username' })
   return { signIn, rest, isNew }

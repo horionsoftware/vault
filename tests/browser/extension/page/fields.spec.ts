@@ -150,6 +150,7 @@ const asking: Record<keyof typeof items, Record<string, string | { html: string,
     'a list of countries by their names': `<form>${field('name="city"', 'London')}${select('name="country"', options(['30', 'Greece'], ['44', 'United Kingdom']), '44')}</form>`,
     'a list of countries in the language of the page': `<script>document.documentElement.lang = 'de'</script><form>${field('name="city"', 'London')}${select('name="country"', options(['30', 'Griechenland'], ['44', 'Vereinigtes Königreich']), '44')}</form>`,
     'beside a card': `<form>${field('name="cardholderName"')}${field('name="cardnumber"')}${field('name="city"', 'London')}${field('name="postcode"', 'W1U 6QS')}</form>`,
+    'who makes an account': `<form>${field('name="firstName"', 'Ada')}${field('name="email"', 'ada@mail.example')}${field('type="password"')}${field('type="password"')}</form>`,
     'who makes an account under a name': `<form>${field('name="username"', 'ada')}${field('type="password"')}${field('type="password"')}</form>`,
   },
 }
