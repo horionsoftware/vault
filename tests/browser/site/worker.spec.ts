@@ -3,9 +3,9 @@ import { cp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { expect, type Page, test } from '@playwright/test'
 import { preview } from 'vite'
 
-import { add, begin, field, fill, names, press, title, unlock } from '../hands'
+import { add, begin, choose, field, fill, names, open, press, title, unlock } from '../hands'
 
-const SHOP = { Name: 'Shop', Username: 'ada', Password: 't7kQ2xRm9VbL!', Website: 'shop.example' }
+const SHOP = { 'Item name': 'Shop', Username: 'ada', Password: 't7kQ2xRm9VbL!', Website: 'shop.example' }
 
 /** The built site in a folder of the test, on a server that can stop. `asked` has every path that it was asked for. */
 const serve = async (folder: string) => {
@@ -29,8 +29,7 @@ const release = async (folder: string) => {
 
 /** The six words are in a file of their own, which is loaded only now. */
 const suggest = async (page: Page) => {
-  await press(page, 'Settings')
-  await press(page, 'Main password')
+  await open(page, 'Settings', 'Account security', 'Main password')
   await press(page, 'Suggest')
   await expect(field(page, 'Main password')).toHaveValue(/^[a-z-]+( [a-z-]+){5}$/)
 }
@@ -52,8 +51,8 @@ test('a new build shows at the next load, and only when it is there as a whole',
   const { address, asked, stop } = await serve(folder)
   await begin(page, address)
   await page.evaluate(() => navigator.serviceWorker.ready)
-  await press(page, 'New login')
-  await fill(page, 'Name', 'Bakery')
+  await choose(page, 'Add', 'Login')
+  await fill(page, 'Item name', 'Bakery')
 
   const style = /assets\/index-[^"]+\.css/.exec(await readFile(`${folder}/index.html`, 'utf8'))![0]
   await release(folder)
@@ -63,20 +62,20 @@ test('a new build shows at the next load, and only when it is there as a whole',
   await other.goto(address)
   await expect.poll(() => asked, 'it looks for the new build at every load').toContain(`/${style}`)
   await other.reload()
-  await expect(title(other)).toHaveText('Vault')
+  await expect(title(other)).toHaveText('Your vault is locked')
   await expect(other, 'one file is missing').toHaveTitle('Vault')
 
   await rename(`${folder}/late.css`, `${folder}/${style}`)
   await expect(async () => {
     await other.reload()
-    await expect(title(other)).toHaveText('Vault')
+    await expect(title(other)).toHaveText('Your vault is locked')
     await expect(other).toHaveTitle('second', { timeout: 500 })
   }).toPass()
 
   await stop()
-  await expect(field(page, 'Name'), 'an edit goes on').toHaveValue('Bakery')
+  await expect(field(page, 'Item name'), 'an edit goes on').toHaveValue('Bakery')
   await press(page, 'Save')
-  await press(page, 'Back')
+  await expect(title(page)).toHaveText('View login')
   await suggest(page)
   await expect(page).toHaveTitle('Vault')
 })

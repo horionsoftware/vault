@@ -20,10 +20,11 @@ test('what waits goes out by itself, also while the vault is locked', async ({ p
   }
   await page.clock.install()
   await stand(page, '/')
+  await page.getByRole('button', { name: /^Account, / }).click()
   await press(page, 'Sync')
   await press(page, 'Sign in to FKN')
   await press(page, 'Sync with Ben')
-  await expect(page.getByRole('status')).toHaveText('Synced')
+  await expect(page.getByRole('main').getByRole('status')).toHaveText('Synced')
 
   await leaveOne('ada@work.example')
   await page.evaluate(() => void (standIn.why = undefined))
