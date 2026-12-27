@@ -357,7 +357,7 @@ test('the keyboard and a right click fill what is clear, and leave the rest to t
 test('the menu of a right click names nothing of the vault', async () => {
   const { heard, did, storage, ask } = browser
   await ask('set', 'one', LOGIN)
-  await heard.installed!({ reason: 'update' }).then?.(() => {})
+  void heard.installed!({ reason: 'update' })
   await expect.poll(() => did.filter(Boolean)).toEqual(['Autofill login', 'Copy username', 'Copy password', 'Copy verification code', 'Autofill identity', 'Autofill card', 'Generate password (copied)'])
   did.length = 0
   storage.local.kept.rightClick = false
