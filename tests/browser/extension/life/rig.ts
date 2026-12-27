@@ -12,9 +12,12 @@ import { openChromium } from '../chromium'
 import { openFirefox } from '../firefox'
 
 type Evaluate = (expression: string) => Promise<any>
+type Document = { url: string, evaluate: Evaluate }
 /** A page in a tab, with a real mouse and real keys. */
 type Tab = {
   evaluate: Evaluate
+  /** Its own document and those of its frames. */
+  documents: () => Promise<Document[]>
   go: (url: string) => Promise<unknown>
   press: (x: number, y: number) => Promise<unknown>
   type: (text: string) => Promise<unknown>
@@ -24,13 +27,19 @@ type Browser = {
   /** How the addresses of the extension's own pages begin. */
   home: string
   /** Every document that is open, in tabs and in frames. */
-  documents: () => Promise<{ url: string, evaluate: Evaluate }[]>
+  documents: () => Promise<Document[]>
   /** The tab whose address begins like that, once it is there. */
   find: (url: string) => Promise<Tab>
   /** Opens another tab of the extension, once it runs again. */
   openOwn: () => Promise<unknown>
   /** Stops the background, as the browser does after 30 seconds. */
   sleep: () => Promise<unknown>
+  /** A key of the extension over the tab in front, by its name in the manifest. */
+  key: (command: string) => Promise<unknown>
+  /** An entry of its right-click menu over that tab. */
+  choose: (entry: string) => Promise<unknown>
+  /** The file with the icon that is on the button now. */
+  icon: () => Promise<string>
   /** What comes of each touch from now on. Firefox has a key of its own for tests, which knows only yes and no. */
   touch: (how: Touch) => Promise<unknown>
   /** Runs in the open popup, whose window is `view`, also in a private window. There no other page of the extension gets to it. */
@@ -70,14 +79,23 @@ const chromium = async (isAllowed: boolean): Promise<Browser> => {
   }
   // or Chromium switches the extension off when it starts again, since it is not from its store
   await change('await developerPrivate.updateProfileConfiguration({ inDeveloperMode: true })')
+  const inBackground: Evaluate = (expression) => context.serviceWorkers()[0]!.evaluate(expression)
+  // no test gets to the keys, the menus and the button of its window
+  const say = (event: string, what: unknown) =>
+    inBackground(`chrome.tabs.query({ active: true, lastFocusedWindow: true }).then(([tab]) => ${event}.dispatch(${JSON.stringify(what)}, tab))`)
+  await inBackground(`(({ setIcon }) => { chrome.action.setIcon = (given) => { globalThis.icon = given.path[16]; return setIcon(given) } })(chrome.action)`)
   return {
     home: 'chrome-extension://',
     documents,
+    key: (command) => say('chrome.commands.onCommand', command),
+    choose: (menuItemId) => say('chrome.contextMenus.onClicked', { menuItemId }),
+    icon: () => inBackground('globalThis.icon'),
     find: async (url) => {
       await expect.poll(() => context.pages().some((page) => page.url().startsWith(url))).toBe(true)
       const page = context.pages().findLast((page) => page.url().startsWith(url))!
       return {
         evaluate: (expression) => page.evaluate(`(async () => ${expression})()`),
+        documents: () => documents(page),
         // again when it was cut off by a form on its way
         go: (url) => expect(() => page.goto(url)).toPass(),
         press: (x, y) => page.mouse.click(x, y),
@@ -140,6 +158,7 @@ const firefox = async (isAllowed: boolean): Promise<Browser> => {
       const act = (type: string, actions: object[]) => send('input.performActions', { context, actions: [{ type, id: type, actions }] })
       return {
         evaluate: (expression) => evaluateIn(context, expression),
+        documents: () => documents(context),
         go: (url) => send('browsingContext.navigate', { context, url, wait: 'complete' }),
         press: (x, y) => act('pointer', [{ type: 'pointerMove', x: Math.round(x), y: Math.round(y) }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }]),
         type: (text) => act('key', [...text].flatMap((value) => [{ type: 'keyDown', value }, { type: 'keyUp', value }])),
@@ -151,6 +170,9 @@ const firefox = async (isAllowed: boolean): Promise<Browser> => {
       await inWindow(`void (gBrowser.selectedTab = gBrowser.addTrustedTab(${EXTENSION}.getURL('tab.html')))`)
     },
     sleep: () => inWindow(`${EXTENSION}.extension.terminateBackground()`),
+    key: (command) => inWindow(`void ${EXTENSION}.extension.shortcuts.onCommand('${command}')`),
+    choose: (menuItemId) => inWindow(`void ${EXTENSION}.extension.emit('webext-menu-menuitem-click', ${JSON.stringify({ menuItemId })}, gBrowser.selectedTab)`),
+    icon: () => inWindow(`/[\\w-]+-16\\.png/.exec(document.getElementById('vault_fkn_app-BAP').style.getPropertyValue('--webextension-toolbar-image'))[0]`),
     touch: (how) => inWindow(`${KEYS}.setUserVerified('${key}', ${how === 'fine'})`),
     inWindow,
     inPopup: async (expression) => {
@@ -168,7 +190,15 @@ const firefox = async (isAllowed: boolean): Promise<Browser> => {
   }
 }
 
-const STYLE = '<style>body { margin: 24px; font: 15px system-ui } input { display: block; box-sizing: border-box; width: 260px; height: 38px; margin: 10px 0; padding: 0 12px }</style>'
+/** What the extension lays over a page is an element without a name, and only its place tells of the rest. */
+const HOST = 'div[style="display: contents !important;"]:empty'
+const HEAD = `<style>body { margin: 24px; font: 15px system-ui } input { display: block; box-sizing: border-box; width: 260px; height: 38px; margin: 10px 0; padding: 0 12px }</style>
+<script>
+  var came = 0
+  new MutationObserver((all) => {
+    for (const { addedNodes } of all) for (const node of addedNodes) if (node instanceof Element && node.matches('${HOST}')) came += 1
+  }).observe(document, { childList: true, subtree: true })
+</script>`
 
 /** Answers `/any/path?<html>` with that html, under every name, on http and on https. */
 const serve = async () => {
@@ -177,7 +207,7 @@ const serve = async () => {
     // some websites never come to an end of their loading
     if (pathname === '/never') return
     response.setHeader('content-type', 'text/html; charset=utf-8')
-    response.end(`<!doctype html><title>Shop</title>${STYLE}${pathname === '/in' ? '<h1>Welcome</h1><img src="/never">' : decodeURIComponent(search.slice(1))}`)
+    response.end(`<!doctype html><title>Shop</title>${HEAD}${pathname === '/in' ? '<h1>Welcome</h1><img src="/never">' : decodeURIComponent(search.slice(1))}`)
   }
   const pem = execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=shop.example', '-keyout', '-', '-out', '-'], { stdio: ['ignore', 'pipe', 'ignore'] })
   const servers = { http: createServer(answer), https: createSecureServer({ key: pem, cert: pem }, answer) }
@@ -193,11 +223,12 @@ const serve = async () => {
   }
 }
 
-/** What a person does on a screen of the extension, whose window is `view`. */
+/** What a person does on a screen of the extension, whose window is `view`. While a dialog is open nothing else can be pressed. */
 const HANDS = `({
   text: () => view.document.body.innerText,
-  find: (name) => {
-    const found = [...view.document.querySelectorAll('button, a')].find((one) => one.innerText.trim().split('\\n')[0] === name || one.ariaLabel === name)
+  find: (name, row) => {
+    const part = row ? [...view.document.querySelectorAll('li')].find((one) => one.innerText.includes(row)) : view.document.querySelector('dialog') ?? view.document
+    const found = [...part.querySelectorAll('button, a')].find((one) => one.innerText.trim().split('\\n')[0] === name || one.ariaLabel === name)
     if (!found) throw Error('no button ' + name + ' in: ' + view.document.body.innerText)
     return found
   },
@@ -211,11 +242,9 @@ const HANDS = `({
     field.value = text
     field.dispatchEvent(new view.Event('input', { bubbles: true }))
   },
-  send: () => view.document.activeElement.form.requestSubmit(),
 })`
 const MIDDLE = '(({ x, y, width, height }) => [x + width / 2, y + height / 2])'
-/** What the extension lays over a page is an element without a name, and only its place tells of the rest. */
-const OURS = `(x, y) => !!document.elementFromPoint(x, y)?.matches('div[style="display: contents !important;"]:empty')`
+const OURS = `(x, y) => !!document.elementFromPoint(x, y)?.matches('${HOST}')`
 /** Where a frame of the extension begins. The icon is not as wide. */
 const CORNER = `(() => {
   const isOurs = ${OURS}
@@ -242,6 +271,8 @@ const start = async (name: 'chrome' | 'firefox', isAllowed: boolean) => {
     throw error
   })
   const inside: Evaluate = (expression) => own.evaluate(expression)
+  /** Asks the background as the screens do. */
+  const ask = (call: string, ...given: unknown[]) => inside(`chrome.runtime.sendMessage(${JSON.stringify({ call, given })})`)
   /** As a person does it, since Firefox asks them something only after a real press, and about what they really typed. */
   const pressOwn = async (what: string) => {
     const [x, y] = await inside(`${MIDDLE}(((view) => ${HANDS}.${what})(window).getBoundingClientRect())`)
@@ -254,9 +285,9 @@ const start = async (name: 'chrome' | 'firefox', isAllowed: boolean) => {
     const act = (expression: string) => evaluate(`${HANDS}.${expression}`)
     return {
       text: (): Promise<string> => act('text()').catch(() => ''),
-      press: (button: string) => act(`find(${JSON.stringify(button)}).click()`),
+      /** `row` is some of the text of a row, for a button that each of them has. */
+      press: (button: string, row?: string) => act(`find(${JSON.stringify([button, row]).slice(1, -1)}).click()`),
       type: (label: string, text: string) => act(`type(${JSON.stringify(label)}, ${JSON.stringify(text)})`),
-      send: () => act('send()'),
     }
   }
 
@@ -292,8 +323,17 @@ const start = async (name: 'chrome' | 'firefox', isAllowed: boolean) => {
         return screen((expression) => evaluate(`((view) => ${expression})(window)`))
       },
     },
-    /** Asks the background as the screens do. */
-    ask: (call: string, ...given: unknown[]) => inside(`chrome.runtime.sendMessage(${JSON.stringify({ call, given })})`),
+    ask,
+    /** Makes a choice of the settings, once the background is through with what it was asked before. */
+    set: async (change: object) => {
+      await ask('status')
+      await inside(`chrome.storage.local.set(${JSON.stringify(change)})`)
+    },
+    /** The clipboard, which each of these browsers has for itself. */
+    clipboard: {
+      read: (): Promise<string> => inside(`((field) => { document.body.append(field); field.focus(); document.execCommand('paste'); field.remove(); return field.value })(document.createElement('textarea'))`),
+      write: (text: string) => inside(`((field) => { field.value = ${JSON.stringify(text)}; document.body.append(field); field.select(); document.execCommand('copy'); field.remove() })(document.createElement('textarea'))`),
+    },
     /** Opens a web page in a new tab in front, or in a new `window`. */
     visit: async (html: string, { host = 'shop.example', scheme = 'https', window }: { host?: string, scheme?: 'http' | 'https', window?: object } = {}) => {
       const address = (html: string) => new URL(`${originOf(host, scheme)}/${crypto.randomUUID()}?${encodeURIComponent(html)}`).href
@@ -322,18 +362,21 @@ const start = async (name: 'chrome' | 'firefox', isAllowed: boolean) => {
         values: (): Promise<string[]> => tab.evaluate(VALUES).catch(() => []),
         text: (): Promise<string> => tab.evaluate('document.body.innerText').catch(() => ''),
         badge: (): Promise<string> => inside(`chrome.action.getBadgeText({ tabId: ${id} })`),
+        /** How many icons, menus and cards the extension has put into this page since it was loaded. */
+        came: (): Promise<number> => tab.evaluate('came'),
         /** The menu at a field, or the card, which are frames of the extension in the page. */
         frame: (() => {
-          const evaluate: Evaluate = async (expression) => (await browser.documents()).findLast(({ url }) => url.includes('/inside.html#'))!.evaluate(expression)
+          const evaluate: Evaluate = async (expression) => (await tab.documents()).findLast(({ url }) => url.includes('/inside.html#'))!.evaluate(expression)
           const inFrame = (expression: string) => evaluate(`((view) => ${HANDS}.${expression})(window)`)
           return {
             evaluate,
             isOpen: () => tab.evaluate(CORNER).then((corner) => !!corner, () => false),
             text: (): Promise<string> => inFrame('text()').catch(() => ''),
             /** As a person does it, since nothing else counts there. */
-            press: async (button: string) => {
+            press: async (button: string, row?: string) => {
               await expect.poll(() => tab.evaluate(CORNER)).toBeTruthy()
-              const [[left, top], [x, y]] = await Promise.all([tab.evaluate(CORNER), evaluate(`${MIDDLE}(((view) => ${HANDS}.find(${JSON.stringify(button)}))(window).getBoundingClientRect())`)])
+              const found = `((view) => ${HANDS}.find(${JSON.stringify([button, row]).slice(1, -1)}))(window)`
+              const [[left, top], [x, y]] = await Promise.all([tab.evaluate(CORNER), evaluate(`${MIDDLE}(${found}.getBoundingClientRect())`)])
               await tab.press(left + x, top + y)
             },
           }

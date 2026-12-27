@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 
+import { toFields } from '../../../../src/vault/entry'
 import { inBoth, PASSWORD, VALUES } from './rig'
 
 const form = '<form action="/in" method="post"><input name="email"><input type="password"><button>Sign in</button></form>'
@@ -9,28 +10,48 @@ inBoth((rig) => {
     await rig().ask('create', PASSWORD)
   })
 
-  test('the login that was pressed, and one of another address gets this address too', async () => {
+  /** The part of the list that is for the page. */
+  const suggestions = async () => (await rig().popup.text()).split('All items')[0]!
+  const openBeside = async (name: string) => {
+    const { popup } = rig()
+    await popup.open()
+    await expect.poll(popup.text).toContain(name)
+  }
+
+  test('a press fills in a login of this website, and one of another website only once the person says so', async () => {
     const { ask, popup, visit, originOf } = rig()
     const [here, near, far] = ['shop.example', 'login.shop.example', 'bank.example'].map((host) => `site ${originOf(host)}`) as [string, string, string]
     await ask('set', '1', { name: 'Here', username: 'ada', password: 'first', [here]: true })
     await ask('set', '2', { name: 'Near', username: 'eve', password: 'second', [near]: true })
     await ask('set', '3', { name: 'Far', username: 'joe', password: 'third', [far]: true })
+    const sitesOf = async (id: string) =>
+      Object.keys((await ask('list')).value.find((one: { id: string }) => one.id === id).fields).filter((name) => name.startsWith('site '))
     const page = await visit(form)
-    await popup.open()
-    await expect.poll(popup.text).toContain('Other addresses')
-    await popup.press('Near')
+    await openBeside('Far')
+    expect(await suggestions()).toMatch(/Here[^]*Near/)
+    expect(await suggestions()).not.toContain('Far')
+    await popup.press('Fill', 'Near')
     await expect.poll(page.values).toEqual(['eve', 'second'])
     await expect.poll(popup.isOpen).toBe(false)
-    const sites = (await ask('list')).value.map(({ fields }: { fields: object }) => Object.keys(fields).filter((name) => name.startsWith('site ')))
-    expect(sites).toEqual([[here], [near, here], [far]])
 
-    // the login of another website opens instead
-    await page.go(page.address(form))
-    await popup.open()
-    await expect.poll(popup.text).toContain('Far')
-    await popup.press('Far')
-    await expect.poll(popup.text).toContain('joe')
-    expect([await page.values(), await popup.isOpen()]).toEqual([['', ''], true])
+    const fillFar = async (answer: string, values: string[]) => {
+      await page.go(page.address(form))
+      await openBeside('Far')
+      await popup.press('More, Far')
+      await popup.press('Autofill')
+      await expect.poll(popup.text).toContain('Another website')
+      for (const site of [far, here]) expect(await popup.text()).toContain(new URL(site.slice(5)).host)
+      await popup.press(answer)
+      await expect.poll(popup.text).not.toContain('Another website')
+      await expect.poll(page.values).toEqual(values)
+    }
+    await fillFar('Cancel', ['', ''])
+    await popup.close()
+    await expect.poll(popup.isOpen).toBe(false)
+    await fillFar('Autofill', ['joe', 'third'])
+    expect([await sitesOf('2'), await sitesOf('3')]).toEqual([[near], [far]])
+    await fillFar('Autofill and save this website', ['joe', 'third'])
+    expect(await sitesOf('3')).toEqual([far, here])
   })
 
   test('on http only what was saved on that same address', async () => {
@@ -38,69 +59,58 @@ inBoth((rig) => {
     await ask('set', 'one', { name: 'Safe', username: 'ada', password: 'first', [`site ${originOf('shop.example')}`]: true })
     await ask('set', 'two', { name: 'Open', username: 'eve', password: 'second', [`site ${originOf('shop.example', 'http')}`]: true })
     const page = await visit(form, { scheme: 'http' })
-    for (const [name, username, values] of [['Safe', 'ada', ['', '']], ['Open', 'eve', ['eve', 'second']]] as const) {
-      await popup.open()
-      await expect.poll(popup.text).toContain(username)
-      await popup.press(name)
-      await expect.poll(page.values, name).toEqual(values)
-      await popup.close()
-      await expect.poll(popup.isOpen).toBe(false)
-    }
+    await openBeside('Safe')
+    expect(await suggestions()).not.toContain('Safe')
+    await popup.press('Fill', 'Open')
+    await expect.poll(page.values).toEqual(['eve', 'second'])
   })
 
-  test('after an edit the old password and the new one, where a page asks for both, and for a new login only the new one', async () => {
+  test('a login goes into the page itself before a frame, and into no frame of another website', async () => {
     const { ask, popup, visit, originOf } = rig()
-    await ask('set', 'one', { name: 'Shop', username: 'ada', password: 'first', [`site ${originOf('shop.example')}`]: true })
-    const change = `<form>${'<input type="password">'.repeat(3)}<button>Change</button></form>`
-    const page = await visit(change)
-    const save = async (button: string, password: string) => {
-      await popup.press(button)
-      await expect.poll(popup.text).toContain('Save and fill')
-      await popup.type('Password', password)
-      await popup.press('Save and fill')
-      await expect.poll(popup.isOpen).toBe(false)
-    }
-    await popup.open()
-    await expect.poll(popup.text).toContain('ada')
-    await popup.press('Show Shop')
-    await expect.poll(popup.text).toContain('Edit')
-    await save('Edit', 'second')
-    expect(await page.values()).toEqual(['first', 'second', 'second'])
-
-    await page.go(page.address(change))
-    await popup.open()
-    await expect.poll(popup.text).toContain('ada')
-    await save('New login', 'third')
-    expect(await page.values()).toEqual(['', 'third', 'third'])
-  })
-
-  test('the page itself before a frame, and no frame of another website', async () => {
-    const { ask, popup, visit, originOf, documents } = rig()
     const hosts = ['shop.example', 'login.shop.example', 'bank.example'] as const
     await ask('set', 'one', { name: 'All', username: 'ada', password: 'secret', ...Object.fromEntries(hosts.map((host) => [`site ${originOf(host)}`, true])) })
-    const frames = hosts.map((host) => `<iframe src="${originOf(host)}/frame?${encodeURIComponent(form)}"></iframe>`)
-    const valuesIn = async (host: string) => (await documents()).find(({ url }) => url.startsWith(`${originOf(host)}/frame`))!.evaluate(VALUES)
+    const [, near, far] = hosts.map((host) => `<iframe src="${originOf(host)}/frame?${encodeURIComponent(form)}"></iframe>`)
+    const page = await visit(form + near + far)
+    const valuesIn = async (host: string) => (await page.documents()).find(({ url }) => url.startsWith(`${originOf(host)}/frame`))!.evaluate(VALUES)
 
-    const page = await visit(form + frames[1] + frames[2])
-    await popup.open()
-    await expect.poll(popup.text).toContain('ada')
-    await popup.send()
+    await openBeside('ada')
+    await popup.press('All')
     await expect.poll(page.values).toEqual(['ada', 'secret'])
     expect([await valuesIn(hosts[1]), await valuesIn(hosts[2])]).toEqual([['', ''], ['', '']])
 
-    await page.go(page.address(`<h1>Shop</h1>${frames[2]}${frames[1]}`))
-    await popup.open()
-    await expect.poll(popup.text).toContain('ada')
-    await popup.send()
+    await page.go(page.address(`<h1>Shop</h1>${far}${near}`))
+    await openBeside('ada')
+    await popup.press('All')
     await expect.poll(() => valuesIn(hosts[1])).toEqual(['ada', 'secret'])
     expect(await valuesIn(hosts[2])).toEqual(['', ''])
 
-    await page.go(page.address(`<h1>Shop</h1>${frames[2]}`))
-    await popup.open()
-    await expect.poll(popup.text).toContain('ada')
+    await page.go(page.address(`<h1>Shop</h1>${far}`))
+    await openBeside('ada')
     await popup.press('All')
-    await expect.poll(popup.text).toContain('Password')
+    await expect.poll(popup.text).toContain('No field for it on this page')
     expect(await valuesIn(hosts[2])).toEqual(['', ''])
+  })
+
+  test('a card goes into a frame of another website once the person has read whose it is', async () => {
+    const { ask, popup, visit, originOf } = rig()
+    await ask('set', 'card', toFields({ type: 'card', name: 'Debit card', parts: { number: '4111 1111 1111 1111', code: '123' } }))
+    const [shop, bank] = [originOf('shop.example'), originOf('bank.example')]
+    const page = await visit(`<h1>Pay</h1><iframe src="${bank}/pay?${encodeURIComponent('<input autocomplete="cc-number"><input autocomplete="cc-csc">')}"></iframe>`)
+    await openBeside('Debit card')
+    const press = async () => {
+      await popup.press('Debit card')
+      await expect.poll(popup.text).toContain('Another website')
+      for (const site of [shop, bank]) expect(await popup.text()).toContain(new URL(site).host)
+    }
+    await press()
+    await popup.press('Cancel')
+    await expect.poll(popup.text).not.toContain('Another website')
+    // the popup is still there, so nothing was filled in
+    await press()
+    await popup.press('Autofill')
+    const values = async () => (await page.documents()).find(({ url }) => url.startsWith(bank))!.evaluate(VALUES)
+    await expect.poll(values).toEqual(['4111111111111111', '123'])
+    await expect.poll(popup.isOpen).toBe(false)
   })
 
   test('beside an advert that is busy with itself', async () => {
@@ -116,44 +126,34 @@ inBoth((rig) => {
     </script>`
     const page = await visit(`${form}<script>onmessage = ({ data }) => { document.title = data }</script><iframe src="${originOf('bank.example')}/frame?${encodeURIComponent(advert)}"></iframe>`)
     await expect.poll(() => page.evaluate('document.title')).toBe('busy')
-    await popup.open()
-    await expect.poll(popup.text).toContain('ada')
-    await popup.send()
+    await openBeside('ada')
+    await popup.press('Shop')
     await expect.poll(page.values, { timeout: 5000 }).toEqual(['ada', 'secret'])
   })
 
-  test('in a small window, which has no button, the popup is a window as well, also with an offer', async () => {
+  test('in a small window, which has no button, the popup is a window as well', async () => {
     const { ask, inside, popup, visit, originOf } = rig()
     await ask('set', 'one', { name: 'Shop', username: 'ada', password: 'secret', [`site ${originOf('shop.example')}`]: true })
     const page = await visit(form, { window: { type: 'popup' } })
     const windows = () => inside('chrome.windows.getAll().then(({ length }) => length)')
     const before = await windows()
     await page.press('input')
-    await page.pressIcon()
+    await page.frame.press('View, Shop')
     const small = await popup.findWindow()
-    await expect.poll(small.text).toContain('ada')
-    await small.press('Shop')
+    await expect.poll(small.text).toContain('View login')
+    await small.press('Autofill')
     await expect.poll(page.values).toEqual(['ada', 'secret'])
     await expect.poll(windows).toBe(before)
-
-    await page.fill({ '[type=password]': 'er' })
-    await page.press('button')
-    const offer = await popup.findWindow()
-    await expect.poll(offer.text).toContain('Update the password?')
-    await offer.press('Update')
-    await expect.poll(windows).toBe(before)
-    expect((await ask('list')).value).toMatchObject([{ fields: { password: 'secreter' } }])
   })
 
-  test('nothing once that page is gone', async () => {
+  test('nothing once the tab has gone on to another website', async () => {
     const { ask, popup, visit, originOf } = rig()
     await ask('set', 'one', { name: 'Shop', username: 'ada', password: 'secret', [`site ${originOf('shop.example')}`]: true })
     const page = await visit(form)
-    await popup.open()
-    await expect.poll(popup.text).toContain('ada')
-    await page.go(page.address(form))
+    await openBeside('ada')
+    await page.go(`${originOf('bank.example')}/?${encodeURIComponent(form)}`)
     await popup.press('Shop')
-    await expect.poll(popup.text).toContain('Not filled')
+    await expect.poll(popup.text).toContain('No field for it on this page')
     expect(await page.values()).toEqual(['', ''])
   })
 
@@ -161,9 +161,8 @@ inBoth((rig) => {
     const { ask, popup, visit, originOf } = rig()
     await ask('set', 'one', { name: 'Shop', username: 'ada', code: 'JBSWY3DPEHPK3PXP', [`site ${originOf('shop.example')}`]: true })
     const page = await visit('<input autocomplete="one-time-code">')
-    await popup.open()
-    await expect.poll(popup.text).toContain('ada')
-    await popup.send()
+    await openBeside('ada')
+    await popup.press('Shop')
     await expect.poll(page.values).toEqual([expect.stringMatching(/^\d{6}$/)])
   })
 })

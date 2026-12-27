@@ -74,9 +74,9 @@ export const openFirefox = async ({ build = 'build/firefox', prefs = {} } = {}) 
       await send('browsingContext.navigate', { context, url: new URL(name, `moz-extension://${id}/`).href, wait: 'complete' })
       return { evaluate: (expression: string) => evaluate(context, expression) }
     },
-    /** Every document that is open, in tabs, windows and frames. `press` is a real press on the button with that name. */
-    documents: async () =>
-      all((await send('browsingContext.getTree')).contexts).map(({ context, url }) => ({
+    /** Every document that is open, in tabs, windows and frames, or those of one tab. `press` is a real press on the button with that name. */
+    documents: async (tab?: string) =>
+      all((await send('browsingContext.getTree', { root: tab })).contexts).map(({ context, url }) => ({
         url,
         evaluate: (expression: string): Promise<any> => evaluate(context, expression),
         press: (name: string) => press(context, name),

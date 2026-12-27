@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-import { chromium } from '@playwright/test'
+import { chromium, type Page } from '@playwright/test'
 
 /** The built extension in a fresh Chromium profile. */
 export const openChromium = async ({ build = 'build/chrome', args = [] as string[] } = {}) => {
@@ -21,9 +21,9 @@ export const openChromium = async ({ build = 'build/chrome', args = [] as string
       await page.goto(new URL(name, worker.url()).href)
       return page
     },
-    /** Every document that is open, in tabs, windows and frames. `press` is a real press on the button with that name. */
-    documents: async () =>
-      context.pages().flatMap((page) => page.frames()).map((frame) => ({
+    /** Every document that is open, in tabs, windows and frames, or those of one tab. `press` is a real press on the button with that name. */
+    documents: async (tab?: Page) =>
+      (tab ? [tab] : context.pages()).flatMap((page) => page.frames()).map((frame) => ({
         url: frame.url(),
         evaluate: (expression: string): Promise<any> => frame.evaluate(expression),
         press: (name: string) => frame.getByRole('button', { name, exact: true }).click(),
