@@ -13,6 +13,7 @@ const begin = async ({ ask, inside, own, sleep, touch, visit, originOf }: Rig) =
   await ask('set', 'one', { name: 'Shop', username: 'ada', password: 'secret', [`site ${originOf('shop.example')}`]: true })
   await expect.poll(own.text).toContain('ada')
   await own.press('Settings')
+  await own.press('Account security')
   await expect.poll(own.text).toContain('Unlock with a passkey')
   await own.type('Unlock with a passkey', '')
   await expect.poll(async () => (await ask('status')).value.passkey).toBeTruthy()
@@ -43,7 +44,7 @@ inBoth((rig, name) => {
       }
       await expect.poll(popup.text).toContain('ada')
       expect([await openTabs(rig()), await inFront(rig())]).toEqual([before, page.id])
-      await popup.send()
+      await popup.press('Shop')
       await expect.poll(page.values).toEqual(['ada', 'secret'])
       await expect.poll(popup.isOpen).toBe(false)
       await page.go(page.address(form))
@@ -51,17 +52,20 @@ inBoth((rig, name) => {
     }
   })
 
-  test('the same from a small window, which a website opened for itself', async () => {
-    const { popup, visit } = rig()
+  test('the same from a small window, which a website opened for itself, and the menu goes on in it', async () => {
+    const { inside, popup, visit } = rig()
     await begin(rig())
     const page = await visit(form, { window: { type: 'popup' } })
+    const windows = () => inside('chrome.windows.getAll().then(({ length }) => length)')
+    const before = await windows()
     await page.press('input')
-    await page.pressIcon()
+    await page.frame.press('Unlock Vault')
     const small = await popup.findWindow()
     await expect.poll(small.text).toContain('Use a passkey')
     await small.press('Use a passkey')
-    await expect.poll(async () => (await popup.findWindow()).text()).toContain('ada')
-    await (await popup.findWindow()).press('Shop')
+    await expect.poll(page.frame.text).toContain('ada')
+    await expect.poll(windows).toBe(before)
+    await page.frame.press('Shop')
     await expect.poll(page.values).toEqual(['ada', 'secret'])
   })
 
@@ -106,7 +110,8 @@ test('Chromium lets the extension use the name of our website, and answers its t
     await ask('create', PASSWORD)
     await own.bringToFront()
     await own.getByRole('button', { name: 'Settings' }).click()
-    const passkey = own.getByRole('switch', { name: 'Unlock with a passkey' })
+    await own.getByRole('button', { name: 'Account security' }).click()
+    const passkey = own.getByRole('checkbox', { name: 'Unlock with a passkey' })
     await passkey.click()
     await expect(passkey).toBeChecked()
 
