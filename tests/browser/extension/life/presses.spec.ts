@@ -168,6 +168,24 @@ inBoth((rig, name) => {
     expect(Date.now() - start).toBeGreaterThan(3900)
   })
 
+  test('locking takes what was copied out of the clipboard, and forgets where the popup was', async () => {
+    const { ask, choose, clipboard, popup, visit } = rig()
+    await save('One')
+    await visit('<h1>Shop</h1>')
+    await popup.open()
+    await expect.poll(popup.text).toContain('One')
+    await popup.press('Generator')
+    await expect.poll(popup.text).toContain('Generator history')
+    await close()
+    await choose('password')
+    await expect.poll(clipboard.read).toBe('of One')
+    await ask('lock')
+    await expect.poll(clipboard.read).toBe(' ')
+    await popup.open()
+    await enter('Unlock')
+    await expect.poll(popup.text).toContain('Autofill suggestions')
+  })
+
   test('the popup opens again where it was left, for two minutes', async () => {
     const { inside, popup, visit } = rig()
     for (const id of ['One', 'Two']) await save(id)

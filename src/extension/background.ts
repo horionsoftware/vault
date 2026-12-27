@@ -92,6 +92,7 @@ const asked = {
   status: async () => ({ ...(await vault.status()), pin: await pin.length() }),
   setPin: pin.set,
   openWithPin: pin.open,
+  lock,
   /** Takes with it what was typed and is not saved yet, and the sites without offers, or the next vault on this device would show them. */
   forget: async () => {
     await vault.forget()
