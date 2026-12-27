@@ -295,6 +295,22 @@ inBoth((rig, name) => {
     await expect.poll(() => page.evaluate('around.open')).toBe(false)
   })
 
+  test('Tab goes to neither of them', async () => {
+    const page = rig()
+    // they stand right behind the last field
+    await page.open(`<button>Shop</button><input type="password"><script>
+      went = []
+      addEventListener('focusin', ({ target }) => went.push(target.localName))
+      // so it is when the keyboard goes into a frame
+      addEventListener('blur', () => { if (ours().includes(document.activeElement)) went.push('frame') })
+    </script>`)
+    await page.press('input')
+    await isUnder(page, 'input')
+    await page.key('Tab')
+    await has(page, 0)
+    expect(new Set(await page.evaluate('went')).isSubsetOf(new Set(['input', 'button']))).toBe(true)
+  })
+
   for (const [kind, tag, show] of [['dialog', '<dialog id="around">', 'showModal'], ['popover', '<div id="around" popover>', 'showPopover']]) {
     test(`can be pressed in a ${kind}, which stays open`, async () => {
       const page = rig()
@@ -355,7 +371,7 @@ inBoth((rig, name) => {
       await has(page, 1)
     })
 
-    test('no press on a menu counts under something of the page, in the moment before it closes', async () => {
+    test('a press under something of the page fills in nothing and asks for the popup, in the moment before the menu closes', async () => {
       const page = rig()
       await page.give({ stays: true })
       await page.open(form)
@@ -367,7 +383,7 @@ inBoth((rig, name) => {
       await page.choose('View, Shop')
       for (const key of ['ArrowDown', 'Enter', 'ArrowDown']) await page.key(key)
       await expect.poll(async () => [await page.inFrame('document.title'), await lit(page)]).toEqual(['pressed', 'row: Club'])
-      expect(await chosen(page)).toEqual([['view', '1']])
+      await expect.poll(() => chosen(page)).toEqual([['view', '1'], ['view', '1']])
     })
   } else {
     test('nothing of the page is seen over the menu as long as that is open', async () => {
@@ -400,17 +416,13 @@ inBoth((rig, name) => {
     })`)).toEqual({ found: Array(2).fill(['<div style="display: contents !important;"></div>', null]), frames: 0, loaded: [], text: 'Sign in', heard: [] })
   })
 
-  // Firefox (159) lets a frame of an extension into such a page
-  if (name === 'chrome') test('where a page lets no frame in, a press on the icon asks for the popup', async () => {
+  test('opens in a page that lets in only the frames that agree to it', async () => {
     const page = rig()
     await page.open(form, { host: 'shop.localhost', path: '/alone' })
     await page.press('input')
     await isIn(page, 'input')
-    // what Chrome shows in the place of a frame that it keeps out
-    await expect.poll(() => page.evaluate('location.protocol', 'chromewebdata').catch(() => '')).toBe('chrome-error:')
-    await pressIcon(page)
-    await expect.poll(() => page.heard('open')).toHaveLength(1)
-    expect(await menuAt(page, 'input')).toBe(null)
+    await isUnder(page, 'input')
+    await isAwake(page, 'View, Shop')
   })
 
   test('are drawn in a page that forbids styles, images and frames', async () => {
