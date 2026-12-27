@@ -160,6 +160,24 @@ inBoth((rig) => {
     await expect.poll(windows).toBe(before)
   })
 
+  test('in a window of its own the popup goes on where it was, beside the same page, and stays after a fill', async () => {
+    const { ask, popup, visit, originOf } = rig()
+    await ask('set', 'one', { name: 'Shop', username: 'ada', password: 'secret', [`site ${originOf('shop.example')}`]: true })
+    const page = await visit(form)
+    await openBeside('ada')
+    await popup.press('More, Shop')
+    await popup.press('View')
+    await expect.poll(popup.text).toContain('View login')
+    await popup.press('Open in a window')
+    const own = await popup.findWindow()
+    await expect.poll(own.text).toContain('View login')
+    for (const _ of ['once', 'once more']) {
+      await own.press('Autofill')
+      await expect.poll(page.values).toEqual(['ada', 'secret'])
+      await page.go(page.address(form))
+    }
+  })
+
   test('nothing once the tab has gone on to another website', async () => {
     const { ask, popup, visit, originOf } = rig()
     await ask('set', 'one', { name: 'Shop', username: 'ada', password: 'secret', [`site ${originOf('shop.example')}`]: true })
