@@ -19,11 +19,12 @@ const token = location.hash.slice(1)
 const ask = far<Inside>({ token })
 type Shown = { theme?: string, icons: boolean, menu?: Menu, card?: Card }
 
-/** Whether the page lets this be seen. Under something of the page, or see-through, a press could be meant for something else. */
+/** Whether the browser is sure that a person sees this. Under something of the page, or see-through, a press could be meant for something else. */
 let isSeen = import.meta.env.MODE === 'firefox'
-/** A press counts only from a person, and once they could see for a moment what is there. */
-const sure = (act: () => unknown) => (event: Event) => {
-  if (event.isTrusted && isSeen) void act()
+/** It says so only after a moment, and somebody can be quicker with the keyboard. */
+const isClear = async () => {
+  for (let looks = 0; !isSeen && looks < 10; looks += 1) await new Promise((done) => setTimeout(done, 30))
+  return isSeen
 }
 
 const Face = ({ row: { type, website }, icons }: { row: Pick<Row, 'type' | 'website'>, icons: boolean }) => {
@@ -62,7 +63,8 @@ const List = ({ menu: { isShut, rows, made, makes }, icons, again }: { menu: Men
       face: code ? <Clock left={Math.max(0, code.left - past)} /> : <Face row={row} icons={icons} />,
       name: row.name,
       detail: code ? <span class="code">{code.code.replace(/^(\d{3})(\d{3})$/, '$1 $2')}</span> : row.detail,
-      act: () => ask.pick(id),
+      // else it is filled by a press in the popup
+      act: async () => ((await isClear()) ? ask.pick(id) : ask.view(id)),
       end: { icon: ExternalLink, label: 'View', of: row.name, act: () => ask.view(id) },
     })),
     ...(makes ? [{ key: 'new', face: <Plus aria-hidden />, name: `New ${TYPES[makes]!.name.toLowerCase()}`, act: ask.add }] : []),
@@ -75,7 +77,7 @@ const List = ({ menu: { isShut, rows, made, makes }, icons, again }: { menu: Men
     // from our script in the page, where the field keeps the keyboard. No page knows the token
     const hear = ({ data }: MessageEvent) => {
       if (data?.token !== token) return
-      if (data.key === 'Enter') return void (isSeen && (at.isEnd ? lit?.end : lit)?.act())
+      if (data.key === 'Enter') return void (at.isEnd ? lit?.end : lit)?.act()
       const by = { ArrowDown: 1, ArrowUp: -1 }[data.key as string]
       setAt(by ? { row: (at.row + by + all.length) % all.length, isEnd: false } : { row: at.row, isEnd: data.key === 'ArrowRight' && !!lit?.end })
     }
@@ -91,8 +93,8 @@ const List = ({ menu: { isShut, rows, made, makes }, icons, again }: { menu: Men
       <ul class="rows">
         {all.map(({ key, face, name, detail, act, end }, row) => (
           <li key={key} data-at={row === at.row ? (at.isEnd ? 'end' : 'row') : undefined}>
-            <button type="button" class="row" onClick={sure(act)}><span class="kind">{face}</span><Words name={name} detail={detail} /></button>
-            {end && <Press icon={end.icon} label={end.label} of={end.of} onClick={sure(end.act)} />}
+            <button type="button" class="row" onClick={() => void act()}><span class="kind">{face}</span><Words name={name} detail={detail} /></button>
+            {end && <Press icon={end.icon} label={end.label} of={end.of} onClick={() => void end.act()} />}
           </li>
         ))}
       </ul>
@@ -114,20 +116,20 @@ const Offer = ({ card, icons }: { card: Card, icons: boolean }) => {
   const title = saved?.title ?? (card.isShut || !card.updates.length ? 'Save login' : 'Update login')
   return (
     <section class="offer" aria-label={title}>
-      <header><Logo /><h1>{title}</h1><Press icon={X} label="Close" onClick={sure(() => (saved ? ask.end('away') : ask.decline()))} /></header>
-      {saved ? <div class="done"><b>{saved.name}</b><button type="button" class="quiet" onClick={sure(() => ask.view(saved.id))}>View</button></div>
-      : card.isShut ? <div class="done"><button type="button" class="main" onClick={sure(() => ask.unlock())}>Unlock to save it</button></div>
+      <header><Logo /><h1>{title}</h1><Press icon={X} label="Close" onClick={() => void (saved ? ask.end('away') : ask.decline())} /></header>
+      {saved ? <div class="done"><b>{saved.name}</b><button type="button" class="quiet" onClick={() => void ask.view(saved.id)}>View</button></div>
+      : card.isShut ? <div class="done"><button type="button" class="main" onClick={() => void ask.unlock()}>Unlock to save it</button></div>
       : (
         <>
           <ul class="rows">
-            {card.login && <li><div class="row"><span class="kind"><Face row={card.login} icons={icons} /></span><Words {...card.login} /></div><Press icon={Pencil} label="Edit" onClick={sure(() => ask.edit())} /></li>}
+            {card.login && <li><div class="row"><span class="kind"><Face row={card.login} icons={icons} /></span><Words {...card.login} /></div><Press icon={Pencil} label="Edit" onClick={() => void ask.edit()} /></li>}
             {card.updates.map((row) => (
-              <li key={row.id}><div class="row"><span class="kind"><Face row={row} icons={icons} /></span><Words {...row} /></div><button type="button" onClick={sure(() => save(row, false))}>Update</button></li>
+              <li key={row.id}><div class="row"><span class="kind"><Face row={row} icons={icons} /></span><Words {...row} /></div><button type="button" onClick={() => void save(row, false)}>Update</button></li>
             ))}
           </ul>
           {card.login && (
             <footer>
-              <button type="button" class="main" onClick={sure(() => save(card.login!, true))}>Save</button>
+              <button type="button" class="main" onClick={() => void save(card.login!, true)}>Save</button>
               {card.folders.length > 0 && <Pick label="Folder" value={folder} set={setFolder} from={[['', 'No folder'], ...card.folders.map((name) => [name, name] as const)]} />}
             </footer>
           )}

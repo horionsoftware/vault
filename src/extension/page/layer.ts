@@ -23,9 +23,11 @@ const layer = <Tag extends 'button' | 'iframe'>(tag: Tag, token: string, style: 
   inner.popover = 'manual'
   inner.dataset.vault = token // for the rule that the background has in Firefox
   inner.style.cssText = `all: initial; position: fixed; inset: 0 auto auto 0; box-sizing: border-box; visibility: hidden; color-scheme: light dark; ${style}`
+  const paper = document.createElement('style')
+  paper.textContent = '@media print { button, iframe { display: none !important } }' // Chrome would print the names
   const host = document.createElement('div')
   host.style.setProperty('display', 'contents', 'important')
-  host.attachShadow({ mode: 'closed' }).append(inner)
+  host.attachShadow({ mode: 'closed' }).append(inner, paper)
   return {
     host,
     inner,
@@ -38,6 +40,7 @@ const layer = <Tag extends 'button' | 'iframe'>(tag: Tag, token: string, style: 
 const frame = (token: string, style: string) => {
   const made = layer('iframe', token, `border-radius: 12px; box-shadow: 0 6px 20px rgb(0 0 0 / .2); pointer-events: none; ${style}`)
   made.inner.title = 'Vault'
+  made.inner.setAttribute('credentialless', '') // or it stays empty in Chrome where a page has a `cross-origin-embedder-policy`
   made.inner.src = chrome.runtime.getURL(`inside.html#${token}`)
   return made
 }
@@ -100,6 +103,7 @@ const openMenu = () => {
   // such as in a frame that is as high as its one field. And in Firefox nothing else of the page lies above it, so what the field is in has to stay
   if (Math.max(above, below) < LEAST || (isFirefox && closest(now.field, ':popover-open'))) return
   now.menu = frame(now.shows.token, '')
+  now.menu.inner.tabIndex = -1 // the arrows lead there
   now.menu.show(homeOf(now.field))
   tell(true)
 }
@@ -179,15 +183,16 @@ export const typed = (field: HTMLInputElement) => {
   else if (now.shows.opens) openMenu()
 }
 
-/** The card with this token, or none. */
+/** The card with this token, or none. It hears that once a second: a page can draw itself anew, or open a dialog, and nothing outside of that can be pressed. */
 const showCard = (token: string | null) => {
-  if (card && (card.token !== token || !card.host.isConnected)) {
+  const home = [...document.querySelectorAll('dialog:modal')].at(-1) ?? document.body
+  if (card && (card.token !== token || card.host.parentElement !== home)) {
     card.host.remove()
     card = undefined
   }
   if (!token || card) return
   card = { token, ...frame(token, 'inset: 12px 12px auto auto; width: min(380px, 100vw - 24px)') }
-  card.show(document.body)
+  card.show(home)
 }
 
 export const hear = (order: Order) => {
@@ -213,10 +218,9 @@ for (const type of ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'mous
     event.stopImmediatePropagation()
     if (type === 'mousedown') event.preventDefault() // the field keeps the keyboard
     if (type !== 'click' || !event.isTrusted) return
-    if (now?.height) return closeMenu()
-    const isKeptOut = !!now?.menu // by a page that lets no frame in
+    if (now?.menu) return closeMenu()
     openMenu()
-    if (isKeptOut || !now?.menu) void chrome.runtime.sendMessage<Message>({ open: true })
+    if (!now?.menu) void chrome.runtime.sendMessage<Message>({ open: true })
   }, true)
 }
 
