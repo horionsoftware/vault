@@ -12,7 +12,7 @@ import { openChromium } from '../chromium'
 import { openFirefox } from '../firefox'
 
 type Evaluate = (expression: string) => Promise<any>
-type Document = { url: string, evaluate: Evaluate }
+type Document = { url: string, evaluate: Evaluate, press: (button: string) => Promise<unknown> }
 /** A page in a tab, with a real mouse and real keys. */
 type Tab = {
   evaluate: Evaluate
@@ -52,9 +52,10 @@ type Browser = {
 }
 
 export const ENTER = '\uE007'
+export const UP = '\uE013'
 export const DOWN = '\uE015'
 export const ESCAPE = '\uE00C'
-const KEYS_OF: Record<string, string> = { [ENTER]: 'Enter', [DOWN]: 'ArrowDown', [ESCAPE]: 'Escape' }
+const KEYS_OF: Record<string, string> = { [ENTER]: 'Enter', [UP]: 'ArrowUp', [DOWN]: 'ArrowDown', [ESCAPE]: 'Escape' }
 export const PASSWORD = 'correct horse battery staple'
 /** What stands in the fields of a page. */
 export const VALUES = `[...document.querySelectorAll('input')].map(({ value }) => value)`
@@ -228,7 +229,7 @@ const HANDS = `({
   text: () => view.document.body.innerText,
   find: (name, row) => {
     const part = row ? [...view.document.querySelectorAll('li')].find((one) => one.innerText.includes(row)) : view.document.querySelector('dialog') ?? view.document
-    const found = [...part.querySelectorAll('button, a')].find((one) => one.innerText.trim().split('\\n')[0] === name || one.ariaLabel === name)
+    const found = [...part.querySelectorAll('button, a')].find((one) => one.innerText.trim().split('\\n').includes(name) || one.ariaLabel === name)
     if (!found) throw Error('no button ' + name + ' in: ' + view.document.body.innerText)
     return found
   },
@@ -363,6 +364,8 @@ const start = async (name: 'chrome' | 'firefox', isAllowed: boolean) => {
         values: (): Promise<string[]> => tab.evaluate(VALUES).catch(() => []),
         text: (): Promise<string> => tab.evaluate('document.body.innerText').catch(() => ''),
         badge: (): Promise<string> => inside(`chrome.action.getBadgeText({ tabId: ${id} })`),
+        /** Runs as a script of the extension does it in this page. */
+        inPage: (func: string) => inside(`chrome.scripting.executeScript({ target: { tabId: ${id} }, func: ${func} }).then(([{ result }]) => result)`),
         /** How many icons, menus and cards the extension has put into this page since it was loaded. */
         came: (): Promise<number> => tab.evaluate('came'),
         /** The menu at a field, or the card, which are frames of the extension in the page. */
@@ -371,7 +374,8 @@ const start = async (name: 'chrome' | 'firefox', isAllowed: boolean) => {
           const inFrame = (expression: string) => evaluate(`((view) => ${HANDS}.${expression})(window)`)
           return {
             evaluate,
-            isOpen: () => tab.evaluate(CORNER).then((corner) => !!corner, () => false),
+            /** It is there, and takes a press. Also in a frame of the page. */
+            isOpen: async () => (await Promise.all((await tab.documents()).map(({ evaluate }) => evaluate(CORNER).catch(() => {})))).some(Boolean),
             text: (): Promise<string> => inFrame('text()').catch(() => ''),
             type: (label: string, text: string) => inFrame(`type(${JSON.stringify(label)}, ${JSON.stringify(text)})`),
             /** As a person does it, since nothing else counts there, and once it takes a press. */
