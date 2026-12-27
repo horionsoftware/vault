@@ -189,7 +189,7 @@ export const App = ({ host }: { host: Host }) => {
   const front =
     why === 'newer' ? <Front><p>{FILE_WORDS.newer}</p></Front>
     : why === 'damaged' ? <Damaged />
-    : !status.vault ? (!agreed ? <Agree agree={() => setAgreed(true)} /> : name === 'create' ? <Create /> : name === 'open' ? <Open /> : <Start />)
+    : !status.vault ? (!agreed ? <Agree agree={() => setAgreed(true)} /> : name === 'create' ? <main><Create /></main> : name === 'open' ? <main><Open /></main> : <Start />)
     : !isOpen && <Unlock />
   const inner =
     name === 'fill' || name === 'view' ? <Begin key={place} item={item} fills={name === 'fill'} />

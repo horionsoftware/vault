@@ -2,7 +2,8 @@
 import { type BrowserContextOptions, expect, type Page, test } from '@playwright/test'
 import axe from 'axe-core'
 
-import { changed, choose, field, fill, lockWithPasskey, names, noDisk, open, PASSWORD, press, search, stand, title, unlock } from './hands'
+import { several } from '../../src/vault/entry'
+import { begin, changed, choose, exchange, field, fill, lockWithPasskey, names, noDisk, open, PASSWORD, press, search, stand, title, unlock } from './hands'
 import { LOGINS, OTHERS } from './logins'
 import { again, answer, chooseIn, pick, section, tick, toast } from './screens/rows'
 
@@ -43,6 +44,9 @@ const LONG = {
   'site https://members.friends-of-the-botanical-garden.example/a/very/long/way/to/the/front/door?from=the-street': true,
   'line 1': { name: 'The number on the back of the card that every member of the society has', value: '0123456789'.repeat(12), hidden: false },
 }
+const rows = Object.values(LOGINS).filter(({ password }) => password).map((fields) => [fields.name, several(fields, 'site')[0]![0], fields.username, fields.password])
+const CSV = [['name', 'url', 'username', 'password'], ...rows].map((row) => row.map((cell) => JSON.stringify(cell)).join(',')).join('\n')
+
 type Look = (screen: string) => Promise<void>
 const walk = (name: string, formats: Format[], way: (page: Page, look: Look, format: Format, address: string) => Promise<void>) => {
   for (const format of formats) for (const colorScheme of ['light', 'dark'] as const) {
@@ -96,6 +100,56 @@ const goHome = async (page: Page, tab: string) => {
   while (!(await tabs.isVisible())) await press(page, 'Back')
   await tabs.getByRole('button', { name: tab, exact: true }).click()
 }
+
+walk('the first visit', ['phone', 'wide'], async (page, look) => {
+  await page.goto(SITE)
+  await look('start')
+  await press(page, 'Create a vault')
+  await look('create')
+  await fill(page, 'Main password', 'too short')
+  await press(page, 'Create')
+  await expect(page.getByRole('alert')).toHaveText('At least 12 characters')
+  await look('create-refused')
+  await press(page, 'Suggest')
+  await expect(field(page, 'Main password')).toHaveValue(/^\S+( \S+){5}$/)
+  await look('create-suggested')
+  await fill(page, 'Main password', PASSWORD)
+  await fill(page, 'Again', PASSWORD)
+  await press(page, 'Create')
+  await expect(title(page)).toHaveText('Sync')
+  await look('sync-first')
+  await press(page, 'Not now')
+  await look('list-empty')
+  await press(page, 'Import')
+  await look('import')
+  await page.locator('input[type=file]').setInputFiles({ name: 'nothing.txt', mimeType: 'text/plain', buffer: Buffer.from('nothing that anybody exports') })
+  await expect(page.getByRole('alert')).toHaveText('Not a file that Vault can read')
+  await look('import-refused')
+  await page.locator('input[type=file]').setInputFiles({ name: 'logins.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV) })
+  await expect(page.getByText('13 items')).toBeVisible()
+  await look('import-found')
+  await press(page, 'Import')
+  await expect(page.getByText('Now delete the file')).toBeVisible()
+  await look('import-done')
+})
+
+walk('ways to open a vault', ['phone', 'wide'], async (page, look) => {
+  await page.goto(SITE)
+  await press(page, 'Open my vault')
+  await look('open')
+  await page.locator('input[type=file]').setInputFiles('docs/example.vault')
+  await expect(field(page, 'Main password')).toBeFocused()
+  await look('open-backup')
+  await begin(page, `${SITE}/?`)
+  await exchange(page, 'newer')
+  await expect(page.getByText('Update Vault to open it')).toBeVisible()
+  await look('newer')
+  await exchange(page, 'damaged')
+  await expect(page.getByText("This device's copy is damaged")).toBeVisible()
+  await look('damaged')
+  await press(page, 'Remove from this device')
+  await look('damaged-remove')
+})
 
 walk('the list and its menus', ['popup', 'phone', 'wide'], async (page, look, format, address) => {
   await stand(page, address, ITEMS)
@@ -408,6 +462,17 @@ test('one sees where the keyboard is', async ({ browser }) => {
   }
   for (const kind of ['checkbox', 'radio', 'number', '<select', '<summary', '<textarea', '<a ']) expect(seen.join('\n')).toContain(kind)
   await context.close()
+})
+
+test('before there is a vault everything stands in the middle of a wide window', async ({ page }) => {
+  await page.setViewportSize(FORMATS.wide.viewport)
+  await page.goto(SITE)
+  for (const [name, next] of [['Create a vault', 'Create a vault'], ['Create', 'Back'], ['Open my vault', 'Open my vault'], ['Sign in to FKN', 'Back']] as const) {
+    const { x, width } = (await page.getByRole('button', { name, exact: true }).boundingBox())!
+    // but for the room of a scrollbar
+    expect(Math.abs(x + width / 2 - 640), name).toBeLessThan(10)
+    await press(page, next)
+  }
 })
 
 test('nothing stands under the notch or the home bar of a phone', async ({ browser }) => {

@@ -100,6 +100,7 @@ nav button[aria-current] svg { stroke-width: 2.25 }
   .app:not(.popup) > nav > ul svg { width: 1.125rem; height: 1.125rem }
   .app:not(.popup) > nav > ul span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   .app:not(.popup) > main { grid-area: 1 / 2 }
+  .app:not(.popup) > main:not(:has(+ nav)) { grid-column: 1 / -1 }
   .app:not(.popup) > main.both { grid-template-columns: minmax(20rem, 26rem) minmax(0, 1fr) }
   .app:not(.popup) > main.both > .screen:first-child { border-right: 1px solid var(--line) }
   .app:not(.popup) > main.both > .screen + .screen { grid-area: 1 / 2 }
