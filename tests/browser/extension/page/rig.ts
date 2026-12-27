@@ -185,6 +185,8 @@ const start = async (browser: 'chrome' | 'firefox') => {
     },
     /** What the background answers from now on. */
     give: (given: Given) => inside(`chrome.storage.session.set(${JSON.stringify(given)})`),
+    /** Forgets what was given and what was heard. */
+    forget: () => inside(`navigator.locks.request('heard', () => chrome.storage.session.clear())`),
     /** What the background says to a page and to its frames. */
     tell: (order: Order) => popup(`await chrome.tabs.sendMessage(tab, ${JSON.stringify(order)})`),
     /** All that the background heard of one kind, such as `typed`, or `call` from a frame of the extension. */

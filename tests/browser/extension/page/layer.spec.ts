@@ -56,7 +56,7 @@ const lit = (page: Rig) => page.inFrame(`document.querySelector('[data-at]').dat
 inBoth((rig, name) => {
   test.beforeEach(async () => {
     await rig().open('')
-    await rig().inside('chrome.storage.session.clear()')
+    await rig().forget()
     await rig().give({ shows: { opens: true, isShut: false }, menu })
   })
 
@@ -90,7 +90,7 @@ inBoth((rig, name) => {
 
   test('shows what the background allows: nothing, or the icon alone until somebody presses it', async () => {
     const page = rig()
-    await page.inside('chrome.storage.session.clear()')
+    await page.forget()
     await page.open(`<form><input name="user"><input type="password" name="password"></form>${watch}`)
     await page.press('input')
     await expect.poll(() => page.heard('field')).toHaveLength(1)

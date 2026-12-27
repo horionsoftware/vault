@@ -24,7 +24,7 @@ const said = async (page: Rig, count = 1) => {
 inBoth((rig) => {
   test.beforeEach(async () => {
     await rig().open('')
-    await rig().inside('chrome.storage.session.clear()')
+    await rig().forget()
   })
 
   const fields = '<input name="email"><input type="password">'
@@ -136,12 +136,12 @@ inBoth((rig) => {
     await type(page, { '[name=firstName]': 'Ada', '[name=email]': 'ada', '#a': 'secret', '#b': 'secret' })
     await page.press('button')
     expect(await said(page)).toEqual([{ username: 'ada', newPassword: 'secret' }])
-    await page.inside('chrome.storage.session.clear()')
+    await page.forget()
     await page.open('<form><input name="email"><input type="password" name="password"><input type="password" name="pin"><button>Sign up</button></form>')
     await type(page, { '[name=email]': 'ada', '[name=password]': 'secret', '[name=pin]': '1234' })
     await page.press('button')
     expect(await said(page)).toEqual([{ username: 'ada', newPassword: 'secret' }])
-    await page.inside('chrome.storage.session.clear()')
+    await page.forget()
     const secrets = ['a', 'b', 'c'].map((id) => `<label for="${id}">Password</label><input type="password" id="${id}">`)
     await page.open(`<form>${secrets.join('')}<button>Change</button></form>`)
     for (const [id, text] of Object.entries({ a: 'old', b: 'new', c: 'new' })) {
@@ -195,7 +195,7 @@ inBoth((rig) => {
       await typeAda(page, host)
       await page.key('Enter')
       await expect.poll(() => page.heard('typed')).toEqual([{ origin: new URL(page.address('', { host })).origin, typed: ada }])
-      await page.inside('chrome.storage.session.clear()')
+      await page.forget()
     }
   })
 

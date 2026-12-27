@@ -231,7 +231,7 @@ inBoth((rig) => {
       ['<form><input name="city"><input name="zip"></form>', 'identity', false],
     ]
     for (const [html, field, isNew] of forms) {
-      await page.inside('chrome.storage.session.clear()')
+      await page.forget()
       await page.open(html)
       await page.press('input')
       await expect.poll(() => page.heard('field'), html).toMatchObject([{ field, isNew }])

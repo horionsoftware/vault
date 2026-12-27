@@ -16,13 +16,12 @@ export type Given = { shows?: Omit<Shows, 'token'>, menu?: Menu, card?: Card, st
 // only for its rule in Firefox, which asks neither of them
 const { turn } = startMenu({} as Vault, {} as Fills)
 
-let last = Promise.resolve()
-const keep = (said: object) => {
-  last = last.then(async () => {
+/** One after the other, and never while a test forgets it all. */
+const keep = (said: object) =>
+  void navigator.locks.request('heard', async () => {
     const { heard = [] } = await chrome.storage.session.get<{ heard?: object[] }>('heard')
     await chrome.storage.session.set({ heard: [...heard, said] })
   })
-}
 
 const given = () => chrome.storage.session.get<Given>()
 const inside = (tabId: number, token: string): Record<string, (...given: any[]) => unknown> => {
