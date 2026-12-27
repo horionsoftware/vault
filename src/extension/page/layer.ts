@@ -147,8 +147,8 @@ const follow = () => {
   // further in than a button of the page
   const own = [field, ...(field.labels ?? [])]
   while (x > left && ![ICON / 2, ICON - 1].every((part) => isFirst(own, x + part, middle))) x -= ICON
-  // something hides the field
-  const isCovered = !isFirst(own, left + Math.min(ICON, width / 2), middle)
+  // something hides the field, and not only an envelope at its start
+  const isCovered = ![ICON, width / 2].some((part) => isFirst(own, left + part, middle))
   put(icon, !isCovered && x > left && width >= 4 * ICON, x, middle - ICON / 2)
 
   if (menu) {

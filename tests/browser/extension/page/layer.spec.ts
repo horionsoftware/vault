@@ -106,12 +106,12 @@ inBoth((rig, name) => {
   test('comes at no field that is none of our business, and leaves the icon out of the boxes of a code', async () => {
     const page = rig()
     const hidden = '<div style="visibility: hidden"><input type="password"></div>'
-    const others = `<form><input name="q"></form><form><input type="email" name="address"><button>Subscribe</button>${hidden}</form><input type="email" name="news">`
+    const others = `<form><input name="q"></form><form><input type="tel" name="phone"><button>Call me</button>${hidden}</form><input name="city">`
     await page.open(`${'<input name="box" maxlength="1" style="width: 40px">'.repeat(6)}${others}<form><input name="user"><input type="password"></form>${watch}`)
     await page.press('input')
     await isUnder(page, 'input')
     expect(await page.evaluate('(({ left, top }) => Array.from({ length: 40 }, (_, x) => oursAt(left + x, top + 19)).some((found) => found))(box(all("input")[0]))')).toBe(false)
-    for (const other of ['q', 'address', 'news', 'user']) await page.press(`[name=${other}]`)
+    for (const other of ['q', 'phone', 'city', 'user']) await page.press(`[name=${other}]`)
     await isIn(page, '[name=user]')
     expect([...new Set(await page.evaluate('shown'))]).toEqual(['box', 'user'])
   })
@@ -203,10 +203,11 @@ inBoth((rig, name) => {
       div { position: relative; width: 280px }
       button { position: absolute; right: 27px; top: 7px; width: 24px; height: 24px; z-index: 2 }
       [for] { position: absolute; inset: 0; z-index: 1 }
+      i { position: absolute; left: 10px; top: 5px; width: 30px; height: 30px; z-index: 2 }
     </style>`
     const field = '<input type="password" id="password"><button type="button">o</button>'
     const inside = `<template shadowrootmode="open">${style}<div>${field}</div></template>`
-    for (const html of [field, `<label>${field}</label>`, `<label for="password"></label>${field}`, inside]) {
+    for (const html of [field, `<label>${field}</label>`, `<label for="password"></label>${field}`, `<i></i>${field}`, inside]) {
       await page.open(`${style}<div>${html}</div>`)
       await page.press('input')
       await isIn(page, 'input', 40)
