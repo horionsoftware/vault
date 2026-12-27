@@ -317,6 +317,22 @@ inBoth((rig, name) => {
     await expect.poll(() => page.evaluate('around.open')).toBe(false)
   })
 
+  test('a press on the field that somebody is in opens it again, as long as nothing stands in there', async () => {
+    const page = rig()
+    await page.open(form)
+    await page.press('input')
+    await isUnder(page, 'input')
+    await page.key('Escape')
+    await has(page, 1)
+    await page.press('input')
+    await isUnder(page, 'input')
+    await page.type('a')
+    await has(page, 1)
+    await page.press('input')
+    await page.evaluate('new Promise((done) => setTimeout(done, 200))')
+    await has(page, 1)
+  })
+
   test('Tab goes to neither of them', async () => {
     const page = rig()
     // they stand right behind the last field, and are gone soon after it has lost the keyboard

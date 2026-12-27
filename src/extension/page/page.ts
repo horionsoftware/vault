@@ -1,7 +1,7 @@
 import './once'
 
 import { formWith, isField, kinds } from './fields'
-import { attend, hear, typed as typedInto } from './layer'
+import { attend, hear, touched } from './layer'
 import { type Asked, isControl, read } from './parts'
 
 /**
@@ -63,10 +63,13 @@ window.addEventListener('input', (event) => {
   if (!event.isTrusted || !isField(field)) return
   typed.add(field)
   fresh.add(field)
-  typedInto(field)
+  touched(field)
 }, true)
 window.addEventListener('click', (event) => {
-  if (!isField(event.composedPath()[0])) send()
+  const [field] = event.composedPath()
+  if (!isField(field)) send()
+  // such as after Escape
+  else if (event.isTrusted) touched(field)
 }, true)
 window.addEventListener('keydown', (event) => {
   if (event.key === 'Enter') send()

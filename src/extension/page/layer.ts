@@ -176,8 +176,8 @@ export const attend = (field: HTMLInputElement, shows: Shows) => {
   follow()
 }
 
-/** Somebody typed into a field. */
-export const typed = (field: HTMLInputElement) => {
+/** Somebody typed into a field, or pressed it. */
+export const touched = (field: HTMLInputElement) => {
   if (field !== now?.field) return
   if (field.value) closeMenu()
   else if (now.shows.opens) openMenu()
