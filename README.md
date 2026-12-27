@@ -1,9 +1,10 @@
 # Vault
 
-A password manager that keeps one locked file on each of your devices. Your main password opens it, or a passkey on a device where you switched that on,
-and nothing else does.
+A password manager that keeps one locked file on each of your devices. Your main password opens it, or a passkey or a PIN on a device where you switched
+that on, and nothing else does.
 
-- An extension for Chrome, Edge and Firefox, and the same vault as a website.
+- Logins, cards, identities, notes and SSH keys, with folders and fields of your own.
+- An extension for Chrome, Edge and Firefox that fills them in, and the same vault as a website.
 - It works with no network and with no account.
 - With an [FKN](https://fkn.app) account, the locked file travels between your devices. FKN cannot open it.
 
