@@ -358,6 +358,25 @@ test('a wide window has the filters at its side and the item beside the list', a
   await expect(search(page), 'it has the whole width').toBeHidden()
 })
 
+test('beside the list somebody can go on to another item while one is still saved', async ({ page }) => {
+  await stand(page, '/?tab', FOLDERS)
+  await choose(page, 'More, Shop', 'Edit')
+  await page.evaluate(() => {
+    const { set } = standIn.vault
+    standIn.vault.set = async (...given) => {
+      await new Promise((done) => addEventListener('room', done, { once: true }))
+      return set(...given)
+    }
+    history.back = () => void standIn.calls.push(['back'])
+  })
+  await press(page, 'Save')
+  await page.getByRole('button', { name: 'Wi-Fi', exact: true }).click()
+  await expect(title(page)).toHaveText('View note')
+  await page.evaluate(() => void dispatchEvent(new Event('room')))
+  await expect(toast(page)).toHaveText('Saved')
+  expect(await calls(page), 'not back to the form').toEqual([])
+})
+
 test('in a vault that is empty again there is a way to begin', async ({ page }) => {
   await stand(page, '/?tab', { shop: LOGINS.shop! })
   await page.setViewportSize(PHONE)

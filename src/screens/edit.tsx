@@ -13,7 +13,7 @@ import type { Draft } from './host'
 import { Part } from './item'
 import { titleOf, typeOf } from './kinds'
 import { Area, Check, Dialog, Field, Pick, Press, Refusal, Screen, Secret, useWork } from './parts'
-import { back } from './place'
+import { back, placeNow } from './place'
 
 export const RULE_NAMES: Record<Rule, string> = {
   domain: 'Base domain',
@@ -130,6 +130,8 @@ export const Edit = ({ id, item }: { id: string, item?: Item }) => {
     say(item ? 'Saved' : `${typeOf(type).name} added`)
     // a page that waits for the login that was just made, which has no password from before. A popup in a window of its own stays after that
     if (login && !item && page?.kinds.some((kind) => /assword/.test(kind)) && group(entry) !== 'other') await fill({ id, entry }, '')
+    // beside the list the person can be at another item by now
+    if (placeNow() !== `edit/${id}`) return
     if (item) back(`item/${id}`)
     else go(`item/${id}`, true)
   }
