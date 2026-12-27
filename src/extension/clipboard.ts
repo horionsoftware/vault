@@ -13,11 +13,18 @@ export const use = (work: 'copy' | 'paste', text = '') => {
   return isDone ? field.value : undefined
 }
 
-/** Chrome's background has no document, and gets one that nobody sees. */
+/** Chrome's background has no document, and gets one that nobody sees for as long as this takes. */
 const far = async (work: 'copy' | 'paste', text?: string) => {
   if (import.meta.env.MODE === 'firefox') return use(work, text)
-  await chrome.offscreen.createDocument({ url: 'clipboard.html', reasons: ['CLIPBOARD'], justification: 'Copies a code or a password' }).catch(() => {}) // it is there
-  return chrome.runtime.sendMessage<object, string | undefined>({ clipboard: work, text })
+  return navigator.locks.request('clipboard', async () => {
+    // one is there already when the browser stopped this script in the middle
+    await chrome.offscreen.createDocument({ url: 'clipboard.html', reasons: ['CLIPBOARD'], justification: 'Copies a code or a password' }).catch(() => {})
+    try {
+      return await chrome.runtime.sendMessage<object, string | undefined>({ clipboard: work, text })
+    } finally {
+      await chrome.offscreen.closeDocument()
+    }
+  })
 }
 const clearIf = async (copied: string) => {
   const now = await far('paste')
