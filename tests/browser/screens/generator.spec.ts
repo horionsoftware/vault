@@ -100,6 +100,22 @@ test('a username is a word, or an address that gets to the person', async ({ pag
   await expect(field(page, 'Your domain')).toHaveValue('mail.example')
 })
 
+test('what was typed last stays, however slow the disk is', async ({ page }) => {
+  await stand(page, '/?tab', {})
+  await open(page, 'Generator')
+  await kind(page, 'Username').check()
+  await pick(page, 'Type').selectOption('Plus addressed email')
+  await page.evaluate(() => {
+    const { remember } = standIn.vault
+    standIn.vault.remember = async (change) => {
+      await new Promise((done) => setTimeout(done, 100))
+      return remember(change)
+    }
+  })
+  await field(page, 'Your email').pressSequentially('ada@mail.example')
+  await isKept(page, { username: { email: 'ada@mail.example' } })
+})
+
 test('words that load late never take the place of what was made after them', async ({ page }) => {
   await stand(page, '/?tab', {})
   await open(page, 'Generator')

@@ -17,7 +17,7 @@ export const Generator = ({ kinds = ['password', 'words', 'username'], take, lea
   take?: (made: string) => void
   leave?: () => void
 }) => {
-  const { host: { vault, popOut }, go } = useHere()
+  const { host: { vault, popOut }, go, say } = useHere()
   const act = useAct()
   const copy = useCopy()
   const [choices, setChoices] = useState<Choices>()
@@ -35,8 +35,9 @@ export const Generator = ({ kinds = ['password', 'words', 'username'], take, lea
   }
   const change = async (to: Partial<Choices>) => {
     const next = { ...choices!, ...to }
-    await show(next)
-    await act(() => vault.remember({ choices: next }))
+    void show(next)
+    // also while the one before is still on its way to the disk
+    await vault.remember({ choices: next }).catch(() => say('Not saved'))
   }
   useEffect(() => {
     void vault.memory().catch(() => ({ choices: CHOICES })).then(({ choices }) => show(kinds.includes(choices.kind) ? choices : { ...choices, kind: kinds[0]! }))
