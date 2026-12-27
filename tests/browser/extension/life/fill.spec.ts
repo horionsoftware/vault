@@ -65,6 +65,20 @@ inBoth((rig) => {
     await expect.poll(page.values).toEqual(['eve', 'second'])
   })
 
+  test('a login that is made beside a page that asks for a new password goes in there at once, and not where the old one belongs', async () => {
+    const { ask, popup, visit } = rig()
+    await ask('set', 'one', { name: 'Elsewhere', password: 'first' })
+    const page = await visit(`<form>${'<input type="password">'.repeat(3)}<button>Change</button></form>`)
+    await openBeside('Elsewhere')
+    await popup.press('Add')
+    await popup.press('Login')
+    await expect.poll(popup.text).toContain('Authenticator key')
+    await popup.type('Password', 'second')
+    await popup.press('Save')
+    await expect.poll(popup.isOpen).toBe(false)
+    expect(await page.values()).toEqual(['', 'second', 'second'])
+  })
+
   test('a login goes into the page itself before a frame, and into no frame of another website', async () => {
     const { ask, popup, visit, originOf } = rig()
     const hosts = ['shop.example', 'login.shop.example', 'bank.example'] as const

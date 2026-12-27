@@ -127,8 +127,8 @@ export const Edit = ({ id, item }: { id: string, item?: Item }) => {
     await keep(id)
     await refresh()
     say(item ? 'Saved' : `${typeOf(type).name} added`)
-    // a page that waits for the login that was just made
-    if (login && !item && page?.kinds.some((kind) => /assword/.test(kind)) && group(entry) !== 'other' && (await fill({ id, entry }, before.password))) return
+    // a page that waits for the login that was just made, which has no password from before
+    if (login && !item && page?.kinds.some((kind) => /assword/.test(kind)) && group(entry) !== 'other' && (await fill({ id, entry }, ''))) return
     if (item) back(`item/${id}`)
     else go(`item/${id}`, true)
   }
