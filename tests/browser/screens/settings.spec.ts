@@ -1,0 +1,315 @@
+import { readFile } from 'node:fs/promises'
+
+import { expect, type Page } from '@playwright/test'
+
+import { choose, field, fill, names, open, PASSWORD, press, stand, test, title } from '../hands'
+import { LOGINS, OTHERS } from '../logins'
+import { answer, calls, dialog, kept, namesIn, pick, section, tick, toast } from './rows'
+
+test.use({ baseURL: 'http://localhost:4570', viewport: { width: 390, height: 844 } })
+
+const { bank, cinema, shop, seller } = LOGINS
+/** What this browser keeps of the choices, for the extension and for the website. */
+const written = (page: Page): Promise<Record<string, unknown>> => page.evaluate(() => chrome.storage.local.get())
+const writtenBySite = (page: Page): Promise<Record<string, unknown>> => page.evaluate(() => JSON.parse(localStorage.getItem('settings') ?? '{}'))
+
+const LOCK = { 'After 1 minute': 1, 'After 5 minutes': 5, 'After 15 minutes': 15, 'After 30 minutes': 30, 'After 1 hour': 60, 'After 4 hours': 240 }
+const RULE = { 'Base domain': 'domain', Host: 'host', 'Starts with': 'start', Exact: 'exact', 'Regular expression': 'pattern', Never: 'never' }
+const THEME = { System: undefined, Light: 'light', Dark: 'dark' }
+/** The pages with choices: what each is called, and what is written for each entry of a list. A tick is `true` or `false`. */
+type Choices = Record<string, Record<string, [name: string, entries?: Record<string, unknown>]>>
+const EXTENSION: Choices = {
+  'Account security': { Lock: ['lockAfter', { ...LOCK, 'When the computer locks': 'computer', 'When the browser closes': 0 }] },
+  Autofill: {
+    'In the fields of a page': ['menu', { Suggestions: 'menu', 'Suggestions after a press on the icon': 'icon', Nothing: 'nothing' }],
+    'Suggest cards': ['cards'],
+    'Suggest identities': ['identities'],
+    'Show in the right-click menu': ['rightClick'],
+    'Copy the verification code after a fill': ['copyCode'],
+    'Clear the clipboard': ['clear', { 'After 10 seconds': 10, 'After 20 seconds': 20, 'After 30 seconds': 30, 'After 1 minute': 60, 'After 2 minutes': 120, 'After 5 minutes': 300, Never: 0 }],
+    'Default match detection': ['rule', RULE],
+  },
+  Notifications: { 'Ask to save a new login': ['offers'], 'Ask to update a login': ['updates'] },
+  Appearance: { Theme: ['theme', THEME], 'Website icons': ['icons'], 'Number of suggestions on the button': ['count'] },
+}
+const WEBSITE: Choices = {
+  'Account security': { Lock: ['lockAfter', { ...LOCK, 'When this tab closes': 0 }] },
+  Autofill: { 'Default match detection': ['rule', RULE] },
+  Appearance: { Theme: ['theme', THEME] },
+}
+
+for (const [where, address, pages, read] of [['extension', '/?tab', EXTENSION, written], ['website', '/', WEBSITE, writtenBySite]] as const) {
+  test(`every choice counts at once and stays, in the ${where}`, async ({ page }) => {
+    await stand(page, address, {})
+    await open(page, 'Settings')
+    await expect(page.getByRole('main').getByRole('listitem')).toHaveText(['Account security', 'Autofill', ...(where === 'extension' ? ['Notifications'] : []), 'Vault', 'Appearance', 'About'])
+    for (const [name, choices] of Object.entries(pages)) {
+      await press(page, name)
+      await expect(title(page)).toHaveText(name)
+      await expect(page.getByRole('combobox')).toHaveCount(Object.values(choices).filter(([, entries]) => entries).length)
+      const chosen: [label: string, entry?: string][] = []
+      for (const [label, [key, entries]] of Object.entries(choices)) {
+        const choice = field(page, label)
+        if (!entries) {
+          await expect(choice, 'at first').toBeChecked()
+          await choice.uncheck()
+          await expect.poll(async () => (await read(page))[key], label).toBe(false)
+          chosen.push([label])
+          continue
+        }
+        await expect(choice.locator('option')).toHaveText(Object.keys(entries))
+        const first = await choice.locator(':checked').textContent()
+        const others = Object.keys(entries).filter((entry) => entry !== first)
+        for (const entry of [first!, ...others]) {
+          await choice.selectOption(entry)
+          await expect.poll(async () => (await read(page))[key], `${label}: ${entry}`).toBe(entries[entry])
+        }
+        chosen.push([label, others.at(-1)])
+      }
+      await page.reload()
+      await press(page, name)
+      for (const [label, entry] of chosen) {
+        if (entry) await expect(field(page, label).locator(':checked')).toHaveText(entry)
+        else await expect(field(page, label), label).not.toBeChecked()
+      }
+      await press(page, 'Back')
+    }
+  })
+}
+
+test('the theme is that of the person, and else that of the system', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await stand(page, '/', {})
+  await open(page, 'Settings', 'Appearance')
+  const ground = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
+  const [light, dark] = ['rgb(255, 255, 255)', 'rgb(18, 20, 23)']
+  expect(await ground()).toBe(dark)
+  await field(page, 'Theme').selectOption('Light')
+  await expect.poll(ground).toBe(light)
+  await page.emulateMedia({ colorScheme: 'light' })
+  await field(page, 'Theme').selectOption('Dark')
+  await expect.poll(ground).toBe(dark)
+  await field(page, 'Theme').selectOption('System')
+  await expect.poll(ground).toBe(light)
+})
+
+test('the shortcut is changed in the browser', async ({ page }) => {
+  await stand(page, '/?tab', {})
+  await open(page, 'Settings', 'Autofill')
+  await expect(page.locator('.value')).toHaveText('Keyboard shortcutCtrl+Shift+LChange')
+  await press(page, 'Change')
+  await expect.poll(() => calls(page)).toEqual([['change']])
+})
+
+test('about says which version it is, and leads to the page about privacy and to the source', async ({ page }) => {
+  const { version } = JSON.parse(await readFile('package.json', 'utf8'))
+  await stand(page, '/', {})
+  await open(page, 'Settings', 'About')
+  await expect(page.locator('.card')).toHaveText(`Version${version}`)
+  await expect(page.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', 'https://vault.fkn.app/privacy/')
+  await expect(page.getByRole('link', { name: 'Source code' })).toHaveAttribute('href', 'https://github.com/horionsoftware/vault')
+})
+
+test.describe('beside a web page', () => {
+  test.skip(({ browserName }) => browserName === 'webkit', 'Safari has no extension of ours')
+
+  test('the choices say what is suggested for a page', async ({ page }) => {
+    await stand(page, '/?popup', { shop: shop!, seller: seller!, card: OTHERS.card!, me: OTHERS.me! })
+    const suggested = namesIn(page, 'Autofill suggestions')
+    await expect(suggested).toHaveText(['Shop', 'Shop seller', 'Debit card', 'Me'])
+    await expect(page.locator('.row img').first(), 'with the icon of its website').toBeVisible()
+    const change = async (name: string, turn: () => Promise<unknown>) => {
+      await open(page, 'Settings', name)
+      await turn()
+      await press(page, 'Back')
+      await open(page, 'Vault')
+    }
+    await change('Autofill', () => field(page, 'Suggest cards').uncheck())
+    await expect(suggested).toHaveText(['Shop', 'Shop seller', 'Me'])
+    await change('Autofill', () => field(page, 'Suggest identities').uncheck())
+    await expect(suggested).toHaveText(['Shop', 'Shop seller'])
+    await change('Autofill', () => field(page, 'Default match detection').selectOption('Host'))
+    await expect(suggested).toHaveText(['Shop'])
+    await change('Appearance', () => field(page, 'Website icons').uncheck())
+    await expect(page.locator('.row img')).toHaveCount(0)
+
+    await open(page, 'Settings', 'Autofill')
+    await fill(page, 'Website', 'shop.example')
+    await press(page, 'Add')
+    await press(page, 'Back')
+    await open(page, 'Vault')
+    await expect(section(page, 'Autofill suggestions'), 'nothing of it on a blocked website').toHaveCount(0)
+    await press(page, 'More, Shop')
+    await expect(page.getByRole('menuitem')).toHaveText(['Favorite', 'Edit', 'Clone', 'Delete'])
+  })
+})
+
+/** By the round button at the top, from the first screen of a tab. */
+const lock = async (page: Page) => {
+  await page.getByRole('button', { name: /^Account, / }).click()
+  await press(page, 'Lock now')
+  await expect(title(page)).toHaveText('Your vault is locked')
+}
+
+test('a PIN opens the vault with its last letter', async ({ page }) => {
+  await stand(page, '/?tab', { shop: shop! })
+  await open(page, 'Settings', 'Account security')
+  const choice = tick(page, 'Unlock with a PIN')
+  await choice.click()
+  await expect(field(page, 'PIN')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(choice, 'nobody made one').not.toBeChecked()
+  await choice.click()
+  await page.keyboard.type('123')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('alert')).toHaveText('At least 4 characters')
+  await page.keyboard.type('Kiwi 7')
+  await page.keyboard.press('Enter')
+  await expect(choice).toBeChecked()
+  await press(page, 'Back')
+
+  await lock(page)
+  await expect(field(page, 'PIN')).toBeFocused()
+  await page.keyboard.type('Kiwi ')
+  await expect(field(page, 'PIN')).toHaveValue('Kiwi ')
+  await page.keyboard.type('7')
+  await expect(title(page), 'it goes on where it was').toHaveText('Account')
+
+  await press(page, 'Back')
+  await lock(page)
+  await press(page, 'Use the main password')
+  await expect(field(page, 'Main password')).toBeFocused()
+  await press(page, 'Use the PIN')
+  await expect(field(page, 'PIN')).toBeFocused()
+  await press(page, 'Use the main password')
+  await page.keyboard.type(PASSWORD)
+  await page.keyboard.press('Enter')
+  await expect(title(page)).toHaveText('Account')
+
+  await press(page, 'Account security')
+  await expect(choice).toBeChecked()
+  await choice.click()
+  await expect(choice).not.toBeChecked()
+  await press(page, 'Back')
+  await press(page, 'Lock now')
+  await expect(field(page, 'Main password'), 'there is none any more').toBeFocused()
+  await expect(page.getByRole('button', { name: 'Use the PIN' })).toHaveCount(0)
+})
+
+test('a wrong PIN is typed over, and after the fifth only the main password is left', async ({ page }) => {
+  await stand(page, '/?tab', { shop: shop! })
+  await open(page, 'Settings', 'Account security')
+  await tick(page, 'Unlock with a PIN').click()
+  await page.keyboard.type('2468')
+  await page.keyboard.press('Enter')
+  await expect(tick(page, 'Unlock with a PIN')).toBeChecked()
+  await press(page, 'Back')
+  await lock(page)
+  for (let times = 1; times < 5; times += 1) {
+    await page.keyboard.type('1111')
+    await expect(page.getByRole('alert')).toHaveText('Wrong PIN')
+    await expect(field(page, 'PIN')).toHaveValue('')
+    await expect(field(page, 'PIN')).toBeFocused()
+  }
+  await page.keyboard.type('1111')
+  await expect(toast(page)).toHaveText('Too many wrong PINs')
+  await expect(field(page, 'Main password')).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Use the PIN' })).toHaveCount(0)
+  await page.keyboard.type(PASSWORD)
+  await page.keyboard.press('Enter')
+  await expect(title(page)).toHaveText('Account')
+  await press(page, 'Account security')
+  await expect(tick(page, 'Unlock with a PIN')).not.toBeChecked()
+})
+
+test('folders are made, get another name and go, and what is in them stays', async ({ page }) => {
+  await stand(page, '/?tab', { bank: bank!, cinema: cinema! })
+  await open(page, 'Settings', 'Vault', 'Folders')
+  await expect(page.getByText('No folders')).toBeVisible()
+  const folders = page.locator('.lines').getByRole('listitem')
+  const make = async (name: string) => {
+    await press(page, 'New')
+    await expect(field(page, 'Name')).toBeFocused()
+    await fill(page, 'Name', name)
+    await answer(page, 'Save')
+  }
+  await make(' ')
+  await expect(page.getByRole('alert')).toHaveText('A folder needs a name')
+  await fill(page, 'Name', 'Money')
+  await answer(page, 'Save')
+  await make('Money')
+  await expect(page.getByRole('alert')).toHaveText('This folder is there already')
+  await fill(page, 'Name', 'Money/Cards')
+  await answer(page, 'Save')
+  await expect(folders).toHaveText(['Money', 'Money/Cards'])
+
+  await press(page, 'Back')
+  await press(page, 'Back')
+  await open(page, 'Vault')
+  await choose(page, 'More, Bank', 'Edit')
+  await expect(pick(page, 'Folder').locator('option')).toHaveText(['No folder', 'Money', 'Money/Cards'])
+  await pick(page, 'Folder').selectOption('Money')
+  await press(page, 'Save')
+  await choose(page, 'Add', 'Folder')
+  await fill(page, 'Name', 'Attic')
+  await answer(page, 'Save')
+
+  await open(page, 'Settings', 'Vault', 'Folders')
+  await expect(folders).toHaveText(['Attic', 'Money', 'Money/Cards'])
+  await press(page, 'Edit, Money')
+  await expect(field(page, 'Name')).toHaveValue('Money')
+  await fill(page, 'Name', 'Bills')
+  await answer(page, 'Save')
+  await expect(folders).toHaveText(['Attic', 'Bills', 'Money/Cards'])
+  expect((await kept(page)).bank, 'what is in it goes along').toMatchObject({ folder: 'Bills' })
+
+  await press(page, 'Delete, Attic')
+  await expect(dialog(page)).toHaveText('Delete Attic?DeleteCancel')
+  await answer(page, 'Delete')
+  await press(page, 'Delete, Bills')
+  await expect(dialog(page)).toContainText('Its items stay, without a folder.')
+  await answer(page, 'Cancel')
+  await press(page, 'Delete, Bills')
+  await answer(page, 'Delete')
+  await expect(folders).toHaveText(['Money/Cards'])
+  expect(await kept(page)).toEqual({ bank, cinema })
+})
+
+test('an export asks for the main password, and an import on another device brings back all of it', async ({ page, browser }) => {
+  const items = {
+    ...LOGINS,
+    ...OTHERS,
+    bank: { ...bank, folder: 'Money', favourite: true, reprompt: true, 'site https://bank.example': 'exact' },
+  }
+  await stand(page, '/?tab', items)
+  await page.evaluate(async () => {
+    await standIn.vault.setFolder('Attic')
+    standIn.tell()
+  })
+  await open(page, 'Settings', 'Vault', 'Export')
+  await expect(page.getByText('This file is not locked.')).toBeVisible()
+  await fill(page, 'Main password', 'not this one')
+  await press(page, 'Export')
+  await expect(page.getByRole('alert')).toHaveText(/^Wrong password/)
+  await fill(page, 'Main password', PASSWORD)
+  const [download] = await Promise.all([page.waitForEvent('download'), press(page, 'Export')])
+  expect(download.suggestedFilename()).toMatch(/^vault-\d{4}-\d\d-\d\d\.json$/)
+  await expect(title(page)).toHaveText('Vault')
+
+  const elsewhere = await browser.newContext({ baseURL: 'http://localhost:4570', viewport: { width: 390, height: 844 } })
+  const fresh = await elsewhere.newPage()
+  await stand(fresh, '/?tab', {})
+  await press(fresh, 'Import')
+  await fresh.locator('input[type=file]').setInputFiles({ name: 'vault.json', mimeType: 'application/json', buffer: await readFile(await download.path()) })
+  await expect(fresh.getByText('17 items')).toBeVisible()
+  await press(fresh, 'Import')
+  await expect(fresh.getByText('Now delete the file')).toBeVisible()
+  await press(fresh, 'Done')
+  await expect(names(fresh)).toHaveCount(18)
+  const { 'line 1': line, ...known } = items.bank as Record<string, unknown>
+  const now = await kept(fresh)
+  expect(now).toMatchObject({ ...items, bank: known })
+  expect(Object.values(now.bank!), 'a field of its own has another id there').toContainEqual(line)
+  expect(await fresh.evaluate(() => standIn.vault.folders())).toEqual(['Attic', 'Money'])
+  await elsewhere.close()
+})
