@@ -88,6 +88,7 @@ test('an edit goes on after the popup closed, and is saved before it is filled',
   const login = { type: 'login', name: 'shop.example', username: 'ada', password: 'second', 'site https://shop.example': true }
   expect(Object.values(await kept(page))).toContainEqual(login)
   expect(Object.keys(await kept(page)), 'one new login').toHaveLength(Object.keys(LOGINS).length + 1)
+  await expect(title(page), 'also in a window that stays').toHaveText('View login')
   expect(await page.evaluate(() => chrome.storage.session.get()), 'what is saved is no longer edited').toMatchObject({ draft: [] })
 })
 

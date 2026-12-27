@@ -128,8 +128,8 @@ export const Edit = ({ id, item }: { id: string, item?: Item }) => {
     // not before the item is known, or the list would show for a moment
     await keep(id)
     say(item ? 'Saved' : `${typeOf(type).name} added`)
-    // a page that waits for the login that was just made, which has no password from before
-    if (login && !item && page?.kinds.some((kind) => /assword/.test(kind)) && group(entry) !== 'other' && (await fill({ id, entry }, ''))) return
+    // a page that waits for the login that was just made, which has no password from before. A popup in a window of its own stays after that
+    if (login && !item && page?.kinds.some((kind) => /assword/.test(kind)) && group(entry) !== 'other') await fill({ id, entry }, '')
     if (item) back(`item/${id}`)
     else go(`item/${id}`, true)
   }
