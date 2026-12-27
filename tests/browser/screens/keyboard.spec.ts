@@ -136,6 +136,19 @@ test('a filter is chosen and taken back by keys, and the search is next to it', 
   await expect(search(page), 'typing goes to the search from anywhere').toHaveValue('ci')
 })
 
+test('after something went from the list the keyboard is still in it', async ({ page }) => {
+  await stand(page, '/?tab', ITEMS)
+  await openMenu(page, 'More, Bank')
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await expect(dialog(page).getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Enter')
+  await expect(names(page)).toHaveText(['Cinema', 'Shop'])
+  await page.keyboard.type('sh')
+  await expect(search(page)).toHaveValue('sh')
+})
+
 test('a locked vault is opened, and an item seen, copied and left by keys alone', async ({ page }) => {
   await stand(page, '/?tab', ITEMS)
   await page.evaluate(() => {
