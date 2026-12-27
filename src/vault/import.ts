@@ -1,8 +1,8 @@
 import { fromBitwarden } from './bitwarden'
 import { fromCsv } from './csv'
+import { several } from './entry'
 import { type Bytes, encode, nameOf, read, Refused } from './file'
 import { equal, type Fields } from './items'
-import { several } from './login'
 
 const isBackup = (file: Bytes) => {
   try {

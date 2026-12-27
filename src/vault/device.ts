@@ -1,14 +1,21 @@
-import { type Bytes, changePassword, create, lockKey, mergeCopies, nameOf, open, random, read, Refused, same, save, unlockKey, type Vault } from './file'
+import { several, toFolders } from './entry'
+import { type Bytes, changePassword, create, encode, lockKey, mergeCopies, nameOf, open, random, read, Refused, same, save, unlockKey, type Vault } from './file'
 import { equal, erase, type Fields, type Item, type Items, left, merge, set, shown } from './items'
+import { type Choices, CHOICES } from './maker'
+import { missing, renewed } from './old'
 
 /** A passkey that opens the vault on this device, and what to ask it. To the same question it always gives the same 32 secret bytes. */
 export type Passkey = { id: Bytes, transports: AuthenticatorTransport[], question: Bytes }
 
+/** What no other device hears of: when each item was last used, how the generator was left, and what it made, the newest first. */
+export type Memory = { used: Record<string, number>, choices: Choices, made: { value: string, at: number }[] }
+
 /**
  * All that a device keeps, always written as a whole: its copy of the vault, and which version at FKN is inside it. `end` is how the file of that version
- * ended. Ours ends otherwise as long as something waits here. `locked` is the vault's key under the answer of the passkey.
+ * ended. Ours ends otherwise as long as something waits here. `locked` is the vault's key under the answer of the passkey, and `memory` is locked under
+ * the vault's key.
  */
-export type Kept = { file?: Bytes, seen?: { version: string, end: string }, passkey?: Passkey & { locked: Bytes } }
+export type Kept = { file?: Bytes, seen?: { version: string, end: string }, passkey?: Passkey & { locked: Bytes }, memory?: Bytes }
 /** Gives back exactly what was written, or throws. */
 export type Store = { read: () => Promise<Kept>, write: (kept: Kept) => Promise<void> }
 /** Runs one piece of work at a time among all windows of the device. */
@@ -32,6 +39,8 @@ export type Fkn = {
  * `newer` a file by a newer version of the app, `damaged` one that does not open.
  */
 export type Synced = { state: 'done' | 'locked' | 'busy' | 'empty' | 'other' | 'newer' | 'damaged', version: string | null }
+
+const REMEMBERED = 200
 
 /** The tag of AES-GCM, which no two files share. */
 const end = (file: Bytes) => file.slice(-16).toHex()
@@ -75,12 +84,12 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
    */
   const take = (theirs: Vault, bytes: Bytes, version: string, own?: Bytes) =>
     alone(async () => {
-      const { file, passkey } = await store.read()
+      const { file, passkey, memory } = await store.read()
       if (own && !(await keyOf(file, own))) return undefined
       const both = file ? mergeCopies(await open(file, own ?? theirs.key), theirs) : theirs
-      // the passkey has the key of the vault that was here
-      const stays = (await keyOf(file, theirs.key)) && passkey
-      await store.write({ file: same(both, theirs) ? bytes : await save(both), seen: { version, end: end(bytes) }, passkey: stays })
+      // both belong to the key of the vault that was here
+      const stays = (await keyOf(file, theirs.key)) && { passkey, memory }
+      await store.write({ file: same(both, theirs) ? bytes : await save(both), seen: { version, end: end(bytes) }, ...stays })
       return both
     })
 
@@ -140,11 +149,22 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
 
   /** It is gone when nothing is left of it. */
   const isThere = (item: Item = {}) => Object.entries(item).some(([name, writes]) => name !== 'deleted' && left(writes).length)
-  /** An item with a `kind` is no login. */
-  const logins = (items: Items) =>
+  /** One with a `kind` is not for the list. */
+  const listOf = (items: Items) =>
     Object.entries(items).flatMap(([id, item]) => {
       const { deleted = false, ...fields } = shown(item)
-      return isThere(item) && !item.kind ? [{ id, deleted: deleted === true, fields }] : []
+      return isThere(item) && !item.kind ? [{ id, deleted: deleted === true, fields: renewed(fields) }] : []
+    })
+
+  const memoryOf = async ({ memory }: Kept, own: Bytes): Promise<Memory> =>
+    ({ used: {}, choices: CHOICES, made: [], ...(memory && JSON.parse(new TextDecoder().decode(await unlockKey(memory, own)))) })
+  const rememberWith = (work: (memory: Memory) => Partial<Memory>) =>
+    alone(async () => {
+      const kept = await store.read()
+      const own = await keyOf(kept.file)
+      if (!own) throw new Refused('password')
+      const before = await memoryOf(kept, own)
+      await store.write({ ...kept, memory: await lockKey(encode(JSON.stringify({ ...before, ...work(before) })), own) })
     })
 
   return {
@@ -176,6 +196,11 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
     lock: (): void => void (key = undefined),
     /** Unlocks this vault for good, whatever the main password is by then. */
     key: () => key,
+    /** Refuses any other than the main password, and changes nothing. */
+    check: async (password: string) => {
+      const { file } = await store.read()
+      if (file) await open(file, password)
+    },
     changePassword: (password: string) => change((vault) => changePassword(vault, password, by())),
 
     /** From now on this passkey opens the vault here, too. `answer` is what it says to its question. */
@@ -204,9 +229,9 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
     /** What is in another vault at FKN. Whoever made it can read all that is added to it, so a person looks before they join. */
     other: async (fkn: Fkn, password: string) => {
       const { version, vault } = await there(fkn, password)
-      return { version, logins: logins(vault.items) }
+      return { version, list: listOf(vault.items) }
     },
-    /** Goes on with that `version` of the other vault, and adds this device's logins to it. */
+    /** Goes on with that `version` of the other vault, and adds this device's items to it. */
     join: async (fkn: Fkn, password: string, version: string) => {
       const own = key
       const found = await there(fkn, password)
@@ -221,8 +246,38 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
         key = undefined
       }),
 
-    list: async () => logins((await opened(await store.read())).items),
-    /** What the fields of a login held before, the newest first, also those that were taken away. */
+    list: async () => {
+      const kept = await store.read()
+      const { key: own, items } = await opened(kept)
+      const { used } = await memoryOf(kept, own)
+      return listOf(items).map((item) => ({ ...item, used: used[item.id] }))
+    },
+    /** The names of all folders, also of those without an item. */
+    folders: async () => {
+      const { items } = await opened(await store.read())
+      const inUse = listOf(items).flatMap(({ fields }) => (fields.folder as string) || [])
+      return [...new Set([...several(shown(items.folders ?? {}), 'folder').map(([name]) => name), ...inUse])]
+    },
+    /** Makes a folder, or gives one another `name`, with all that is in it. Without a `name` it takes the folder away, and its items stand in none. */
+    setFolder: (name?: string, before?: string) =>
+      edit((items) => {
+        const inside = Object.entries(items).filter(([, item]) => before && shown(item).folder === before)
+        const { id, fields } = toFolders(name ? [name] : [])
+        const moved = Object.fromEntries(inside.map(([id]) => [id, { folder: name ?? null }]))
+        return set(items, { ...moved, [id]: { ...(before && { [`folder ${before}`]: null }), ...fields } }, by())
+      }),
+
+    memory: async () => {
+      const kept = await store.read()
+      return memoryOf(kept, (await opened(kept)).key)
+    },
+    remember: (change: Partial<Memory>) => rememberWith(() => change),
+    /** An item was filled in or opened. */
+    use: (id: string) => rememberWith(({ used }) => ({ used: { ...used, [id]: Date.now() } })),
+    /** The generator made this, and somebody took it. */
+    keepMade: (value: string) => rememberWith(({ made }) => ({ made: [{ value, at: Date.now() }, ...made].slice(0, REMEMBERED) })),
+
+    /** What the fields of an item held before, the newest first, also those that were taken away. */
     earlier: async (id: string) => {
       const { deleted: _, ...item } = (await opened(await store.read())).items[id] ?? {}
       const before = Object.entries(item).flatMap(([field, all]) => {
@@ -234,21 +289,24 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
     },
     /**
      * `fields` are those that the person changed: a whole form would turn back what came in from another device meanwhile. The caller makes the id of a new
-     * login when its form opens, so that saving it once more after a lost answer makes no second one. A deleted login comes back.
+     * item when its form opens, so that saving it once more after a lost answer makes no second one. A deleted item comes back.
      */
-    set: (id: string, fields: Fields) => edit((items) => set(items, { [id]: { ...fields, deleted: null } }, by())),
+    set: (id: string, fields: Fields) => edit((items) => set(items, { [id]: { ...missing(shown(items[id] ?? {})), ...fields, deleted: null } }, by())),
     remove: (id: string) => edit((items) => set(items, { [id]: { deleted: true } }, by())),
     restore: (id: string) => edit((items) => set(items, { [id]: { deleted: null } }, by())),
     erase: (id: string) => edit((items) => erase(items, id)),
     /**
-     * Only writes values that a field never had, so that importing one file again changes nothing. A login that is there gets no more websites from a file:
+     * Only writes values that a field never had, so that importing one file again changes nothing. An item that is there gets no more websites from a file:
      * somebody else can have made it, and its password would be filled in on theirs.
      */
     add: (many: Record<string, Fields>) =>
       edit((items) => {
-        const isFresh = (id: string, name: string, value: unknown) =>
-          !left(items[id]?.[name]).some(([, , before]) => equal(before, value)) && !(name.startsWith('site ') && isThere(items[id]))
-        const fresh = Object.entries(many).map(([id, fields]) => [id, Object.fromEntries(Object.entries(fields).filter(([name, value]) => isFresh(id, name, value)))])
+        const fresh = Object.entries(many).map(([id, fields]) => {
+          const [item, now] = [items[id], shown(items[id] ?? {})]
+          const isFresh = ([name, value]: [string, unknown]) =>
+            !left(item?.[name]).some(([, , before]) => equal(before, value)) && !(name.startsWith('site ') && isThere(item) && !(name in now))
+          return [id, { ...missing(now), ...Object.fromEntries(Object.entries(fields).filter(isFresh)) }]
+        })
         return set(items, Object.fromEntries(fresh), by(), seconds())
       }),
 

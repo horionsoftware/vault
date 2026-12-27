@@ -1,5 +1,6 @@
 // A list of passwords as CSV (RFC 4180), read by the names in its first row. Any program works that calls its columns like one of these:
 // Chrome, Edge, Firefox, Safari, 1Password, LastPass, Dashlane, Proton Pass, Bitwarden and KeePassXC.
+import type { Site } from './entry'
 import { Refused } from './file'
 import type { Fields } from './items'
 import { tidy } from './tidy'
@@ -68,13 +69,17 @@ const loginOf = (names: string[], row: string[]) => {
   // and only this column has those with a rule of their own
   const ruled = JSON.parse(cell('autofillurls')?.value ?? '[]') as { url: string, mode: number }[]
   const { sure, unsure } = split(cell('login_uri')?.value ?? '')
-  const sites = [...plain, ...ruled.filter(({ mode }) => mode !== NEVER).map(({ url }) => url), ...sure]
+  const sites: Site[] = [
+    ...plain.map((address) => ({ address })),
+    ...ruled.map(({ url, mode }) => ({ address: url, ...(mode === NEVER && { rule: 'never' as const }) })),
+    ...sure.map((address) => ({ address })),
+  ]
   return tidy({
     ...fields,
     favourite: /^(1|true)$/i.test(favourite ?? ''),
     // LastPass has `http://sn` for a note and `http://` for a login without an address
-    sites: sites.filter((site) => !/^https?:\/\/(sn)?$/.test(site)),
-    onlyShown: [...ruled.filter(({ mode }) => mode === NEVER).map(({ url }) => url), ...unsure],
+    sites: sites.filter(({ address }) => !/^https?:\/\/(sn)?$/.test(address)),
+    unsure,
     lines: others.map(({ name, value }) => ({ name, value, hidden: !KNOWN.includes(name) })),
   })
 }

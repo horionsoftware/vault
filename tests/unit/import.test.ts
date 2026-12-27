@@ -7,9 +7,9 @@ import { expect, test } from 'vitest'
 
 import { toBitwarden } from '../../src/vault/bitwarden'
 import { Refused } from '../../src/vault/file'
+import { type Rule, newId, newLineId, toEntry, toFields } from '../../src/vault/entry'
 import { readExport } from '../../src/vault/import'
 import type { Fields } from '../../src/vault/items'
-import { newId, newLineId, toFields, toLogin } from '../../src/vault/login'
 import { computer } from '../fakes'
 
 const bytes = (text: string) => new TextEncoder().encode(text)
@@ -19,13 +19,20 @@ const found = async (file: string) => {
   if (typeof all === 'string') throw new Error(all)
   return all
 }
-/** In the order that a vault keeps, without empty lists and the ids of lines. */
+/** In the order that a vault keeps, without empty lists, the ids of lines and a type that nobody wrote down. An address without a rule is its text. */
 const shows = (fields: Fields = {}) => {
-  const { sites, lines, ...others } = toLogin(Object.fromEntries(Object.keys(fields).sort().map((name) => [name, fields[name]])))
-  return { ...others, ...(sites.length && { sites }), ...(lines.length && { lines: lines.map(({ name, value, hidden }) => ({ name, value, hidden })) }) }
+  const { type, sites, parts, lines, ...others } = toEntry(Object.fromEntries(Object.keys(fields).sort().map((name) => [name, fields[name]])))
+  return {
+    ...others,
+    ...(fields.type !== undefined && { type }),
+    ...(sites.length && { sites: sites.map(({ address, rule }) => (rule ? { address, rule } : address)) }),
+    ...(Object.keys(parts).length && { parts }),
+    ...(lines.length && { lines: lines.map(({ id: _, ...line }) => line) }),
+  }
 }
 const logins = async (file: string) => Object.values(await found(file)).map(shows)
 const line = (name: string, value: string, hidden = false) => ({ name, value, hidden })
+const at = (address: string, rule: Rule) => ({ address, rule })
 const device = async (many: Record<string, Fields>) => {
   const one = computer().window()
   await one.create('correct horse battery staple')
@@ -35,25 +42,25 @@ const device = async (many: Record<string, Fields>) => {
 
 // Bitwarden's JSON: libs/common/src/models/export and libs/tools/export-vault-core of github.com/bitwarden/clients
 
-const item = (id: number, more: object) => ({
+const BARE = {
   passwordHistory: null,
   revisionDate: '2026-12-01T10:00:00.000Z',
   creationDate: '2024-05-01T10:00:00.000Z',
   deletedDate: null,
   archivedDate: null,
-  id: `0a1b2c3d-0000-4000-8000-00000000000${id}`,
   organizationId: null,
   folderId: null,
   type: 1,
   reprompt: 0,
-  name: `Item ${id}`,
   notes: null,
   favorite: false,
   fields: [],
   collectionIds: null,
-  ...more,
-})
+}
+const item = <More extends object>(id: number, more: More) =>
+  ({ ...BARE, id: `0a1b2c3d-0000-4000-8000-00000000000${id}`, name: `Item ${id}`, ...more }) as Omit<typeof BARE, keyof More> & { id: string, name: string } & More
 const WORK = { id: '7f000000-0000-4000-8000-000000000001', name: 'Work/Mail' }
+const EMPTY = { id: '7f000000-0000-4000-8000-000000000002', name: 'Empty' }
 const PASSKEY = {
   credentialId: '5b1f6c1e-0000-4000-8000-0000000000aa',
   keyType: 'public-key',
@@ -69,14 +76,14 @@ const PASSKEY = {
   discoverable: 'true',
   creationDate: '2026-01-01T10:00:00.000Z',
 }
-// addresses and fields in the order that a vault keeps: by the alphabet, and what is no site after the sites
+// addresses and fields in the order that a vault keeps: by the alphabet, and what is no address after them
 const LOGIN = {
   uris: [
     { match: null, uri: 'androidapp://example.shop' },
-    { match: null, uri: 'pay.shop.example' },
-    { match: null, uri: 'https://shop.example/login?from=a,b' },
-    { match: 3, uri: 'https://www.shop.example' },
     { match: 5, uri: 'https://forum.example' },
+    { match: null, uri: 'pay.shop.example' },
+    { match: 2, uri: 'https://shop.example/login?from=a,b' },
+    { match: 3, uri: 'https://www.shop.example' },
     { match: 4, uri: 'https?://[a-z]+\\.shop\\.example/' },
     { match: null, uri: 'no address' },
   ],
@@ -98,7 +105,7 @@ const SHOP = item(1, {
     { name: 'Customer', value: '1234', type: 0, linkedId: null },
     { name: 'Newsletter', value: 'false', type: 2, linkedId: null },
     { name: 'PIN', value: '0042', type: 1, linkedId: null },
-    { name: 'login_field', value: null, type: 3, linkedId: 100 },
+    { name: 'login_field', value: null, type: 3, linkedId: 101 },
   ],
   login: LOGIN,
 })
@@ -113,73 +120,68 @@ const CARD = item(3, {
 const PERSON = item(4, {
   type: 4,
   name: 'Me',
-  identity: { firstName: 'A', lastName: 'Person', address1: 'Some street 1', address2: null, ssn: '000-00-0000', username: 'me' },
+  identity: { firstName: 'A', lastName: 'Person', address1: 'Some street 1', address2: null, ssn: '000-00-0000', username: 'me' } as Record<string, string | null>,
 })
 const KEY = item(5, {
   type: 5,
   name: 'Server',
   sshKey: { privateKey: '-----BEGIN\nmade up\n-----END', publicKey: 'ssh-ed25519 AAAA', keyFingerprint: 'SHA256:made/up' },
 })
-const PLAIN = JSON.stringify({ encrypted: false, folders: [WORK], items: [SHOP, NOTE, CARD, PERSON, KEY] }, null, 2)
+const PLAIN = JSON.stringify({ encrypted: false, folders: [WORK, EMPTY], items: [SHOP, NOTE, CARD, PERSON, KEY] }, null, 2)
 
 test('everything in a file of Bitwarden comes in', async () => {
   const all = await found(PLAIN)
   expect(shows(all[SHOP.id])).toEqual({
+    type: 'login',
     name: 'Shop',
     username: 'me@shop.example',
     password: ' with spaces ',
     code: 'otpauth://totp/Shop:me?secret=GEZDGNBVGY3TQOJQ&issuer=Shop',
-    sites: ['androidapp://example.shop', 'https://pay.shop.example', 'https://shop.example/login?from=a,b', 'https://www.shop.example'],
+    sites: [
+      'androidapp://example.shop',
+      at('https://forum.example', 'never'),
+      'https://pay.shop.example',
+      at('https://shop.example/login?from=a,b', 'start'),
+      at('https://www.shop.example', 'exact'),
+      at('https?://[a-z]+\\.shop\\.example/', 'pattern'),
+    ],
     notes: 'first line\nsecond line',
     folder: 'Work/Mail',
     favourite: true,
-    // what is no address, and one where the login must never be filled
+    reprompt: true,
     lines: [
       line('Customer', '1234'),
-      line('Newsletter', 'false'),
+      { ...line('Newsletter', 'false'), type: 'checkbox' },
       line('PIN', '0042', true),
-      line('Website', 'https://forum.example'),
-      line('Website', 'https?://[a-z]+\\.shop\\.example/'),
+      { ...line('login_field', 'password'), type: 'linked' },
       line('Website', 'no address'),
     ],
     [`passkey ${PASSKEY.credentialId}`]: PASSKEY,
-    bitwarden: {
-      reprompt: 1,
-      passwordHistory: HISTORY,
-      login: { httpAuthenticationEnabled: true },
-      rules: LOGIN.uris.filter(({ match }) => match),
-      fields: [{ name: 'Newsletter', type: 2 }, { name: 'login_field', type: 3, linkedId: 100 }],
-    },
+    bitwarden: { passwordHistory: HISTORY, login: { httpAuthenticationEnabled: true } },
   })
-  expect(all[NOTE.id], 'and what says nothing stays out').toEqual({ name: 'Router', notes: 'below the stairs' })
-  expect(shows(all[CARD.id]).lines).toEqual([
-    line('Brand', 'Visa'),
-    line('Cardholder name', 'A Person'),
-    line('Security code', '123', true),
-    line('Expiry month', '4'),
-    line('Expiry year', '2030'),
-    line('Number', '4242424242424242', true),
-    line('Number', 'of the bank'),
-  ])
-  expect(shows(all[PERSON.id]).lines).toEqual([
-    line('Address 1', 'Some street 1'),
-    line('First name', 'A'),
-    line('Last name', 'Person'),
-    line('SSN', '000-00-0000', true),
-    line('Username', 'me'),
-  ])
-  expect(shows(all[KEY.id]).lines).toEqual([
-    line('Key fingerprint', 'SHA256:made/up'),
-    line('Private key', '-----BEGIN\nmade up\n-----END', true),
-    line('Public key', 'ssh-ed25519 AAAA'),
-  ])
+  expect(all[NOTE.id], 'and what says nothing stays out').toEqual({ type: 'note', name: 'Router', notes: 'below the stairs' })
+  expect(shows(all[CARD.id])).toEqual({ type: 'card', name: 'Card', parts: PARTS, lines: [line('Number', 'of the bank')] })
+  expect(all[CARD.id]).toMatchObject({ 'line 0 number': line('Number', PARTS.number, true), 'line 0 expYear': line('Expiry year', '2030') })
+  const { address2: _, ...parts } = PERSON.identity
+  expect(shows(all[PERSON.id])).toEqual({ type: 'identity', name: 'Me', parts })
+  expect(shows(all[KEY.id])).toEqual({ type: 'sshKey', name: 'Server', parts: KEY.sshKey })
+  expect(all.folders, 'and a folder without an item').toEqual({ kind: 'folders', 'folder Work/Mail': true, 'folder Empty': true })
+})
+
+test('a kind that Vault does not know comes in whole, and goes back out', async () => {
+  const pass = item(6, { type: 8, name: 'Passport', passport: { surname: 'Person', passportNumber: 'X1' } })
+  const all = await found(JSON.stringify({ items: [pass] }))
+  expect(shows(all[pass.id])).toEqual({ type: 'passport', name: 'Passport', parts: pass.passport, bitwarden: { type: 8 } })
+  expect((await out(await device(all))).items).toMatchObject([{ type: 8, name: 'Passport', passport: pass.passport, fields: [] }])
 })
 
 test('a file of a family has shared folders, and one made by hand can lack ids and names', async () => {
   const shared = { id: 'c0000000-0000-4000-8000-000000000001', organizationId: 'a0000000-0000-4000-8000-000000000001', name: 'Home', externalId: null }
   const own = { ...item(1, { login: { username: 'me', password: 'one' } }), collectionIds: [shared.id], organizationId: shared.organizationId }
   const file = JSON.stringify({ encrypted: false, collections: [shared], items: [own] })
-  expect(await logins(file)).toEqual([{ name: 'Item 1', username: 'me', password: 'one', folder: 'Home' }])
+  const { folders, ...others } = await found(file)
+  expect(Object.values(others).map(shows)).toEqual([{ type: 'login', name: 'Item 1', username: 'me', password: 'one', folder: 'Home' }])
+  expect(folders).toEqual({ kind: 'folders', 'folder Home': true })
   const bare = [{ type: 1, login: { uris: [{ uri: 'www.shöp.example:8443/login' }], password: 'one' } }, { type: 1, login: { username: 'me', password: 'two' } }]
   expect((await logins(JSON.stringify({ items: bare }))).map(({ name }) => name)).toEqual(['shöp.example:8443', 'me'])
 })
@@ -317,7 +319,7 @@ const CSV: Record<string, [end: string, rows: string[], inside: Fields[]]> = {
       'login,Shop,https://a.example/,"[{""url"":""https://a.example/"",""mode"":0},{""url"":""https://b.example/"",""mode"":1},{""url"":""https://c.example/"",""mode"":2}]"'
       + ',me,,pw,,,1795031204,1795031204,Home',
     ],
-    [{ ...LOGIN_ROW, sites: ['https://a.example/', 'https://b.example/'], folder: 'Home', lines: [line('Website', 'https://c.example/')] }],
+    [{ ...LOGIN_ROW, sites: ['https://a.example/', 'https://b.example/', at('https://c.example/', 'never')], folder: 'Home' }],
   ],
   'Proton Pass, older': [
     '\r\n',
@@ -383,8 +385,8 @@ test('what stands in a column or an address that nobody knows is kept as a line'
 
 test('nobody can bring a login to another site with a comma in a link', async () => {
   const read = async (column: string, cell: string) => {
-    const { sites, lines } = toLogin(Object.values(await found(`${column},username,password\n"${cell}",me,pw`))[0]!)
-    return [sites, lines.map(({ value }) => value)]
+    const { sites, lines } = toEntry(Object.values(await found(`${column},username,password\n"${cell}",me,pw`))[0]!)
+    return [sites.map(({ address }) => address), lines.map(({ value }) => value)]
   }
   for (const [address, before] of [
     ['https://bank.example/login?from=,https://other.example', 'https://bank.example/login?from='],
@@ -464,9 +466,9 @@ test('a line and a part of a card are found again, whatever came or went beside 
   await one.set(login!.id, { [pin]: line('PIN', '2222'), [`line ${newLineId()}`]: line('A line of mine', 'x') })
   await one.add(await file(bank(['Code', 'first'], ['Code', 'second'], ['Customer', '77'], ['PIN', '1111']), card({ brand: 'Visa' })))
   await one.add(await file(bank(['Code', 'first'], ['Customer', '78']), card({ number: '5555' })))
-  const [before, after] = (await one.list()).map(({ fields }) => shows(fields).lines)
-  expect(before).toEqual([line('Code', 'first'), line('Customer', '78'), line('PIN', '2222'), line('Code', 'second'), line('A line of mine', 'x')])
-  expect(after).toEqual([line('Brand', 'Visa'), line('Number', '5555', true)])
+  const [login2, card2] = (await one.list()).map(({ fields }) => shows(fields))
+  expect(login2!.lines).toEqual([line('Code', 'first'), line('Customer', '78'), line('PIN', '2222'), line('Code', 'second'), line('A line of mine', 'x')])
+  expect(card2!.parts).toEqual({ brand: 'Visa', number: '5555' })
   expect((await out(one)).items[1]).toMatchObject({ type: 3, card: { brand: 'Visa', number: '5555' }, fields: [] })
 })
 
@@ -474,32 +476,32 @@ test('a line and a part of a card are found again, whatever came or went beside 
 
 type Item = Record<string, unknown> & { id: string }
 const out = async (one: Awaited<ReturnType<typeof device>>): Promise<{ folders: { id: string, name: string }[], items: Item[] }> =>
-  JSON.parse(toBitwarden(await one.list()))
+  JSON.parse(toBitwarden(await one.list(), await one.folders()))
 
 test('what came from Bitwarden goes back as it was', async () => {
   const one = await device(await found(PLAIN))
   const { folders, items } = await out(one)
-  expect(folders).toEqual([{ id: expect.stringMatching(/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/), name: WORK.name }])
+  expect(folders).toEqual([EMPTY, WORK].map(({ name }) => ({ id: expect.stringMatching(/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/), name })))
   const says = (item: object) => JSON.parse(JSON.stringify(item, (_, value) => (value === null || value === 0 || value?.length === 0 ? undefined : value)))
   for (const before of [SHOP, NOTE, CARD, PERSON, KEY]) {
     const { creationDate: _, revisionDate: __, ...rest } = before
     const uris = LOGIN.uris.map(({ uri, match }) => ({ uri: uri.replace(/^pay/, 'https://pay'), match }))
-    const expected = { ...rest, folderId: rest.folderId && folders[0]!.id, ...(before === SHOP && { login: { ...LOGIN, uris } }) }
+    const expected = { ...rest, folderId: rest.folderId && folders[1]!.id, ...(before === SHOP && { login: { ...LOGIN, uris } }) }
     expect(says(items.find(({ id }) => id === before.id)!)).toEqual(says(expected))
   }
-  expect(await found(toBitwarden(await one.list())), 'and in again').toEqual(await found(PLAIN))
+  expect(await found(toBitwarden(await one.list(), await one.folders())), 'and in again').toEqual(await found(PLAIN))
 })
 
 test('what was made or changed here goes out whole', async () => {
   const one = await device(await found(PLAIN))
   const lines = [line('Website', 'of my own'), line('PIN', '1', true)].map((line, at) => ({ id: `${at}`, ...line }))
-  const [own, gone] = [newId(), newId()]
-  await one.set(own, toFields({ name: 'Own', username: 'me', sites: ['https://own.example'], lines }))
+  const [own, empty, gone] = [newId(), newId(), newId()]
+  await one.set(own, toFields({ name: 'Own', username: 'me', sites: [{ address: 'https://own.example' }], lines }))
+  await one.set(empty, toFields({ type: 'login', name: 'Nothing yet' }))
   await one.set(gone, { name: 'Gone', password: 'old' })
   await one.remove(gone)
   await one.set(CARD.id, { 'line 0 brand': null, 'line 0 expYear': line('Valid until', '2034') })
-  await one.set(PERSON.id, { password: 'a login now' })
-  await one.set(SHOP.id, { 'line 00 Newsletter': line('Newsletter', 'on Fridays') })
+  await one.set(SHOP.id, { 'line 00 Newsletter': line('Newsletter', 'on Fridays'), reprompt: null, 'site https://forum.example': true })
   await one.set(KEY.id, { 'line 0 privateKey': null })
   const items = Object.fromEntries((await out(one)).items.map((item) => [item.id, item]))
   expect(items[gone]).toBeUndefined()
@@ -508,11 +510,11 @@ test('what was made or changed here goes out whole', async () => {
     fields: [{ name: 'Website', value: 'of my own', type: 0 }, { name: 'PIN', value: '1', type: 1 }],
     login: { username: 'me', password: null, uris: [{ uri: 'https://own.example', match: null }] },
   })
+  expect(items[empty]).toMatchObject({ type: 1, name: 'Nothing yet' })
   const { brand: _, ...others } = PARTS
   expect(items[CARD.id]).toMatchObject({ type: 3, card: { ...others, expYear: '2034' }, fields: [{ name: 'Number', value: 'of the bank', type: 0 }] })
   expect(items[CARD.id]!.card).not.toHaveProperty('brand')
   expect(items[SHOP.id]!.fields).toContainEqual({ name: 'Newsletter', value: 'on Fridays', type: 0 })
-  expect(items[PERSON.id]).toMatchObject({ type: 1, login: { password: 'a login now' } })
-  expect(items[PERSON.id]!.fields).toHaveLength(5)
-  expect(items[KEY.id]).toMatchObject({ type: 2, fields: [{ name: 'Key fingerprint', type: 0 }, { name: 'Public key', value: 'ssh-ed25519 AAAA', type: 0 }] })
+  expect(items[SHOP.id]).toMatchObject({ reprompt: 0, login: { uris: expect.arrayContaining([{ uri: 'https://forum.example', match: null }]) } })
+  expect(items[KEY.id]).toMatchObject({ type: 2, fields: [{ name: 'Fingerprint', type: 0 }, { name: 'Public key', value: 'ssh-ed25519 AAAA', type: 0 }] })
 })

@@ -182,6 +182,89 @@ test('of two files the later one shows', async () => {
   for (const id of 'abcdefgh') expect(await password(laptop, id)).toBe('in March')
 })
 
+test('a rule from a file goes to an address that is there, and brings back none that was taken away', async () => {
+  const [HERE, GONE, NEW] = ['https://bank.example', 'https://old.bank.example', 'https://other.example']
+  const device = await begin(PASSWORD, { bank: { password: 'first', [`site ${HERE}`]: true, [`site ${GONE}`]: true } })
+  await device.set('bank', { [`site ${GONE}`]: null })
+  await device.add({ bank: { password: 'first', [`site ${HERE}`]: 'exact', [`site ${GONE}`]: 'host', [`site ${NEW}`]: 'domain' } })
+  expect(await shows(device)).toEqual({ bank: { password: 'first', [`site ${HERE}`]: 'exact' } })
+})
+
+// folders
+
+test('a folder is there without an item, and what is in it goes along with its name', async () => {
+  const device = await begin(PASSWORD, { bank: { name: 'Bank', folder: 'Money' }, shop: { name: 'Shop', folder: 'Shops' }, card: { name: 'Card', folder: 'Money' } })
+  await device.remove('card')
+  await device.setFolder('Empty')
+  const folders = async () => (await device.folders()).sort()
+  expect(await folders()).toEqual(['Empty', 'Money', 'Shops'])
+  await device.setFolder('Bank', 'Money')
+  await device.setFolder('Still empty', 'Empty')
+  expect(await folders()).toEqual(['Bank', 'Shops', 'Still empty'])
+  await device.restore('card')
+  expect(await shows(device)).toEqual({ bank: { name: 'Bank', folder: 'Bank' }, shop: { name: 'Shop', folder: 'Shops' }, card: { name: 'Card', folder: 'Bank' } })
+  await device.set('shop', { folder: 'Bank' })
+  expect(await folders(), 'one that was never made goes with its last item').toEqual(['Bank', 'Still empty'])
+  await device.setFolder(undefined, 'Bank')
+  await device.setFolder(undefined, 'Still empty')
+  expect(await folders()).toEqual([])
+  expect(await shows(device)).toEqual({ bank: { name: 'Bank' }, shop: { name: 'Shop' }, card: { name: 'Card' } })
+})
+
+test('folders that two devices make at the same time both stay', async () => {
+  const { mine, laptop, phone } = await pair()
+  await laptop.setFolder('Work')
+  await phone.setFolder('Home')
+  await settle(mine.fkn, laptop, phone)
+  expect(await laptop.folders()).toEqual(['Home', 'Work'])
+  expect(await phone.folders()).toEqual(['Home', 'Work'])
+})
+
+// what only this device knows
+
+test('what was used and made here stays here, and nobody reads it on the disk', async () => {
+  const { disk, window } = computer()
+  const device = window()
+  await device.create(PASSWORD)
+  await device.set('bank', { name: 'Bank' })
+  const used = async () => (await device.list())[0]!.used
+  expect(await used()).toBeUndefined()
+  const file = disk.kept.file
+  await device.use('bank')
+  await device.keepMade('made here')
+  await device.keepMade('and later')
+  await device.remember({ choices: { ...(await device.memory()).choices, kind: 'words' } })
+  expect(disk.kept.file, 'nothing to sync').toBe(file)
+  expect((await window().status()).open).toBe(false)
+  expect(await used()).toBeGreaterThan(0)
+  expect(await device.memory()).toMatchObject({ choices: { kind: 'words' }, made: [{ value: 'and later', at: expect.any(Number) }, { value: 'made here' }] })
+  const bytes = Buffer.from(disk.kept.memory!).toString('latin1')
+  for (const word of ['bank', 'made', 'words']) expect(bytes).not.toContain(word)
+  await device.remember({ made: [] })
+  expect(await device.memory()).toMatchObject({ choices: { kind: 'words' }, made: [], used: { bank: await used() } })
+  device.lock()
+  await expect(device.memory()).rejects.toThrow(refused('password'))
+  await expect(device.use('bank')).rejects.toThrow(refused('password'))
+})
+
+test('it remembers the last 200, and goes with its vault', async () => {
+  const { disk, window } = computer()
+  const device = window()
+  await device.create(PASSWORD)
+  for (let number = 0; number < 205; number += 1) await device.keepMade(`${number}`)
+  const { made } = await device.memory()
+  expect([made.length, made[0]!.value, made.at(-1)!.value]).toEqual([200, '204', '5'])
+  await device.changePassword(NEW)
+  expect((await device.memory()).made).toHaveLength(200)
+  const mine = account()
+  await (await begin('another one')).sync(mine.fkn, null)
+  const { version } = await device.other(mine.fkn, 'another one')
+  await device.join(mine.fkn, 'another one', version)
+  expect((await device.memory()).made).toEqual([])
+  await device.forget()
+  expect(disk.kept).toEqual({})
+})
+
 // two devices
 
 test('different fields of one login both change', async () => {
@@ -475,6 +558,16 @@ test('a new main password is tried before it takes the place of the one before',
   await device.unlock(PASSWORD)
 })
 
+test('the main password can be asked once more, and that opens nothing', async () => {
+  const device = await begin()
+  await device.check(PASSWORD)
+  await expect(device.check('another one')).rejects.toThrow(refused('password'))
+  expect((await device.status()).open).toBe(true)
+  device.lock()
+  await device.check(PASSWORD)
+  expect((await device.status()).open).toBe(false)
+})
+
 test('only a wrong password is called one', async () => {
   const device = await begin()
   device.lock()
@@ -608,8 +701,8 @@ test('another vault is left alone until the person says what happens', async () 
   expect((await tablet.sync(mine.fkn)).state).toBe('other')
   await expect(tablet.unlockFrom(mine.fkn, PASSWORD)).rejects.toThrow(refused('other'))
   await expect(tablet.other(mine.fkn, 'not its password')).rejects.toThrow(refused('password'))
-  const { version, logins } = await tablet.other(mine.fkn, PASSWORD)
-  expect(logins).toEqual([{ id: 'bank', deleted: false, fields: { name: 'Bank', password: 'first' } }])
+  const { version, list } = await tablet.other(mine.fkn, PASSWORD)
+  expect(list).toEqual([{ id: 'bank', deleted: false, fields: { name: 'Bank', password: 'first' } }])
   expect([mine.writes, await shows(tablet)]).toEqual([1, { shop: { password: 'shop' } }])
   await expect(tablet.join(mine.fkn, PASSWORD, 'one that nobody looked at')).rejects.toThrow(refused('other'))
   await tablet.join(mine.fkn, PASSWORD, version)

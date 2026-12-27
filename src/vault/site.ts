@@ -1,12 +1,36 @@
-/**
- * How a login stands to a web page, by the addresses it was saved for. `here`: the same host and port, and on http only what was saved there. `near`:
- * another host of the same owner, never for a page on http.
- */
-export const groupOf = (sites: string[], { origin, isNear }: { origin: string, isNear: (address: string) => boolean }): 'here' | 'near' | 'other' => {
-  const page = new URL(origin)
-  const isHere = (site: string) => {
-    const saved = URL.parse(site)
-    return saved?.origin === page.origin || (saved?.protocol === 'http:' && page.protocol === 'https:' && saved.host === page.host)
+import type { Rule, Site } from './entry'
+
+/** The whole address of a web page, and whether another one has the same registrable domain, by the browser's own list. */
+export type Place = { href: string, isNear: (address: string) => boolean }
+export type Group = 'here' | 'near' | 'other'
+
+const inPattern = (pattern: string, href: string) => {
+  try {
+    return new RegExp(pattern, 'i').test(href)
+  } catch {
+    return false // what a person typed there is none
   }
-  return sites.some(isHere) ? 'here' : page.protocol === 'https:' && sites.some(isNear) ? 'near' : 'other'
+}
+
+/**
+ * How an item stands to a web page, by the addresses it was saved for. `here`: the same host and port, or what its rule says. `near`: another host of the
+ * same owner. A page on http gets only what was saved there. `usual` is the rule of an address without one of its own.
+ */
+export const groupOf = (sites: Site[], { href, isNear }: Place, usual: Rule = 'domain'): Group => {
+  const page = new URL(href)
+  const groups = sites.map(({ address, rule = usual }): Group => {
+    const saved = URL.parse(address)
+    const isHere = saved?.origin === page.origin || (saved?.protocol === 'http:' && page.protocol === 'https:' && saved.host === page.host)
+    // `saved.href` ends the host with a slash, so that `https://shop.example` is no beginning of `https://shop.example.net`
+    const holds = {
+      domain: isHere,
+      host: isHere,
+      start: !!saved && page.href.startsWith(saved.href),
+      exact: saved?.href === page.href,
+      pattern: inPattern(address, page.href),
+      never: false,
+    }[rule]
+    return holds ? 'here' : rule === 'domain' && page.protocol === 'https:' && isNear(address) ? 'near' : 'other'
+  })
+  return groups.includes('here') ? 'here' : groups.includes('near') ? 'near' : 'other'
 }

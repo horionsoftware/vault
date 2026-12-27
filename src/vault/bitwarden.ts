@@ -1,9 +1,9 @@
 // Bitwarden's JSON export, as libs/common/src/models/export of https://github.com/bitwarden/clients has it.
 import { argon2idAsync } from '@noble/hashes/argon2.js'
 
+import { type Entry, type Line, RULES, several, toEntry, toFields, toFolders } from './entry'
 import { type Bytes, encode, join, Refused } from './file'
 import type { Fields } from './items'
-import { isLogin, type Line, several, toLogin } from './login'
 import { ADDRESS, filled, hostOf, tidy } from './tidy'
 
 type Field = { name?: string | null, value?: string | null, type: number, linkedId?: number | null }
@@ -14,6 +14,7 @@ type Item = {
   name?: string | null
   notes?: string | null
   favorite?: boolean
+  reprompt?: number
   folderId?: string | null
   collectionIds?: string[] | null
   fields?: Field[] | null
@@ -38,23 +39,23 @@ type Locked = {
 }
 type Plain = { passwordProtected?: false, encrypted?: boolean, folders?: Group[], collections?: Group[], items: Item[] }
 
-/** What has no place in a login of ours and goes back out. `kind` is that of a card, an identity or a key, whose parts became lines. */
-type Kept = { kind?: string, type?: number, rules?: Uri[], fields?: Field[], login?: object }
-/** The id of such a line is this and the name of the part. No other line begins so. */
-const PART = '0 '
+/** What has no place in an entry of ours and goes back out. `type` is the number of a kind that Vault does not know. */
+type Kept = { type?: number, login?: object }
 
-const [LOGIN, NOTE] = [1, 2]
+const TYPES: Record<string, number> = { login: 1, note: 2, card: 3, identity: 4, sshKey: 5 }
 const [TEXT, HIDDEN, CHECKBOX, LINKED] = [0, 1, 2, 3]
-/** The rule of an address where the login must never be filled. */
-const NEVER = 5
+/** What a linked field can stand for. Its number is that of its place here. */
+const LINKS: Record<string, [first: number, parts: string[]]> = {
+  login: [100, ['username', 'password']],
+  card: [300, ['cardholderName', 'expMonth', 'expYear', 'code', 'brand', 'number']],
+  identity: [400, [
+    'title', 'middleName', 'address1', 'address2', 'address3', 'city', 'state', 'postalCode', 'country', 'company',
+    'email', 'phone', 'ssn', 'username', 'passportNumber', 'licenseNumber', 'firstName', 'lastName', 'fullName',
+  ]],
+}
 
 /** Ids and dates that a new account makes anew, and the key that locked an item there. */
 const LEFT_OUT = ['id', 'organizationId', 'key', 'creationDate', 'revisionDate', 'secureNote']
-const SECRET = ['number', 'code', 'ssn', 'passportNumber', 'licenseNumber', 'privateKey', 'accountNumber', 'pin', 'nationalIdentificationNumber']
-const LABELS: Record<string, string> = { code: 'Security code', expMonth: 'Expiry month', expYear: 'Expiry year', ssn: 'SSN', pin: 'PIN', iban: 'IBAN' }
-/** `firstName` becomes `First name`. */
-const labelOf = (part: string) =>
-  LABELS[part] ?? part.replace(/[A-Z]|\d+/g, (found) => ` ${found.toLowerCase()}`).replace(/^./, (letter) => letter.toUpperCase())
 
 const stretch = async ({ kdfType, kdfIterations, kdfMemory, kdfParallelism, ...file }: Locked, password: string): Promise<Bytes> => {
   const salt = encode(file.salt)
@@ -85,40 +86,44 @@ const unlock = async (file: Locked, password: string) => {
   return JSON.parse(await open(file.data, 'damaged')) as Plain
 }
 
+const fromField = ({ name, value, type, linkedId }: Field, kind: string): Omit<Line, 'id'> => {
+  const [first, parts] = LINKS[kind] ?? [0, []]
+  return {
+    name: name ?? '',
+    value: (type === LINKED ? parts[linkedId! - first] : value) ?? '',
+    hidden: type === HIDDEN,
+    ...(type === CHECKBOX && { type: 'checkbox' }),
+    ...(type === LINKED && { type: 'linked' }),
+  }
+}
+
 const fromItem = (item: Item, groups: Map<string | undefined, string>): Fields => {
-  const { type, name, notes, favorite, folderId, collectionIds, fields, login, ...others } = item
+  const { type: number, name, notes, favorite, reprompt, folderId, collectionIds, fields, login, ...others } = item
   const { username, password, totp, uris, fido2Credentials, ...settings } = login ?? {}
   const more = Object.entries(filled(others)).filter(([name]) => !LEFT_OUT.includes(name))
   // what is neither a login nor a note is one object of texts, named after its kind
-  const [kind, parts] = (type > NOTE && more.find(([, value]) => typeof value === 'object' && !Array.isArray(value))) || []
-  const kept = filled({
+  const [kind, parts] = (number > TYPES.note! && more.find(([, value]) => typeof value === 'object' && !Array.isArray(value))) || []
+  const type = kind ?? (number === TYPES.login ? 'login' : 'note')
+  const kept: Kept = filled({
     ...Object.fromEntries(more.filter(([name]) => name !== kind)),
-    ...(kind && { kind, type }),
+    ...(!TYPES[type] && { type: number }),
     login: filled(settings),
-    rules: uris?.filter(({ match }) => typeof match === 'number'),
-    fields: fields?.filter(({ type }) => type === CHECKBOX || type === LINKED).map(({ name, type, linkedId }) => filled({ name, type, linkedId })),
   })
   return {
     ...tidy({
+      type,
       name,
       username,
       password,
       code: totp,
-      sites: uris?.filter(({ match }) => match !== NEVER).map(({ uri }) => uri ?? ''),
-      onlyShown: uris?.filter(({ match }) => match === NEVER).map(({ uri }) => uri ?? ''),
+      sites: uris?.map(({ uri, match }) => ({ address: uri ?? '', rule: RULES[match ?? -1] })),
       notes,
       folder: groups.get(folderId ?? collectionIds?.[0]),
       favourite: favorite,
-      lines: (fields ?? [])
-        .filter(({ type }) => type !== LINKED)
-        .map(({ name, value, type }) => ({ name: name ?? '', value: value ?? '', hidden: type === HIDDEN })),
+      reprompt: !!reprompt,
+      lines: (fields ?? []).map((field) => fromField(field, type)),
     }),
-    ...Object.fromEntries(
-      Object.entries(filled(parts ?? {})).map(([part, value]) => {
-        const line = { name: labelOf(part), value: String(value), hidden: SECRET.includes(part) }
-        return [`line ${PART}${part}`, line]
-      }),
-    ),
+    ...toFields({ parts: Object.fromEntries(Object.entries(filled(parts ?? {})).map(([part, value]) => [part, String(value)])) }),
     ...Object.fromEntries((fido2Credentials ?? []).map((passkey) => [`passkey ${passkey.credentialId}`, passkey])),
     ...filled({ bitwarden: kept }),
   }
@@ -131,56 +136,56 @@ export const fromBitwarden = async (file: Plain | Locked, password: string) => {
   // Enpass and Psono have a list of this name too, and no number there
   if (!items.every(({ type }) => typeof type === 'number')) throw new Refused('damaged')
   const groups = new Map([...(folders ?? []), ...(collections ?? [])].map(({ id, name }) => [id as string | undefined, name]))
-  return items.map((item) => ({ id: item.id, fields: fromItem(item, groups) }))
+  return [...items.map((item) => ({ id: item.id, fields: fromItem(item, groups) })), ...(groups.size ? [toFolders([...groups.values()])] : [])]
+}
+
+const toField = ({ name, value, hidden, type }: Line, kind: string): Field => {
+  const [first, parts] = LINKS[kind] ?? [0, []]
+  if (type === 'linked') return { name, value: null, type: LINKED, linkedId: first + parts.indexOf(value) }
+  return { name, value, type: type === 'checkbox' ? CHECKBOX : hidden ? HIDDEN : TEXT }
 }
 
 const toItem = (id: string, all: Fields, folderId?: string) => {
-  const { kind, type, rules = [], fields = [], login: settings, ...others } = (all.bitwarden ?? {}) as Kept
-  const { sites, lines, ...login } = toLogin(all)
-  const isPart = ({ id }: Line) => id.startsWith(PART)
-  const parts = Object.fromEntries(lines.filter(isPart).map(({ id, value }) => [id.slice(PART.length), value]))
+  const { type, sites, parts, lines, name, username, password, code, notes, favourite, reprompt }: Entry = toEntry(all)
+  const { type: number, login: settings, ...others } = (all.bitwarden ?? {}) as Kept
   // Bitwarden refuses a whole file for one key without its private half
-  const isWhole = kind && !isLogin(all) && (kind !== 'sshKey' || parts.privateKey)
-  const ruleOf = (address: string) => rules.find(({ uri }) => address === uri || address === `https://${uri}`)?.match ?? null
-  const isAddress = ({ id, value }: Line) => isLogin(all) && id.startsWith(ADDRESS) && (!hostOf(value) || ruleOf(value) === NEVER)
-  const uris = [...sites, ...lines.filter(isAddress).map(({ value }) => value)]
-  const rest = lines.filter((line) => !isAddress(line) && !(isWhole && isPart(line)))
+  const isWhole = !['login', 'note'].includes(type) && (type !== 'sshKey' || !!parts.privateKey)
+  const isAddress = ({ id, value }: Line) => id.startsWith(ADDRESS) && !hostOf(value)
+  const uris = [
+    ...sites.map(({ address, rule }) => ({ uri: address, match: rule ? RULES.indexOf(rule) : null })),
+    ...lines.filter(isAddress).map(({ value }) => ({ uri: value, match: null })),
+  ]
+  const loose = isWhole ? [] : (Object.values(toFields({ parts })) as Omit<Line, 'id'>[]).map((line) => ({ id, ...line }))
   return {
     ...others,
     id,
     folderId: folderId ?? null,
-    name: login.name ?? '',
-    notes: login.notes ?? null,
-    favorite: !!login.favourite,
-    fields: [
-      ...rest.map(({ name, value, hidden }) => {
-        // one with any other text would show nothing there
-        const isCheckbox = /^(true|false)$/.test(value) && fields.some((field) => field.type === CHECKBOX && (field.name ?? '') === name)
-        return { name, value, type: hidden ? HIDDEN : isCheckbox ? CHECKBOX : TEXT }
-      }),
-      ...fields.filter(({ type }) => type === LINKED),
-    ],
-    ...(isWhole ? { type, [kind]: parts }
-      : isLogin(all) ? {
-        type: LOGIN,
-        login: {
-          ...settings,
-          username: login.username ?? null,
-          password: login.password ?? null,
-          totp: login.code ?? null,
-          uris: uris.map((uri) => ({ uri, match: ruleOf(uri) })),
-          fido2Credentials: several(all, 'passkey').map(([, passkey]) => passkey),
-        },
-      }
-      : { type: NOTE, secureNote: { type: 0 } }),
+    name: name ?? '',
+    notes: notes ?? null,
+    favorite: !!favourite,
+    reprompt: reprompt ? 1 : 0,
+    fields: [...lines.filter((line) => !isAddress(line)), ...loose].map((line) => toField(line, type)),
+    ...(type === 'login' ? {
+      type: TYPES.login,
+      login: {
+        ...settings,
+        username: username ?? null,
+        password: password ?? null,
+        totp: code ?? null,
+        uris,
+        fido2Credentials: several(all, 'passkey').map(([, passkey]) => passkey),
+      },
+    }
+    : isWhole ? { type: TYPES[type] ?? number, [type]: parts }
+    : { type: TYPES.note, secureNote: { type: 0 } }),
   }
 }
 
-/** The whole vault in Bitwarden's own form, not locked. Takes the `list` of a device. */
-export const toBitwarden = (list: { id: string, deleted: boolean, fields: Fields }[]) => {
+/** The whole vault in Bitwarden's own form, not locked. Takes the `list` and the `folders` of a device. */
+export const toBitwarden = (list: { id: string, deleted: boolean, fields: Fields }[], names: string[]) => {
   const items = list.filter(({ deleted }) => !deleted)
   // Bitwarden's server refuses the whole file when the id of a folder is no UUID
-  const folders = new Map([...new Set(items.flatMap(({ fields }) => (fields.folder as string) || []))].map((name) => [name, crypto.randomUUID()]))
+  const folders = new Map(names.map((name) => [name, crypto.randomUUID()]))
   return JSON.stringify({
     encrypted: false,
     folders: [...folders].map(([name, id]) => ({ id, name })),
