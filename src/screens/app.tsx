@@ -140,10 +140,12 @@ export const App = ({ host }: { host: Host }) => {
   const ask = (show: (close: () => void) => ComponentChild) =>
     new Promise<void>((done) => {
       const close = () => {
-        setDialog(undefined)
+        // the browser tells late that a dialog is closed, and there can be another one by then
+        setDialog((now) => (now === own ? undefined : now))
         done()
       }
-      setDialog({ show, close })
+      const own = { show, close }
+      setDialog(own)
     })
 
   useEffect(() => {

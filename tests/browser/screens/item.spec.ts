@@ -351,6 +351,28 @@ test.describe('beside a web page', () => {
     await expect.poll(() => calls(page)).toEqual([first, first, ['fill', 'card', { sure: false, frame: 'https://pay.example' }]])
     await expect(toast(page)).toBeEmpty()
   })
+
+  test('a login that asks for the main password goes nowhere before it', async ({ page }) => {
+    await stand(page, '/?popup', { shop: { ...LOGINS.shop, reprompt: true }, bank: { ...LOGINS.bank, reprompt: true } })
+    const row = section(page, 'Autofill suggestions').getByRole('button', { name: 'Shop ada' })
+    await row.click()
+    await answer(page, 'OK')
+    await expect(page.getByRole('alert')).toHaveText(/^Wrong password/)
+    await page.keyboard.press('Escape')
+    await expect(dialog(page)).toHaveCount(0)
+    expect(await calls(page)).toEqual([])
+    await row.click()
+    await again(page).fill(PASSWORD)
+    await page.keyboard.press('Enter')
+    await expect.poll(() => calls(page)).toEqual([['fill', 'shop', { sure: false }]])
+
+    await choose(page, 'More, Bank', 'Autofill')
+    await again(page).fill(PASSWORD)
+    await answer(page, 'OK')
+    await expect(dialog(page), 'then it still asks about the website').toContainText('Another website')
+    await answer(page, 'Autofill')
+    await expect.poll(async () => (await calls(page)).at(-1)).toEqual(['fill', 'bank', { sure: true }])
+  })
 })
 
 /** Moves an item to the trash by the menu of its row. */
