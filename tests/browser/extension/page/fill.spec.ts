@@ -182,7 +182,7 @@ inBoth((rig) => {
       <label>Branch <select><option value="1">North</option><option value="2">South</option></select></label>
       <label><input type="checkbox"> Keep me signed in</label><label><input type="checkbox" checked> News</label>
     </form>`)
-    const lines = [['memberno', '4711'], ['Log in as', 'username', 'linked'], ['Branch', 'South'], ['Keep me signed in', 'true', 'checkbox'], ['News', 'false', 'checkbox'], ['Nowhere', 'lost']] as const
+    const lines = [['memberno', '4711'], ['Log in as', 'username', 'linked'], ['Branch', 'South'], ['Keep me signed in', 'yes'], ['News', 'false', 'checkbox'], ['Nowhere', 'lost']] as const
     const item = { type: 'login', ...login, lines: lines.map(([name, value, type]) => ({ id: name, name, value, type, hidden: false })) }
     const [seen] = await page.look()
     expect(await page.fillItem(seen!, item)).toEqual(['username', 'password', 'memberno', 'Log in as', 'Branch', 'Keep me signed in', 'News'])

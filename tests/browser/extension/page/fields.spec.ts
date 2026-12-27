@@ -116,6 +116,8 @@ const field = (attributes: string, gets?: string) => `<input ${attributes}${gets
 const select = (attributes: string, options: string, gets: string) => `<select ${attributes} gets="${gets}"><option value="">-</option>${options}</select>`
 const options = (...all: [value: string, text: string][]) => all.map(([value, text]) => `<option value="${value}">${text}</option>`).join('')
 const number = field('name="cardnumber"', '4111111111111111')
+/** A form with nothing but labels. */
+const labelled = (gets: Record<string, string>) => `<form>${Object.entries(gets).map(([label, value]) => `<label>${label}${field('', value)}</label>`).join('')}</form>`
 const months = (language: string, valueOf: (month: number) => string) =>
   options(...Array.from({ length: 12 }, (_, at): [string, string] => [valueOf(at + 1), new Date(2000, at).toLocaleDateString(language, { month: 'long' })]))
 
@@ -124,7 +126,11 @@ const asking: Record<keyof typeof items, Record<string, string | { html: string,
   card: {
     'by autocomplete': `<form>${field('autocomplete="cc-name"', 'Ada Byron')}${field('autocomplete="billing cc-number"', '4111111111111111')}${field('autocomplete="cc-exp"', '05/31')}${field('autocomplete="cc-csc"', '123')}${field('name="coupon"')}</form>`,
     'by name': `<form>${field('name="card_holder_name"', 'Ada Byron')}${number}${field('name="cardExpiry"', '05/31')}${field('type="password" name="cvv"', '123')}</form>`,
-    'by label': `<form>${['Name on card', 'Card number', 'Expiration date', 'Security code'].map((label, at) => `<label>${label}${field('', ['Ada Byron', '4111111111111111', '05/31', '123'][at])}</label>`).join('')}</form>`,
+    'by label': labelled({ 'Name on card': 'Ada Byron', 'Card number': '4111111111111111', 'Expiration date': '05/31', 'Security code': '123' }),
+    'by label in German': labelled({ Karteninhaber: 'Ada Byron', Kartennummer: '4111111111111111', 'Gültig bis': '05/31', Prüfziffer: '123' }),
+    'by label in French': labelled({ 'Titulaire de la carte': 'Ada Byron', 'Numéro de carte': '4111111111111111', 'Date d’expiration': '05/31', Cryptogramme: '123' }),
+    'by label in Spanish': labelled({ Titular: 'Ada Byron', 'Número de tarjeta': '4111111111111111', 'Fecha de caducidad': '05/31', CVV: '123' }),
+    'by label in Japanese': labelled({ カード名義人: 'Ada Byron', カード番号: '4111111111111111', 有効期限: '05/31', セキュリティコード: '123' }),
     'one field for the expiry, which says how': `<form>${number}${field('name="expiry" placeholder="MM / YY" maxlength="7"', '05/31')}</form>`,
     'one field for the expiry, which says how in another language': `<form>${number}${field('name="expiry" placeholder="MM/AA"', '05/31')}</form>`,
     'one field for the expiry with a long year': `<form>${number}${field('name="expiry" placeholder="MM/YYYY"', '05/2031')}</form>`,
@@ -150,6 +156,12 @@ const asking: Record<keyof typeof items, Record<string, string | { html: string,
       firstName: 'Ada', middle_name: 'King', surname: 'Byron', companyName: 'Engines', emailAddress: 'ada@mail.example', mobile: '+44 20 7946 0123', address_line_1: '12 Dorset Street', address2: 'Flat 3',
       addressLine3: 'Back yard', town: 'London', county: 'Greater London', zip: 'W1U 6QS', message: undefined,
     }).map(([name, gets]) => field(`name="${name}"`, gets)).join('')}</form>`,
+    'by label in German': labelled({ Vorname: 'Ada', Name: 'Byron', Straße: '12 Dorset Street', PLZ: 'W1U 6QS', Ort: 'London', Telefon: '+44 20 7946 0123' }),
+    'by label in French': labelled({ Prénom: 'Ada', Nom: 'Byron', Courriel: 'ada@mail.example', Adresse: '12 Dorset Street', 'Code postal': 'W1U 6QS', Ville: 'London', Téléphone: '+44 20 7946 0123' }),
+    'by label in Spanish': labelled({ Nombre: 'Ada', Apellidos: 'Byron', Dirección: '12 Dorset Street', 'Código postal': 'W1U 6QS', Ciudad: 'London', Teléfono: '+44 20 7946 0123' }),
+    'by label in Japanese': labelled({ 姓: 'Byron', 名: 'Ada', メールアドレス: 'ada@mail.example', 郵便番号: 'W1U 6QS', 住所: '12 Dorset Street', 電話番号: '+44 20 7946 0123' }),
+    'by label, with one for both names': labelled({ 'Nom et prénom': 'Ada King Byron', Ville: 'London' }),
+    'by name, where the browser is kept from filling it': `<form>${field('name="city" autocomplete="nope"', 'London')}${field('name="zip" autocomplete="new-password"', 'W1U 6QS')}${field('name="cityOfBirth" autocomplete="bday"')}</form>`,
     'the whole name, and the address on one line': `<form><label>Your name${field('', 'Ada King Byron')}</label>${field('autocomplete="street-address"', '12 Dorset Street, Flat 3, Back yard')}</form>`,
     'the address in a box with lines': `<form>${field('name="city"', 'London')}<textarea autocomplete="street-address" gets="12 Dorset Street&#10;Flat 3&#10;Back yard"></textarea></form>`,
     'a list of countries by their codes': `<form>${field('name="city"', 'London')}${select('name="country"', options(['GR', 'Greece'], ['GB', 'Great Britain']), 'GB')}</form>`,

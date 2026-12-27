@@ -22,33 +22,38 @@ const PERSON: Record<string, string> = {
   'address-line2': 'address2', 'address-line3': 'address3', 'address-level2': 'city', 'address-level1': 'state', 'postal-code': 'postalCode',
   country: 'country', 'country-name': 'country',
 }
-/** How a page without them calls its fields. The first one that fits counts. */
+/** The rest of the standard. Whatever else stands there is only to keep the browser from filling the field. */
+const OTHERS = /^(cc|tel|bday|transaction)-|^(bday|sex|url|photo|impp|language|nickname|honorific-suffix|organization-title|address-level[34]|current-password|one-time-code)$/
+const isStandard = (token: string) => token in CARD || token in PERSON || OTHERS.test(token)
+
+/** How a page without them calls its fields: in English, and in German, French, Spanish and Japanese. The first one that fits counts. */
 const CARD_WORDS: [part: string, says: RegExp][] = [
-  ['code', /\bcv[cv2]|\bcsc\b|security.?code|card.?(verif|code)/i],
-  ['cardholderName', /(card|\bcc).?(holder|owner|name)|name.?on.?card/i],
+  ['code', /\bcv[cv2]|\bcsc\b|security.?code|card.?(verif|code)|pr[üu]f(nummer|ziffer)|cryptogramme|セキュリティ/i],
+  ['cardholderName', /(card|\bcc).?(holder|owner|name)|name.?on.?card|karteninhaber|titulaire|sur la carte|titular|名義/i],
   ['brand', /card.?(type|brand)/i],
   // `MM/YY` is one field for both
   ['expMonth', /exp\w*.{0,8}(month|\bmm\b(?! ?[/-] ?[a-z]))|(card|\bcc).?month/i],
   ['expYear', /exp\w*.{0,8}(year|(?<!mm ?[/-] ?)\byy)|(card|\bcc).?year/i],
-  ['expiry', /\bexp(iry|iration|ires|\b)|mm ?[/-] ?[a-z]{2}/i],
-  ['number', /(card|\bcc).?(num|no\b|nr\b)|credit.?card|^card$/i],
+  ['expiry', /\bexp(iry|iration|ires|\b)|mm ?[/-] ?[a-z]{2}|g[üu]ltig|ablauf|caducidad|有効期限/i],
+  ['number', /(card|\bcc).?(num|no\b|nr\b)|credit.?card|^card$|kartennummer|num[ée]ro de (la )?carte|n[úu]mero de (la )?tarjeta|カード番号/i],
 ]
 const PERSON_WORDS: [part: string, says: RegExp][] = [
-  ['title', /salutation|honorific/i],
-  ['firstName', /(first|given|fore).?name|\bfname\b/i],
+  ['fullName', /nom ?(et|&|\/|,) ?(pr[ée])?nom|vor.{0,2}(und|&|\/) ?nachname|nombre y apellido/i],
+  ['title', /salutation|honorific|anrede|civilit[ée]/i],
+  ['firstName', /(first|given|fore).?name|\bfname\b|vorname|pr[ée]nom|nombre|(^| )名( |$)/i],
   ['middleName', /middle.?(name|initial)|\bmname\b/i],
-  ['lastName', /(last|family|sur).?name|\blname\b/i],
-  ['company', /company|organi[sz]ation/i],
-  ['email', /e.?mail/i],
-  ['phone', /phone|mobile|\btel\b/i],
-  ['postalCode', /\bzip|post(al)?.?code/i],
-  ['country', /country/i],
-  ['state', /\bstate|province|region|county/i],
-  ['city', /\bcity|\btown|locality/i],
+  ['lastName', /(last|family|sur).?name|\blname\b|nachname|familienname|apellido|(^| )姓( |$)/i],
+  ['company', /company|organi[sz]ation|\bfirma\b|soci[ée]t[ée]|empresa|会社/i],
+  ['email', /e.?mail|courriel|correo|メール/i],
+  ['phone', /phone|mobile|\btel\b|t[ée]l[ée]fon|\bhandy\b|電話/i],
+  ['postalCode', /\bzip|post(al)?.?code|\bplz\b|postleitzahl|c[oó]d(e|igo) postal|郵便/i],
+  ['country', /country|\bland\b|\bpays\b|\bpa[ií]s\b/i],
+  ['state', /\bstate|province|region|county|bundesland|provincia|都道府県/i],
+  ['city', /\bcity|\btown|locality|\b(wohn)?ort\b|\bstadt\b|\bville\b|ciudad|市区町村/i],
   ['address3', /address.?(line)?.?3/i],
   ['address2', /address.?(line)?.?2|apartment|\bapt\b|\bsuite\b/i],
-  ['address1', /address|street/i],
-  ['fullName', /full.?name|your.?name|\bname\b/i],
+  ['address1', /address|street|adresse|stra(ß|ss)e|direcci[óo]n|住所/i],
+  ['fullName', /full.?name|your.?name|\bname\b|\bnom\b|氏名|名前/i],
 ]
 
 /** A list can stand in its label, with all that it has to choose from. */
@@ -59,10 +64,10 @@ const words = (control: Control) => [...ownNames(control), ...labelsOf(control)]
 
 const partIn = (control: Control, standard: Record<string, string>, own: [string, RegExp][]) => {
   const token = control.getAttribute('autocomplete')?.trim().split(/\s+/).at(-1) ?? ''
-  return standard[token] ?? (token && token !== 'on' && token !== 'off' ? undefined : own.find(([, says]) => says.test(words(control)))?.[0])
+  return standard[token] ?? (isStandard(token) ? undefined : own.find(([, says]) => says.test(words(control)))?.[0])
 }
 
-const isStandard = (control: Control) => /\bcc-/.test(control.getAttribute('autocomplete') ?? '')
+const isOfCard = (control: Control) => /\bcc-/.test(control.getAttribute('autocomplete') ?? '')
 
 /**
  * Two parts of an address make one, and one beside the name of a new account. A card has a number, or says in the words of the standard that it is one:
@@ -75,7 +80,7 @@ const slots = (all: Control[], isNew: boolean): Map<Control, Slot> => {
     const part = partIn(control, CARD, CARD_WORDS)
     return part ? [[control, { of: 'card', part } as Slot] as const] : []
   })
-  const hasCard = cards.some(([control, { part }]) => part === 'number' || isStandard(control))
+  const hasCard = cards.some(([control, { part }]) => part === 'number' || isOfCard(control))
   const taken = new Map(hasCard ? cards : [])
   // beside the number of a card, these need no further word
   if (hasCard) {
@@ -88,7 +93,10 @@ const slots = (all: Control[], isNew: boolean): Map<Control, Slot> => {
     const part = taken.has(control) || (control as HTMLInputElement).type === 'password' ? undefined : partIn(control, PERSON, PERSON_WORDS)
     return part ? [[control, { of: 'identity', part } as Slot] as const] : []
   })
-  return new Map([...taken, ...(new Set(persons.map(([, { part }]) => part)).size > (isNew ? 0 : 1) ? persons : [])])
+  const parts = new Set(persons.map(([, { part }]) => part))
+  // beside the first name, one that only says name is for the last one
+  if (parts.has('firstName') && !parts.has('lastName')) for (const [, slot] of persons) if (slot.part === 'fullName') slot.part = 'lastName'
+  return new Map([...taken, ...(parts.size > (isNew ? 0 : 1) ? persons : [])])
 }
 
 /** What every control of a form is for: first those of a sign-in, and a card or an address in the rest. `isNew`: it makes an account, or a password. */
@@ -169,13 +177,13 @@ export const fillParts = (found: Map<Control, Slot>, of: Slot['of'], parts: Entr
   })
 
 /** A field that a person named after one of the page. */
-export type Custom = { name: string, value: string, isCheckbox: boolean }
+export type Custom = { name: string, value: string }
 /** The control that is called like it, by its own name or by its label. */
 export const controlFor = (all: Control[], { name }: Custom) =>
   name ? all.find((control) => [...ownNames(control), ...labelsOf(control)].some((own) => plain(own) === plain(name))) : undefined
-export const fillCustom = (control: Control, { value, isCheckbox }: Custom, type: (control: HTMLInputElement | HTMLTextAreaElement, text: string) => boolean) => {
+export const fillCustom = (control: Control, { value }: Custom, type: (control: HTMLInputElement | HTMLTextAreaElement, text: string) => boolean) => {
   if (control instanceof HTMLSelectElement) return pick(control, '', value)
   if (control.type !== 'checkbox') return type(control, value)
-  if ((control as HTMLInputElement).checked !== (value === 'true')) control.click()
-  return isCheckbox
+  if ((control as HTMLInputElement).checked !== /^(true|yes|y|1|✓)$/i.test(value)) control.click()
+  return true
 }

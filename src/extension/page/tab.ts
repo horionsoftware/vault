@@ -35,7 +35,6 @@ export const valuesOf = async ({ username, password, code, lines }: Entry, befor
   custom: lines.map(({ name, value, type }) => ({
     name,
     value: type !== 'linked' ? value : (value === 'password' ? password : username) ?? '',
-    isCheckbox: type === 'checkbox',
   })),
 })
 
