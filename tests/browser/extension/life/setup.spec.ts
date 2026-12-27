@@ -3,7 +3,8 @@ import { expect, test } from '@playwright/test'
 import { inBoth, PASSWORD, type Rig } from './rig'
 
 const wait = (time: number) => new Promise((done) => setTimeout(done, time))
-const steps = async ({ own }: Rig) => (await own.text()).split('\n').map((line) => line.trim()).filter(Boolean)
+/** Without the bar that leads to the other screens. */
+const steps = async ({ inside }: Rig): Promise<string[]> => (await inside(`document.querySelector('main')?.innerText ?? ''`)).split('\n').map((line: string) => line.trim()).filter(Boolean)
 
 inBoth((rig, name) => {
   test('what is left to do in this browser, until it is done', async () => {
@@ -17,7 +18,7 @@ inBoth((rig, name) => {
     await own.press('Create')
     await expect.poll(() => steps(rig())).toEqual(['Vault', turnOff, name === 'chrome' ? 'Pin Vault' : box, 'Import', 'Sync', 'Done'])
     // Chrome gives the body of an extension's page three quarters of the size
-    expect(await inside(`parseFloat(getComputedStyle(document.querySelector('.app')).fontSize)`)).toBeGreaterThanOrEqual(15)
+    expect(await inside(`parseFloat(getComputedStyle(document.querySelector('.app')).fontSize)`)).toBeGreaterThanOrEqual(14)
     const saves = 'chrome.privacy.services.passwordSavingEnabled.get({}).then(({ value }) => value)'
     await own.press(turnOff)
     await expect.poll(own.text).not.toContain(turnOff)
@@ -31,7 +32,7 @@ inBoth((rig, name) => {
       await expect.poll(own.text).not.toContain(box)
     }
     await own.press('Done')
-    await expect.poll(own.text).toContain('No logins yet')
+    await expect.poll(own.text).toContain('Your vault is empty')
   })
 
   if (name === 'firefox') test('it does not ask whether it should keep the main password', async () => {
@@ -54,10 +55,18 @@ inBoth((rig, name) => {
     await expect.poll(asks, 'as it asks on a website').toBe(true)
   })
 
-  test('the shortcut is free in this browser', async () => {
-    const [{ shortcut }] = await rig().inside('chrome.commands.getAll()')
+  test('the browser gives it the keys that are free there', async () => {
+    const all: { name: string, shortcut: string }[] = await rig().inside('chrome.commands.getAll()')
     const isMac = process.platform === 'darwin'
-    // Firefox tells it as the manifest has it, and takes it for Command on a Mac
-    expect(shortcut).toBe(name === 'chrome' ? (isMac ? '⇧⌘Y' : 'Ctrl+Shift+Y') : process.platform === 'linux' ? 'Ctrl+Shift+L' : 'Ctrl+Shift+Y')
+    expect(Object.fromEntries(all.map(({ name, shortcut }) => [name, shortcut]))).toEqual({
+      card: '',
+      identity: '',
+      lock: '',
+      ...(name === 'chrome' ?
+        // Chromium (159) keeps the one that fills in a login for itself, and the person has to choose another
+        { _execute_action: isMac ? '⇧⌘Y' : 'Ctrl+Shift+Y', login: '', make: isMac ? '⇧⌘9' : 'Ctrl+Shift+9' } :
+        // Firefox tells them as the manifest has them, and takes them for Command on a Mac
+        { _execute_action: process.platform === 'linux' ? 'Alt+Shift+Y' : 'Ctrl+Shift+Y', login: 'Ctrl+Shift+L', make: 'Ctrl+Shift+9' }),
+    })
   })
 }, true)

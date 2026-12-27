@@ -374,12 +374,15 @@ const start = async (name: 'chrome' | 'firefox', isAllowed: boolean) => {
             isOpen: () => tab.evaluate(CORNER).then((corner) => !!corner, () => false),
             text: (): Promise<string> => inFrame('text()').catch(() => ''),
             type: (label: string, text: string) => inFrame(`type(${JSON.stringify(label)}, ${JSON.stringify(text)})`),
-            /** As a person does it, since nothing else counts there. */
+            /** As a person does it, since nothing else counts there, and once it takes a press. */
             press: async (button: string, row?: string) => {
-              await expect.poll(() => tab.evaluate(CORNER)).toBeTruthy()
               const found = `((view) => ${HANDS}.find(${JSON.stringify([button, row]).slice(1, -1)}))(window)`
-              const [[left, top], [x, y]] = await Promise.all([tab.evaluate(CORNER), evaluate(`${MIDDLE}(${found}.getBoundingClientRect())`)])
-              await tab.press(left + x, top + y)
+              const where = async () => {
+                const [[left, top], [x, y]] = await Promise.all([tab.evaluate(CORNER), evaluate(`${MIDDLE}(${found}.getBoundingClientRect())`)])
+                return [left + x, top + y] as const
+              }
+              await expect(where).toPass({ timeout: 15_000 })
+              await tab.press(...(await where()))
             },
           }
         })(),
