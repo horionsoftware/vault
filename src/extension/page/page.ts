@@ -32,7 +32,8 @@ const onFocus = (event: Event) => {
   const [field, ...around] = event.composedPath()
   // a move inside of a shadow root is not heard outside of it
   for (const node of around) if (node instanceof ShadowRoot) node.addEventListener('focusin', onFocus)
-  if (isField(field)) void getReady(field)
+  // and not when a page only says so. A tab has one menu, which belongs to the field with the keyboard
+  if (isField(field) && field.matches(':focus')) void getReady(field)
 }
 
 /** Fields that somebody typed into, and those of them that nothing was said about since. */

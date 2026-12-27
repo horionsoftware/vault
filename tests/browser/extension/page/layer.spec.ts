@@ -252,6 +252,17 @@ inBoth((rig, name) => {
     await isUnder(page, 'input')
   })
 
+  // Proton's sign-in has a frame that repeats all that happens in the page
+  test('a frame that only says that somebody is in its field takes no menu away', async () => {
+    const page = rig()
+    const says = `<script>setInterval(() => document.querySelector('input').dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true })), 50)</script>`
+    await page.open(`${form}<iframe src="${page.address(form + says, { host: 'bank.example', path: '/frame' })}"></iframe>`)
+    await page.press('input')
+    await isUnder(page, 'input')
+    await page.evaluate('new Promise((done) => setTimeout(done, 400))')
+    expect((await page.heard('field')).map(({ field }) => field)).toEqual(['username'])
+  })
+
   test('the arrows and Enter are for the menu once Down has reached it, and the page hears none of them', async () => {
     const page = rig()
     await page.open(`${form}${ears('keydown', 'keypress', 'keyup', 'submit', 'blur')}<script>addEventListener('submit', (event) => event.preventDefault())</script>`)
