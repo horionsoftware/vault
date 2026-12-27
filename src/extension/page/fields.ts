@@ -11,7 +11,11 @@ const CODE = /one.?time|\b(t?otp|2fa|mfa)|two.?factor|(verif|authenti).{0,12}cod
 const OTHER = /search|recherch|(first|last|given|family|sur).?name|\bcc-|cv[cv]|\bcsc\b|security.?(code|number)|answer|\bssn/i
 // how a form or a page calls itself
 const SIGN_IN = /log[ _-]?[io]n|\bsign[ _-]?in|identi|password|account|\bsso/i
+const SIGN_UP = /sign[ _-]?up|regist/i
 const NEWS = /news|subscri/i
+// where somebody makes an account or a password, and where they have one
+const MAKES = /\bnew\b|\bcreat(e|ing)\b|choos|sign[ _-]?up|regist|\bjoin\b|inscri|新規/i
+const HAS = /log[ _-]?[io]n|\bsign[ _-]?in|current/i
 
 export const isField = (node: unknown): node is HTMLInputElement => node instanceof HTMLInputElement && TYPES.includes(node.type)
 
@@ -60,12 +64,21 @@ const isPassword = (field: HTMLInputElement) => {
   return hidden.get(field) === wordsOf(field) || (field.type === 'text' && PASSWORD.test(own) && !NO_PASSWORD.test(own))
 }
 
+const buttonsWith = (field: HTMLInputElement) =>
+  Array.from(closest(field, 'form')?.querySelectorAll('button, [type=submit]') ?? [], (button) => button.textContent || button.getAttribute('value'))
+const place = () => [location.host, location.pathname, location.hash].join(' ')
+
 /** What is asked for alone looks like anything else, for example an address for a newsletter. */
 const isToSignIn = (field: HTMLInputElement) => {
-  const form = closest(field, 'form')
-  const buttons = Array.from(form?.querySelectorAll('button, [type=submit]') ?? [], (button) => button.textContent || button.getAttribute('value'))
-  const about = words(form, ['id', 'class', 'name', 'action'], wordsOf(field), ...buttons)
-  return !NEWS.test(about) && SIGN_IN.test([about, location.host, location.pathname, location.hash].join(' '))
+  const about = words(closest(field, 'form'), ['id', 'class', 'name', 'action'], wordsOf(field), ...buttonsWith(field))
+  return !NEWS.test(about) && (SIGN_IN.test(`${about} ${place()}`) || SIGN_UP.test(place()))
+}
+
+/** Whether a password that is asked for once is a new one. What stands in its form counts, and where that says neither or both, the address of the page. */
+const isNew = (field: HTMLInputElement) => {
+  const about = [field.getAttribute('autocomplete'), wordsOf(field), ...buttonsWith(field)].join(' ')
+  const clear = [about, place()].find((text) => MAKES.test(text) !== HAS.test(text))
+  return !!clear && MAKES.test(clear)
 }
 
 /**
@@ -81,7 +94,7 @@ export const kinds = (all: HTMLInputElement[]) => {
 
   const passwords = fields.filter((field) => !codes.includes(field) && isPassword(field))
   // where none says that it is the old one, two are a new one and its repetition, and of more the first is the old one
-  const old = passwords.find(says(/\bold|current/i)) ?? (passwords.length === 2 ? undefined : passwords[0])
+  const old = passwords.length === 1 ? passwords.find((field) => !isNew(field)) : passwords.find(says(/\bold|current/i)) ?? (passwords.length === 2 ? undefined : passwords[0])
 
   const texts = fields.filter((field) => !codes.includes(field) && !passwords.includes(field))
   const before = texts.filter((field) => fields.indexOf(field) < fields.indexOf(passwords[0]!))
