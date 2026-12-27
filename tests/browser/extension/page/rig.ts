@@ -7,11 +7,17 @@ import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { build } from 'vite-plus'
 
+import type { Values } from '../../../../src/extension/page/fill'
+import type { Order } from '../../../../src/extension/page/page'
 import type { Seen } from '../../../../src/extension/page/tab'
+import type { Entry } from '../../../../src/vault/entry'
 import { openChromium } from '../chromium'
 import { openFirefox } from '../firefox'
+import type { Given } from './background'
 
 type Evaluate = (expression: string, host?: string) => Promise<any>
+/** In the place of a host: the frame of the menu, or that of the card. */
+const FRAME = 'inside.html#'
 /** A web page in a tab. `host` names a frame in it, and keys go to where the last press was. */
 type Tab = {
   evaluate: Evaluate
@@ -29,12 +35,18 @@ type Sleep = () => Promise<unknown>
 const chromium = async (build: string) => {
   const { context, page, close } = await openChromium({ build, args: ['--host-resolver-rules=MAP * 127.0.0.1'] })
   const wrap = (expression: string) => `(async () => ${expression})()`
-  const inside = await page('test.html')
+  const own = await page('test.html')
   const web = await context.newPage()
-  const devtools = await context.newCDPSession(inside)
+  const devtools = await context.newCDPSession(own)
   await devtools.send('ServiceWorker.enable')
+  // Playwright runs everything as if somebody had pressed something, and Chrome then says so in the web page as well
+  const inside = async (expression: string): Promise<any> => {
+    const { result, exceptionDetails } = await devtools.send('Runtime.evaluate', { expression: wrap(expression), awaitPromise: true, returnByValue: true })
+    if (exceptionDetails) throw Error(exceptionDetails.exception?.description ?? exceptionDetails.text)
+    return result.value
+  }
   const sleep: Sleep = () => devtools.send('ServiceWorker.stopAllWorkers')
-  const frameOf = (host?: string) => (host ? web.frames().find((frame) => frame.url().includes(`//${host}`))! : web.mainFrame())
+  const frameOf = (host?: string) => (host ? web.frames().find((frame) => frame.url().includes(`/${host}`))! : web.mainFrame())
   const tab: Tab = {
     evaluate: async (expression, host) => frameOf(host).evaluate(wrap(expression)),
     // again when it was cut off by a form on its way
@@ -47,20 +59,24 @@ const chromium = async (build: string) => {
     key: (key) => web.keyboard.press(key),
     forceColours: (on) => web.emulateMedia({ forcedColors: on ? 'active' : null }),
   }
-  return { inside: (expression: string): Promise<any> => inside.evaluate(wrap(expression)), tab, sleep, close }
+  return { inside, tab, sleep, close }
 }
 
-const KEYS: Record<string, string> = { Enter: '\uE007', Tab: '\uE004', Backspace: '\uE003' }
+const KEYS: Record<string, string> = {
+  Enter: '\uE007', Tab: '\uE004', Backspace: '\uE003', Escape: '\uE00C', ArrowLeft: '\uE012', ArrowUp: '\uE013', ArrowRight: '\uE014', ArrowDown: '\uE015',
+}
 
 const firefox = async (build: string) => {
-  const { send, evaluate, page, close } = await openFirefox({ build, prefs: { 'network.dns.forceResolve': '127.0.0.1' } })
+  // its own list of what was sent before opens over a field at the second press there, and takes the first Escape
+  const prefs = { 'network.dns.forceResolve': '127.0.0.1', 'browser.formfill.enable': false }
+  const { send, evaluate, page, close } = await openFirefox({ build, prefs })
   const inside = await page('test.html')
   const [{ context }] = (await send('browsingContext.getTree')).contexts
   const [{ context: window }] = (await send('browsingContext.getTree', { 'moz:scope': 'chrome' })).contexts
   const sleep: Sleep = () => evaluate(window, 'WebExtensionPolicy.getByID("vault@fkn.app").extension.terminateBackground()')
   const contextOf = async (host?: string) => {
     const [{ children }] = (await send('browsingContext.getTree', { root: context })).contexts
-    return host ? children.find(({ url }: { url: string }) => url.includes(`//${host}`)).context : context
+    return host ? children.find(({ url }: { url: string }) => url.includes(`/${host}`)).context : context
   }
   // a press on the page does not get into a frame of another website (162)
   let last = context
@@ -114,6 +130,8 @@ const serve = async (folder: string) => {
     if (pathname === '/never') return
     response.setHeader('content-type', 'text/html; charset=utf-8')
     if (pathname.startsWith('/strict')) response.setHeader('content-security-policy', "default-src 'none'; script-src 'self'; require-trusted-types-for 'script'")
+    // no frame gets in there that does not say it may. Only where the browser trusts the connection, so under a name such as `shop.localhost`
+    if (pathname.startsWith('/alone')) response.setHeader('cross-origin-embedder-policy', 'require-corp')
     response.end(`<!doctype html><title>Shop</title>${STYLE}<script src="/tools.js"></script><body>${decodeURIComponent(search.slice(1))}`)
   })
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
@@ -146,26 +164,46 @@ const start = async (browser: 'chrome' | 'firefox') => {
     const [x, y] = await tab.evaluate(`middle(${JSON.stringify(selector)})`, host)
     await tab.press(x, y, host)
   }
+  const inFrame = (expression: string): Promise<any> => tab.evaluate(expression, FRAME).catch(() => undefined)
+  /** Looks into what lies over the page, as only an extension can: `icon`, and the `frames` of the menu and the card. */
+  const peek = (expression: string) =>
+    popup(`(await chrome.scripting.executeScript({ target: { tabId: tab }, func: () => {
+      const all = [...document.querySelectorAll('div[style="display: contents !important;"]')].map((host) => (chrome.dom?.openOrClosedShadowRoot(host) ?? host.openOrClosedShadowRoot).firstChild)
+      const [icon, frames] = [all.find(({ localName }) => localName === 'button'), all.filter(({ localName }) => localName === 'iframe')]
+      return ${expression}
+    } }))[0].result`)
   return {
     ...tab,
     address,
     press,
     pressAt: tab.press,
     touchAt: tab.touch,
-    /** Looks into the icon, as only an extension can. */
-    peek: (expression: string) =>
-      popup(`(await chrome.scripting.executeScript({ target: { tabId: tab }, func: () => {
-        const host = document.querySelector('vault-icon')
-        const button = (chrome.dom?.openOrClosedShadowRoot(host) ?? host.openOrClosedShadowRoot).firstChild
-        return ${expression}
-      } }))[0].result`),
+    peek,
     open: (html: string, options?: { host?: string, path?: string }) => tab.go(address(html, options)),
     type: async (text: string) => {
       for (const key of text) await tab.key(key)
     },
-    look: (): Promise<Seen[]> => popup('await look(tab)'),
-    fill: (seen: Seen, site: string, values: object): Promise<string[]> => popup(`await fill(...${JSON.stringify([seen, site, values])})`),
-    heard: () => inside('(await chrome.storage.session.get({ heard: [] })).heard'),
+    /** What the background answers from now on. */
+    give: (given: Given) => inside(`chrome.storage.session.set(${JSON.stringify(given)})`),
+    /** What the background says to a page and to its frames. */
+    tell: (order: Order) => popup(`await chrome.tabs.sendMessage(tab, ${JSON.stringify(order)})`),
+    /** All that the background heard of one kind, such as `typed`, or `call` from a frame of the extension. */
+    heard: (kind: string): Promise<any[]> => inside(`(await chrome.storage.session.get({ heard: [] })).heard.filter((said) => '${kind}' in said)`),
+    look: (kind?: 'card' | 'identity'): Promise<Seen[]> => popup(`await look(tab, ${kind && `(kind) => kind === '${kind}'`})`),
+    fill: (seen: Seen, values: Values): Promise<string[]> => popup(`await type(...${JSON.stringify([seen, values])})`),
+    /** Fills in an item of the vault, with all that it has. */
+    fillItem: (seen: Seen, item: Partial<Entry>): Promise<string[]> => popup(`await typeItem(...${JSON.stringify([seen, { sites: [], parts: {}, lines: [], ...item }])})`),
+    /** Looks into the frame of the menu or the card. Nothing when there is none. */
+    inFrame,
+    /** Presses a button in there, as soon as a press gets to it. */
+    choose: async (name: string) => {
+      const button = `[...document.querySelectorAll('button')].find((one) => (one.ariaLabel ?? (one.querySelector('b') ?? one).innerText) === ${JSON.stringify(name)})`
+      const middle = '(({ left, top, width, height }) => [left + width / 2, top + height / 2])'
+      await expect.poll(() => inFrame(`!!${button}`)).toBe(true)
+      const [[left, top], [x, y]] = [await peek('(({ left, top }) => [left, top])(frames[0].getBoundingClientRect())'), await inFrame(`${middle}(${button}.getBoundingClientRect())`)]
+      await expect.poll(() => tab.evaluate(`!!oursAt(${left + x}, ${top + y})`)).toBe(true)
+      await tab.press(left + x, top + y)
+    },
     inside,
     sleep,
     close: async () => {
@@ -179,13 +217,13 @@ const start = async (browser: 'chrome' | 'firefox') => {
 export type Rig = Awaited<ReturnType<typeof start>>
 
 /** The same tests in both browsers. */
-export const inBoth = (tests: (rig: () => Rig) => void) => {
+export const inBoth = (tests: (rig: () => Rig, name: 'chrome' | 'firefox') => void) => {
   for (const [name, browser] of [['Chromium', 'chrome'], ['Firefox', 'firefox']] as const) {
     test.describe(name, () => {
       let rig: Rig
       test.beforeAll(async () => { rig = await start(browser) })
       test.afterAll(() => rig?.close())
-      tests(() => rig)
+      tests(() => rig, browser)
     })
   }
 }

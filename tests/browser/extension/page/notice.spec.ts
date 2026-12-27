@@ -16,9 +16,9 @@ const typeAda = (page: Rig, host?: string) => type(page, { '[name=email]': 'ada'
 
 /** All that was said, also by the page that is left for it. */
 const said = async (page: Rig, count = 1) => {
-  await expect.poll(async () => (await page.heard()).length).toBeGreaterThanOrEqual(count)
+  await expect.poll(async () => (await page.heard('typed')).length).toBeGreaterThanOrEqual(count)
   await page.open('')
-  return (await page.heard()).map(({ typed }: { typed: object }) => typed)
+  return (await page.heard('typed')).map(({ typed }: { typed: object }) => typed)
 }
 
 inBoth((rig) => {
@@ -172,9 +172,19 @@ inBoth((rig) => {
     const page = rig()
     await page.open(form)
     const [seen] = await page.look()
-    await page.fill(seen!, seen!.origin, ada)
+    await page.fill(seen!, ada)
     await page.press('button')
     expect(await said(page)).toEqual([ada])
+  })
+
+  test('a made password as soon as the background asks, though nobody has sent the form', async () => {
+    const page = rig()
+    await page.open('<form><input name="email"><input type="password"><input type="password"><button>Sign up</button></form>')
+    await type(page, { '[name=email]': 'ada' })
+    const [seen] = await page.look()
+    await page.fill(seen!, { password: 'made' })
+    for (const order of [{ typed: true }, { typed: true }] as const) await page.tell(order)
+    expect(await said(page)).toEqual([{ username: 'ada', newPassword: 'made' }])
   })
 
   test('the site of a frame, not the one around it', async () => {
@@ -184,7 +194,7 @@ inBoth((rig) => {
       await expect.poll(() => page.evaluate('all("input").length', host).catch(() => 0)).toBe(2)
       await typeAda(page, host)
       await page.key('Enter')
-      await expect.poll(() => page.heard()).toEqual([{ origin: new URL(page.address('', { host })).origin, typed: ada }])
+      await expect.poll(() => page.heard('typed')).toEqual([{ origin: new URL(page.address('', { host })).origin, typed: ada }])
       await page.inside('chrome.storage.session.clear()')
     }
   })
@@ -215,7 +225,7 @@ inBoth((rig) => {
     await page.open(typing)
     await expect.poll(() => page.inside('(await chrome.tabs.query({})).map(({ title }) => title)')).toContain('eve,made up')
     await page.open(typing)
-    expect(await page.heard()).toEqual([])
+    expect(await page.heard('typed')).toEqual([])
     await page.press('p')
     expect(await said(page)).toEqual([{ username: 'eve', password: 'made up' }])
   })

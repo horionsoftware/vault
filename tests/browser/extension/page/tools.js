@@ -7,19 +7,21 @@ const box = (element) => {
   return { left, top, width, height }
 }
 
-const icon = () => all('vault-icon')[0]
+/** What the extension lays over a page is an element without a name and with nothing in it: one each for the icon, the menu and the card. */
+const OURS = 'div[style="display: contents !important;"]:empty'
 
 Object.assign(globalThis, {
   all,
   box,
   middle: (selector) => { const { left, top, width, height } = box(all(selector)[0]); return [left + width / 2, top + height / 2] },
-  icon,
-  // A page cannot look into it, so this asks where a press would meet it, now and in the next frame: up to each side of its square, and not beyond.
-  isIconAt: async (left, top, size) => {
-    const meets = ([x, y]) => document.elementFromPoint(left + x, top + y) === icon()
-    const half = size / 2
-    const isThere = () =>
-      [[1, half], [size - 1, half], [half, 1], [half, size - 1]].every(meets) && ![[-1, half], [size + 1, half], [half, -1], [half, size + 1]].some(meets)
-    return isThere() && new Promise((done) => requestAnimationFrame(() => done(isThere())))
+  ours: () => all(OURS),
+  /** A page cannot look into it, so this asks where a press would meet it: how far the one at this place reaches. */
+  oursAt: (...place) => {
+    const [x, y] = place.map(Math.round)
+    const host = document.elementFromPoint(x, y)
+    if (!host?.matches(OURS)) return null
+    const far = (byX, byY, at = 1) => (document.elementFromPoint(x + byX * at, y + byY * at) === host ? far(byX, byY, at + 1) : at - 1)
+    const [left, top] = [x - far(-1, 0), y - far(0, -1)]
+    return { left, top, width: x + far(1, 0) + 1 - left, height: y + far(0, 1) + 1 - top }
   },
 })
