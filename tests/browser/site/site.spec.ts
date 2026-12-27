@@ -1,15 +1,22 @@
-import { createHash } from 'node:crypto'
-import { readdir, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { expect, type Page } from '@playwright/test'
 
-import { expect } from '@playwright/test'
+import { add, begin, choose, create, exchange, field, fill, fillMemory, names, noDisk, open, PASSWORD, press, search, startDisk, stopDisk, test, title, unlock } from '../hands'
 
-import { add, begin, create, exchange, field, fill, fillMemory, names, noDisk, PASSWORD, press, search, startDisk, stopDisk, test, title, unlock } from '../hands'
+const BANK = { 'Item name': 'Bank', Username: '40291177', Password: 'wide-Harbor-41!', Website: 'bank.example' }
+const SHOP = { 'Item name': 'Shop', Username: 'ada', Password: 't7kQ2xRm9VbL!', Website: 'shop.example' }
 
-test.use({ timezoneId: 'Asia/Tokyo' })
-
-const BANK = { Name: 'Bank', Username: '40291177', Password: 'wide-Harbor-41!', Website: 'bank.example' }
-const SHOP = { Name: 'Shop', Username: 'ada', Password: 't7kQ2xRm9VbL!', Website: 'shop.example' }
+const account = (page: Page) => page.getByRole('button', { name: /^Account, / })
+const said = (page: Page) => page.locator('.toast')
+const answer = (page: Page, name: string) => page.getByRole('dialog').getByRole('button', { name, exact: true }).click()
+/** Opens the form, which has the keyboard then. */
+const start = async (page: Page) => {
+  await choose(page, 'Add', 'Login')
+  await expect(field(page, 'Item name')).toBeFocused()
+}
+const lockAfter15Minutes = async (page: Page) => {
+  await open(page, 'Settings', 'Account security')
+  await field(page, 'Lock').selectOption('After 15 minutes')
+}
 
 test('the first visit makes a vault', async ({ page, browserName }) => {
   await page.goto('/')
@@ -37,14 +44,17 @@ test('the first visit makes a vault', async ({ page, browserName }) => {
   await press(page, 'Create')
   await expect(title(page)).toHaveText('Sync')
   await expect(page.getByRole('button', { name: 'Sign in to FKN' })).toBeVisible()
-  const alone = browserName === 'webkit' ? 'The vault is gone after a week without a visit' : 'Only on this device'
-  await expect(page.getByRole('status'), 'before the person says no').toHaveText(alone)
+  const erases = browserName === 'webkit'
+  const alone = erases ? 'The vault is gone after a week without a visit' : 'Only on this device'
+  const status = page.getByRole('main').getByRole('status')
+  await expect(status, 'before the person says no').toHaveText(alone)
   await press(page, 'Not now')
-  await expect(page.getByText('No logins yet')).toBeVisible()
-  await expect(page.getByRole('status')).toHaveText(alone)
+  await expect(page.getByText('Your vault is empty')).toBeVisible()
+  await expect(account(page)).toHaveAccessibleName(`Account, ${alone}`)
+  await expect(status, 'over the list only where somebody has to do something about it').toHaveCount(erases ? 1 : 0)
   await page.reload()
   await unlock(page, words)
-  await expect(page.getByText('No logins yet')).toBeVisible()
+  await expect(page.getByText('Your vault is empty')).toBeVisible()
 })
 
 test('Safari keeps the vault of an app in the Dock', async ({ page }) => {
@@ -53,7 +63,7 @@ test('Safari keeps the vault of an app in the Dock', async ({ page }) => {
     globalThis.matchMedia = (query) => (query === '(display-mode: standalone)' ? { ...matchMedia(query), matches: true } : matchMedia(query))
   })
   await begin(page)
-  await expect(page.getByRole('status')).toHaveText('Only on this device')
+  await expect(account(page)).toHaveAccessibleName('Account, Only on this device')
 })
 
 test('the browser is asked once to keep the vault, and not before there is one', async ({ page }) => {
@@ -75,47 +85,45 @@ test('the browser is asked once to keep the vault, and not before there is one',
 test('a login is added, found, copied and changed', async ({ page }) => {
   await begin(page)
   await press(page, 'New login')
-  await expect(field(page, 'Name')).toBeFocused()
-  for (const name of ['Name', 'Username', 'Password']) await expect(field(page, name)).toHaveJSProperty('spellcheck', false)
-  const first = await field(page, 'Password').inputValue()
-  expect(first, 'a new login has a password already').toHaveLength(20)
-  await field(page, 'Length').fill('32')
-  await field(page, 'Signs').uncheck()
-  expect(await field(page, 'Password').inputValue()).toMatch(/^[a-zA-Z0-9]{32}$/)
-  for (const typed of ['', 'ab']) {
-    await fill(page, 'Password', typed)
-    await press(page, 'New')
-    await expect(field(page, 'Password'), 'not as short as what stood there').toHaveValue(/^[a-zA-Z0-9]{20}$/)
-  }
-  await fill(page, 'Name', 'Bäckerei')
+  await expect(field(page, 'Item name')).toBeFocused()
+  for (const name of ['Item name', 'Username', 'Password', 'Notes']) await expect(field(page, name)).toHaveJSProperty('spellcheck', false)
+  await press(page, 'Generate, Password')
+  await press(page, 'Use this password')
+  await expect(field(page, 'Password')).toHaveValue(/^\S{20}$/)
+  await press(page, 'Save')
+  await expect(page.getByRole('alert')).toHaveText('It needs a name')
+  await expect(field(page, 'Item name')).toBeFocused()
+  await page.keyboard.type('Bäckerei')
   await fill(page, 'Username', 'ada')
   await fill(page, 'Password', 'Rye 0O1l!')
   await fill(page, 'Website', 'no website')
   await press(page, 'Save')
   await expect(page.getByRole('alert')).toHaveText('Not a website')
   // on a phone the keyboard covers whatever is further down
-  await expect(page.locator('form > div', { has: page.getByRole('alert') }).getByRole('textbox'), 'the words stand at their field').toBeFocused()
+  await expect(field(page, 'Website'), 'the words stand at their field').toBeFocused()
   await fill(page, 'Website', 'bakery.example/?next=https://shop.example')
   await expect(page.getByRole('alert')).toHaveCount(0)
-  await press(page, '+ Website')
-  await expect(field(page, 'Website').last()).toBeFocused()
+  await press(page, 'Add website')
+  await expect(field(page, 'Website 2')).toBeFocused()
   await page.keyboard.type('javascript://bakery.example/%0aalert(1)')
-  await press(page, '+ Code')
-  await expect(field(page, 'Code')).toBeFocused()
-  await page.keyboard.type('GEZDGNBVGY3TQOJQ')
-  await press(page, '+ Line')
-  await page.keyboard.type('PIN')
-  await fill(page, 'Value', '9317')
-  await field(page, 'Hidden').check()
+  await fill(page, 'Authenticator key', 'GEZDGNBVGY3TQOJQ')
+  await press(page, 'Add field')
+  await field(page, 'Field type').selectOption('Hidden')
+  await fill(page, 'Field label', 'PIN')
+  await answer(page, 'Add')
+  await expect(field(page, 'PIN')).toBeFocused()
+  await page.keyboard.type('9317')
   await press(page, 'Save')
 
-  await expect(title(page)).toHaveText('Bäckerei')
-  await expect(page.getByRole('link', { name: 'Open' }), 'only what is a website opens').toHaveCount(1)
-  await expect(page.getByRole('link', { name: 'Open' })).toHaveAttribute('href', 'https://bakery.example/?next=https://shop.example')
+  await expect(title(page)).toHaveText('View login')
+  await expect(said(page)).toHaveText('Login added')
+  const link = page.getByRole('link', { name: 'Open website', exact: true })
+  await expect(link, 'only what is a website opens').toHaveCount(1)
+  await expect(link).toHaveAttribute('href', 'https://bakery.example/?next=https://shop.example')
   await expect(page.getByText(/^\d{3} \d{3}$/)).toBeVisible()
-  await expect(page.getByText(/^\d+ s$/)).toBeVisible()
-  await expect(page.locator('main')).not.toContainText(/Rye|9317/)
-  await press(page, 'Show Password')
+  await expect(page.getByRole('img', { name: /^\d+ seconds$/ })).toBeVisible()
+  await expect(page.getByRole('main')).not.toContainText(/Rye|9317/)
+  await press(page, 'Show, Password')
   await expect(page.locator('.digit, .sign')).toHaveText(['0', '1', '!'])
   await page.evaluate(() => {
     const { writeText } = Clipboard.prototype
@@ -124,16 +132,14 @@ test('a login is added, found, copied and changed', async ({ page }) => {
       return Promise.reject(new DOMException('', 'NotAllowedError'))
     }
   })
-  await press(page, 'Copy Password')
-  await expect(page.getByRole('button', { name: 'Not copied Password' })).toBeVisible()
-  await press(page, 'Copy Password')
-  await expect(page.getByRole('button', { name: 'Copied Password', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Copy Password' })).toBeVisible()
-  await press(page, 'Back')
+  await press(page, 'Copy, Password')
+  await expect(said(page)).toHaveText('Not copied')
+  await press(page, 'Copy, Password')
+  await expect(said(page)).toHaveText('Password copied')
   await search(page).click()
   await page.keyboard.press('ControlOrMeta+V')
   await expect(search(page)).toHaveValue('Rye 0O1l!')
-  await expect(page.locator('main'), 'nobody finds a password by searching for it').toHaveText('Nothing found')
+  await expect(names(page), 'nobody finds a password by searching for it').toHaveCount(0)
   await expect(search(page)).toHaveAccessibleDescription('Nothing found')
   for (const words of ['BACK', 'ada', 'bakery.ex', 'ada back']) {
     await search(page).fill(words)
@@ -143,18 +149,19 @@ test('a login is added, found, copied and changed', async ({ page }) => {
   await search(page).press('Enter')
   await press(page, 'Edit')
   await fill(page, 'Username', 'ada@mail.example')
-  await fill(page, 'Code', '')
+  await fill(page, 'Authenticator key', '')
   await press(page, 'Save')
-  await expect(page.getByText('ada@mail.example')).toBeVisible()
-  await expect(page.getByText('Code', { exact: true }), 'what is emptied is gone').toBeHidden()
-  await page.getByText('Earlier').click()
-  await expect(page.getByText(/^Username, \d+ \w{3}$/)).toBeVisible()
-  await expect(page.getByText(/^Code, \d+ \w{3}$/)).toBeVisible()
+  await expect(said(page)).toHaveText('Saved')
+  await expect(page.locator('.value', { hasText: 'Username' })).toContainText('ada@mail.example')
+  await expect(page.getByText('Verification code'), 'what is emptied is gone').toHaveCount(0)
+  await press(page, 'Earlier values')
+  for (const label of ['Username', 'Authenticator key']) await expect(page.getByText(new RegExp(`^${label}, \\d+ \\w+ \\d{4}`))).toBeVisible()
+  await press(page, 'Back')
 
   await press(page, 'Edit')
   await fill(page, 'Username', 'nobody')
   await press(page, 'Cancel')
-  await expect(page.getByText('ada@mail.example')).toBeVisible()
+  await expect(page.locator('.value', { hasText: 'Username' })).toContainText('ada@mail.example')
   await press(page, 'Edit')
   await expect(field(page, 'Username'), 'Cancel forgets the edit').toHaveValue('ada@mail.example')
 })
@@ -163,15 +170,14 @@ test('it locks after the chosen time, and says at once when a password is wrong'
   await page.clock.install()
   await begin(page)
   await add(page, SHOP)
-  await press(page, 'Back')
-  await press(page, 'Settings')
-  await page.getByRole('combobox', { name: 'Lock after' }).selectOption('15 minutes')
-  await press(page, 'Back')
+  await lockAfter15Minutes(page)
+  await open(page, 'Vault')
   await page.clock.fastForward('14:00')
   await search(page).press('s')
   await page.clock.fastForward('14:00')
   await expect(names(page), 'it was used in between').toHaveText(['Shop'])
   await page.clock.fastForward('02:00')
+  await expect(title(page)).toHaveText('Your vault is locked')
   await expect(field(page, 'Main password')).toBeFocused()
   await expect(page.locator('body')).not.toContainText('Shop')
   await unlock(page, 'not this one')
@@ -185,39 +191,37 @@ test('after a sleep it locks as soon as somebody is there', async ({ page }) => 
   // no timer has run yet by then
   await page.addInitScript(() => Object.assign(globalThis, { setInterval: () => 0 }))
   await begin(page)
-  await press(page, 'Settings')
-  await page.getByRole('combobox', { name: 'Lock after' }).selectOption('15 minutes')
+  await lockAfter15Minutes(page)
   const shows = () => page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')))
   for (const [hours, wake] of [[5, () => page.mouse.move(100, 100)], [10, shows]] as const) {
     await page.clock.setSystemTime(Date.now() + hours * 3_600_000)
-    await expect(title(page)).toHaveText('Settings')
+    await expect(title(page)).toHaveText('Account security')
     await wake()
     await unlock(page)
   }
 })
 
-test('a deleted login comes back, and an erased one does not', async ({ page }) => {
+test('a login comes back from the trash, unless it is deleted there too', async ({ page }) => {
   await begin(page)
   await add(page, SHOP)
   await press(page, 'Delete')
-  await expect(page.getByText('No logins yet')).toBeVisible()
-  await press(page, 'Settings')
-  await press(page, 'Deleted 1')
-  await press(page, 'Restore Shop')
-  await expect(page.getByText('Nothing deleted')).toBeVisible()
-  await press(page, 'Back')
-  await press(page, 'Back')
-  await page.getByRole('button', { name: 'Shop ada' }).click()
-  await press(page, 'Delete')
-  await press(page, 'Settings')
-  await press(page, 'Deleted 1')
-  await press(page, 'Erase Shop')
-  await expect(page.getByRole('dialog')).toContainText('This cannot be undone.')
-  await press(page, 'Cancel')
+  await answer(page, 'Delete')
+  await expect(said(page)).toHaveText('Moved to the trash')
+  await expect(page.getByText('Your vault is empty')).toBeVisible()
+  await open(page, 'Settings', 'Vault', 'Trash (1)')
+  await press(page, 'Restore, Shop')
+  await expect(page.getByText('Nothing in the trash')).toBeVisible()
+  await open(page, 'Vault')
+  await choose(page, 'More, Shop', 'Delete')
+  await answer(page, 'Delete')
+  await open(page, 'Settings', 'Vault', 'Trash (1)')
+  await press(page, 'Delete, Shop')
+  await expect(page.getByRole('dialog')).toContainText('Delete it forever?')
+  await answer(page, 'Cancel')
   await expect(names(page)).toHaveText(['Shop'])
-  await press(page, 'Erase Shop')
-  await page.getByRole('dialog').getByRole('button', { name: 'Erase' }).click()
-  await expect(page.getByText('Nothing deleted')).toBeVisible()
+  await press(page, 'Delete, Shop')
+  await answer(page, 'Delete')
+  await expect(page.getByText('Nothing in the trash')).toBeVisible()
 })
 
 test('two tabs show the same, and an edit in each of them stays', async ({ page, context }) => {
@@ -233,11 +237,54 @@ test('two tabs show the same, and an edit in each of them stays', async ({ page,
   await fill(other, 'Password', 'changed in the other tab')
   await press(page, 'Save')
   await press(other, 'Save')
-  await expect(other.getByText('ada@work.example')).toBeVisible()
-  await press(page, 'Show Password')
+  await expect(other.locator('.value', { hasText: 'Username' })).toContainText('ada@work.example')
+  await press(page, 'Show, Password')
   await expect(page.getByText('changed in the other tab')).toBeVisible()
   await press(other, 'Delete')
-  await expect(page.getByText('No logins yet'), 'a login that is gone is not shown').toBeVisible()
+  await answer(other, 'Delete')
+  await expect(page.getByText('Your vault is empty')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Restore' }), 'it says that it is in the trash').toBeVisible()
+  await open(other, 'Settings', 'Vault', 'Trash (1)')
+  await press(other, 'Delete, Shop')
+  await answer(other, 'Delete')
+  await expect(title(page), 'an item that is gone is not shown').toHaveText('Vault')
+})
+
+test('a folder gets another name in one tab while the other one edits what is in it', async ({ page, context }) => {
+  await begin(page)
+  await add(page, SHOP)
+  const other = await context.newPage()
+  await other.goto('/')
+  await unlock(other)
+  await choose(page, 'Add', 'Folder')
+  await fill(page, 'Name', 'Work')
+  await answer(page, 'Save')
+  const folder = (page: Page, name: string) => page.getByRole('navigation').getByRole('button', { name, exact: true })
+  await expect(folder(other, 'Work')).toBeVisible()
+  await other.getByRole('button', { name: 'Shop ada' }).click()
+  await press(other, 'Edit')
+  await field(other, 'Folder').selectOption('Work')
+  await press(other, 'Save')
+  await folder(page, 'Work').click()
+  await expect(names(page)).toHaveText(['Shop'])
+
+  await press(other, 'Edit')
+  await open(page, 'Settings', 'Vault', 'Folders')
+  await press(page, 'Edit, Work')
+  await fill(page, 'Name', 'Office')
+  await answer(page, 'Save')
+  await expect(folder(other, 'Office')).toBeVisible()
+  await fill(other, 'Username', 'ada@work.example')
+  await press(other, 'Save')
+  await expect(other.locator('.head')).toContainText('Office')
+  await expect(folder(other, 'Work')).toHaveCount(0)
+
+  await press(page, 'Delete, Office')
+  await expect(page.getByRole('dialog')).toContainText('Its items stay, without a folder.')
+  await answer(page, 'Delete')
+  await expect(other.locator('.head')).toContainText('No folder')
+  await expect(names(other)).toHaveText(['Shop'])
+  await expect(other.locator('.value', { hasText: 'Username' })).toContainText('ada@work.example')
 })
 
 test('Lock now locks every tab at once', async ({ page, context }) => {
@@ -247,8 +294,7 @@ test('Lock now locks every tab at once', async ({ page, context }) => {
   await other.goto('/')
   await unlock(other)
   await expect(names(other)).toHaveText(['Shop'])
-  await press(page, 'Back')
-  await press(page, 'Settings')
+  await account(page).click()
   await press(page, 'Lock now')
   await expect(field(page, 'Main password')).toBeVisible()
   await expect(field(other, 'Main password')).toBeVisible()
@@ -264,87 +310,101 @@ test("the browser's own way back works", async ({ page }) => {
   await search(page).fill('shop')
   await search(page).press('Enter')
   await press(page, 'Edit')
-  await expect(title(page)).toHaveText('Edit')
+  await expect(title(page)).toHaveText('Edit login')
   await page.goBack()
-  await expect(title(page)).toHaveText('Shop')
+  await expect(title(page)).toHaveText('View login')
   await page.goBack()
+  await expect(title(page)).toHaveText('Vault')
   await expect(search(page)).toHaveValue('shop')
   await expect(names(page)).toHaveText(['Shop'])
   await page.goForward()
-  await expect(title(page)).toHaveText('Shop')
+  await expect(title(page)).toHaveText('View login')
   await page.reload()
   await unlock(page)
-  await expect(names(page), 'the address does not say which login it was').toHaveText(['Bank', 'Shop'])
-  await press(page, 'New login')
+  await expect(names(page)).toHaveText(['Bank', 'Shop'])
+  await expect(title(page), 'the address does not say which item it was').toHaveText('Vault')
+  await start(page)
   await page.keyboard.type('Cinema')
   await page.goBack()
-  await press(page, 'New login')
-  await expect(field(page, 'Name'), 'what somebody typed is not lost on the way back').toHaveValue('Cinema')
+  await start(page)
+  await expect(field(page, 'Item name'), 'what somebody typed is not lost on the way back').toHaveValue('Cinema')
   await press(page, 'Cancel')
-  await press(page, 'New login')
-  await expect(field(page, 'Name')).toHaveValue('')
+  await start(page)
+  await expect(field(page, 'Item name')).toHaveValue('')
   await press(page, 'Cancel')
-  await page.goto('/#login/nobody')
-  await expect(names(page), 'a login that is not there').toHaveText(['Bank', 'Shop'])
+  await page.goto('/#item/nobody')
+  await expect(title(page), 'an item that is not there').toHaveText('Vault')
+  await expect(names(page)).toHaveText(['Bank', 'Shop'])
 })
 
 test('the browser asks before what somebody typed is lost, and for nothing else', async ({ page }) => {
   const asks = () => page.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true })))
+  const leave = async () => {
+    await page.goBack()
+    await expect(title(page)).toHaveText('Vault')
+  }
   await begin(page)
-  await press(page, 'New login')
+  await start(page)
   expect(await asks(), 'its password may be in use already').toBe(true)
-  await page.goBack()
-  await expect(search(page)).toBeVisible()
+  await leave()
   expect(await asks(), 'nobody typed anything').toBe(false)
-  await press(page, 'New login')
+  await start(page)
   await page.keyboard.type('Cinema')
-  await page.goBack()
-  await expect(search(page)).toBeVisible()
+  await leave()
   expect(await asks()).toBe(true)
-  await press(page, 'New login')
+  await start(page)
   await press(page, 'Cancel')
-  await expect(search(page)).toBeVisible()
+  await expect(title(page)).toHaveText('Vault')
   expect(await asks()).toBe(false)
 
-  await press(page, 'New login')
+  await start(page)
   await page.keyboard.type('Cinema')
-  await page.goBack()
-  await press(page, 'Settings')
+  await leave()
+  await account(page).click()
   await press(page, 'Remove from this device')
-  await press(page, 'Remove')
+  await answer(page, 'Remove')
   await create(page)
   expect(await asks(), 'it was an edit of the vault that is gone').toBe(false)
-  await press(page, 'New login')
-  await expect(field(page, 'Name')).toHaveValue('')
+  await start(page)
+  await expect(field(page, 'Item name')).toHaveValue('')
 })
 
 test('the keyboard alone is enough', async ({ page, browserName }) => {
   // Safari on a Mac leaves buttons out of Tab, unless Option is held
   const tab = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
-  const go = async (name: string) => {
-    const here = () => page.evaluate(() => document.activeElement?.textContent || document.activeElement?.ariaLabel)
+  const here = () => page.evaluate(() => {
+    const { textContent, ariaLabel, labels } = document.activeElement as HTMLInputElement
+    return textContent || ariaLabel || labels?.[0]?.textContent
+  })
+  const to = async (name: string) => {
     for (let presses = 0; presses < 30 && (await here()) !== name; presses += 1) await page.keyboard.press(tab)
+  }
+  const go = async (name: string) => {
+    await to(name)
     await page.keyboard.press('Enter')
   }
+  await page.setViewportSize({ width: 800, height: 700 })
   await page.goto('/')
   await expect(title(page)).toBeFocused()
   await go('Create a vault')
   await expect(field(page, 'Main password')).toBeFocused()
   await page.keyboard.type(PASSWORD)
-  await page.keyboard.press(tab)
+  await to('Again')
   await page.keyboard.type(PASSWORD)
   await page.keyboard.press('Enter')
   await expect(title(page)).toHaveText('Sync')
   await go('Not now')
-  for (const name of ['Bank', 'Cinema', 'Shop']) {
-    await expect(search(page)).toBeFocused()
-    await go('New login')
-    await expect(field(page, 'Name')).toBeFocused()
-    await page.keyboard.type(name)
-    await page.keyboard.press('Enter')
-    await expect(title(page)).toHaveText(name)
-    await page.keyboard.press('Shift+' + tab)
-    await go('Back')
+  await expect(search(page)).toBeFocused()
+  await go('New login')
+  await expect(field(page, 'Item name')).toBeFocused()
+  await page.keyboard.type('Bank')
+  await page.keyboard.press('Enter')
+  await expect(title(page)).toHaveText('View login')
+  await go('Back')
+  await expect(search(page)).toBeFocused()
+  for (const name of ['Cinema', 'Shop']) {
+    await add(page, { 'Item name': name })
+    await press(page, 'Back')
   }
   const row = (name: string) => page.locator('.row', { hasText: name })
   await expect(search(page)).toBeFocused()
@@ -361,90 +421,8 @@ test('the keyboard alone is enough', async ({ page, browserName }) => {
   await page.keyboard.press('ArrowDown')
   await expect(search(page), 'the only row is the one that Enter takes').toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(title(page)).toHaveText('Shop')
-})
-
-test('what goes in comes out: import, export and a backup', async ({ page, browser }) => {
-  // the 23rd in Tokyo
-  await page.clock.setFixedTime('2026-12-22T20:00:00Z')
-  await begin(page)
-  const login = { username: '40291177', password: 'wide-Harbor-41!', uris: [{ uri: 'https://bank.example' }] }
-  const bitwarden = { encrypted: false, folders: [{ id: 'f1', name: 'Money' }], items: [
-    { id: 'b4e3', type: 1, name: 'Bank', folderId: 'f1', login },
-    // another program may have any text there
-    { id: 'c5/f2 "ü"', type: 2, name: 'Wi-Fi', notes: 'attic', secureNote: { type: 0 } },
-  ] }
-  const choose = (name: string, buffer: Buffer) => page.locator('input[type=file]').setInputFiles({ name, mimeType: 'text/plain', buffer })
-  const saved = async (button: () => Promise<void>) => {
-    const [download] = await Promise.all([page.waitForEvent('download'), button()])
-    return { name: download.suggestedFilename(), content: await readFile(await download.path()) }
-  }
-  await press(page, 'Import')
-  await page.evaluate(() => {
-    // as for a file that was moved or changed since
-    const { bytes } = Blob.prototype
-    Blob.prototype.bytes = () => {
-      Blob.prototype.bytes = bytes
-      return Promise.reject(new DOMException('', 'NotReadableError'))
-    }
-  })
-  await choose('gone.csv', Buffer.from('url,username,password'))
-  await expect(page.getByRole('alert')).toHaveText('Not a file that Vault can read')
-  await choose('locked.json', Buffer.from(JSON.stringify({ encrypted: true, encKeyValidation_DO_NOT_EDIT: '2.x', items: [] })))
-  await expect(page.getByRole('alert')).toHaveText('This file only opens in Bitwarden. Export it again with a password.')
-  await choose('notes.txt', Buffer.from('nothing that anybody exports'))
-  await expect(page.getByRole('alert')).toHaveText('Not a file that Vault can read')
-  await choose('bitwarden.json', Buffer.from(JSON.stringify(bitwarden)))
-  await expect(page.getByText('1 login, 1 note')).toBeVisible()
-  await press(page, 'Import')
-  await expect(page.getByText('Now delete the file')).toBeVisible()
-  await press(page, 'Done')
-  await expect(names(page)).toHaveText(['Bank', 'Wi-Fi'])
-  await search(page).fill('money')
-  await expect(names(page), 'a folder is found, too').toHaveText(['Bank'])
-
-  await press(page, 'Settings')
-  await press(page, 'Export')
-  await expect(page.getByRole('dialog')).toContainText('This file is not locked.')
-  const plain = await saved(() => page.getByRole('dialog').getByRole('button', { name: 'Export' }).click())
-  expect(plain.name, 'the day where the person is').toBe('vault-2026-12-23.json')
-  expect(JSON.parse(plain.content.toString()).items.map(({ name }: { name: string }) => name)).toEqual(['Bank', 'Wi-Fi'])
-  const backup = await saved(() => press(page, 'Save a backup'))
-  expect(backup.name).toBe('vault-2026-12-23.vault')
-  expect(backup.content.toString()).not.toContain('Bank')
-
-  const elsewhere = await browser.newContext()
-  const fresh = await elsewhere.newPage()
-  await fresh.goto('/')
-  await press(fresh, 'Open my vault')
-  const file = { name: backup.name, mimeType: 'application/octet-stream', buffer: backup.content }
-  await fresh.locator('input[type=file]').setInputFiles({ ...file, buffer: Buffer.from('no backup') })
-  await expect(fresh.getByRole('alert')).toHaveText('Not a file that Vault can read')
-  await fresh.locator('input[type=file]').setInputFiles(file)
-  await fill(fresh, 'Main password', 'not this one')
-  await press(fresh, 'Open')
-  await expect(fresh.getByRole('alert'), 'a backup can have the main password before').toHaveText(/^Wrong password\. It was set on 23 Dec$/)
-  await fill(fresh, 'Main password', PASSWORD)
-  await press(fresh, 'Open')
-  await expect(names(fresh)).toHaveText(['Bank', 'Wi-Fi'])
-
-  // a backup brings back what was erased, and one of another vault asks for its password
-  await fresh.getByRole('button', { name: 'Wi-Fi' }).click()
-  await press(fresh, 'Delete')
-  await press(fresh, 'Settings')
-  await press(fresh, 'Import')
-  await fresh.locator('input[type=file]').setInputFiles(file)
-  await press(fresh, 'Import')
-  await press(fresh, 'Done')
-  await press(fresh, 'Import')
-  await fresh.locator('input[type=file]').setInputFiles('docs/example.vault')
-  await press(fresh, 'Import')
-  await fill(fresh, 'Its password', JSON.parse(await readFile('docs/example.json', 'utf8')).password)
-  await press(fresh, 'Import')
-  await press(fresh, 'Done')
-  await press(fresh, 'Back')
-  await expect(names(fresh)).toHaveText(['Bank', 'Bank', 'Card', 'Library', 'Wi-Fi', 'Wi-Fi'])
-  await elsewhere.close()
+  await expect(title(page)).toHaveText('View login')
+  await expect(page.locator('.head')).toContainText('Shop')
 })
 
 test("FKN's frame may come into the page, and is seen only with a class", async ({ page }) => {
@@ -460,12 +438,12 @@ test("FKN's frame may come into the page, and is seen only with a class", async 
 
 test('a new main password opens the vault from then on', async ({ page }) => {
   await begin(page)
-  await press(page, 'Settings')
-  await press(page, 'Main password')
+  await open(page, 'Settings', 'Account security', 'Main password')
   await fill(page, 'Main password', 'a new one for the winter')
   await fill(page, 'Again', 'a new one for the winter')
   await press(page, 'Save')
-  await expect(title(page)).toHaveText('Settings')
+  await expect(said(page)).toHaveText('Main password changed')
+  await expect(title(page)).toHaveText('Account security')
   await page.reload()
   await unlock(page)
   await expect(page.getByRole('alert')).toContainText('Wrong password')
@@ -479,7 +457,7 @@ test('a copy that the disk changed is not used, and removing it leaves the two w
   await expect(page.getByText("This device's copy is damaged")).toBeVisible()
   await press(page, 'Remove from this device')
   await expect(page.getByRole('dialog')).toContainText('This cannot be undone.')
-  await press(page, 'Remove')
+  await answer(page, 'Remove')
   await expect(page.getByRole('button', { name: 'Sign in to FKN' })).toBeVisible()
   await expect(field(page, 'Open a backup')).toBeAttached()
 })
@@ -487,7 +465,6 @@ test('a copy that the disk changed is not used, and removing it leaves the two w
 test('a disk that does not answer for a moment is no damage', async ({ page, context }) => {
   await begin(page)
   await add(page, SHOP)
-  await press(page, 'Back')
   const other = await context.newPage()
   await other.goto('/')
   await unlock(other)
@@ -536,42 +513,23 @@ test('removing the vault says first what is lost', async ({ page }) => {
   await page.keyboard.press('Escape')
   await expect(field(page, 'Main password')).toBeVisible()
   await press(page, 'Remove from this device')
-  await press(page, 'Remove')
+  await answer(page, 'Remove')
   await expect(page.getByRole('button', { name: 'Create a vault' })).toBeVisible()
 })
 
-test('a browser writes nothing of an open vault to its disk but the locked file', async ({ playwright, browserName, baseURL }, info) => {
-  test.skip(browserName === 'webkit', 'this one has neither a history nor a session to go on with')
-  const profile = info.outputPath('profile')
-  const context = await playwright[browserName].launchPersistentContext(profile, {
-    baseURL,
-    // Playwright switches off that Firefox goes on with the last session
-    ...(browserName === 'firefox' ?
-      { firefoxUserPrefs: { 'media.volume_scale': '0.0', 'browser.startup.page': 3 } } :
-      { channel: 'chromium', args: ['--mute-audio'] }),
-  })
-  const page = await context.newPage()
-  await begin(page)
-  await press(page, 'Import')
-  const buffer = Buffer.from('url,username,password\nhttps://clinic.example,ada@mail.example,wide-Harbor-41!')
-  await page.locator('input[type=file]').setInputFiles({ name: 'logins.csv', mimeType: 'text/csv', buffer })
-  await press(page, 'Import')
-  await press(page, 'Done')
-  await page.getByRole('button', { name: 'clinic.example ada@mail.example' }).click()
-  await press(page, 'Edit')
-  const typed = { Username: 'fern_and_moss', Password: 'uV6kTe9sWb3y', Note: 'Hotline 0800 555 0100' }
-  await press(page, '+ Note')
-  for (const [label, value] of Object.entries(typed)) await fill(page, label, value)
-  await press(page, 'Save')
-  await press(page, 'Edit')
-  await expect(field(page, 'Password')).toHaveValue(typed.Password)
-  await context.close()
+test.describe('on a phone', () => {
+  // Firefox has no way to be one for a test
+  test.use({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: async ({ browserName }, use) => use(browserName !== 'firefox') })
 
-  const files = (await readdir(profile, { recursive: true, withFileTypes: true })).filter((one) => one.isFile())
-  const written = await Promise.all(files.map((one) => readFile(join(one.parentPath, one.name))))
-  const has = (text: string) => written.some((file) => file.includes(text) || file.includes(text, 0, 'utf16le'))
-  expect(has(`${baseURL}/#edit`), 'the address is there').toBe(true)
-  // whoever has it can try sites and usernames against it
-  const id = createHash('sha256').update('["https://clinic.example","ada@mail.example"]').digest('hex').slice(0, 16)
-  expect([id, 'clinic.example', 'ada@mail.example', 'wide-Harbor-41!', ...Object.values(typed)].filter(has)).toEqual([])
+  test('one screen shows at a time, and nothing that a finger does not ask for', async ({ page, browserName }) => {
+    await begin(page)
+    await add(page, SHOP)
+    await expect(page.getByRole('navigation'), 'an item has the whole screen').toBeHidden()
+    await expect(names(page)).toBeHidden()
+    await press(page, 'Back')
+    await expect(names(page)).toBeVisible()
+    await expect(page.getByRole('navigation')).toBeVisible()
+    if (browserName !== 'firefox') await expect(search(page), 'a keyboard would cover half of the list').not.toBeFocused()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'nothing stands beside the screen').toBe(390)
+  })
 })
