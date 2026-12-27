@@ -7,6 +7,7 @@ export const use = (work: 'copy' | 'paste', text = '') => {
   const field = document.createElement('textarea')
   field.value = text
   document.body.append(field)
+  field.focus() // or Firefox (159) can say that it copied, and did not
   field.select()
   const isDone = document.execCommand(work)
   field.remove()
