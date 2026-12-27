@@ -153,6 +153,21 @@ inBoth((rig, name) => {
     expect(await clipboard.read()).toBe('mine')
   })
 
+  test('what is copied later stays for its whole time', async () => {
+    const { choose, clipboard, set, visit } = rig()
+    await save('One')
+    await set({ clear: 4 })
+    await visit('<h1>Shop</h1>')
+    await choose('username')
+    await expect.poll(clipboard.read).toBe('One@mail.example')
+    await wait(2000)
+    const start = Date.now()
+    await choose('password')
+    await expect.poll(clipboard.read).toBe('of One')
+    await expect.poll(clipboard.read).toBe(' ')
+    expect(Date.now() - start).toBeGreaterThan(3900)
+  })
+
   test('the popup opens again where it was left, for two minutes', async () => {
     const { inside, popup, visit } = rig()
     for (const id of ['One', 'Two']) await save(id)

@@ -37,13 +37,16 @@ export const clear = async () => {
   const { copied } = await chrome.storage.session.get<{ copied?: string }>('copied')
   if (copied) await clearIf(copied)
 }
+let timer: ReturnType<typeof setTimeout> | undefined
 /** Somebody copied this. It stays for as long as they chose. */
 export const copied = async (text: string) => {
   const { clear: seconds } = await settings.read()
   if (!seconds) return
   await chrome.storage.session.set({ copied: await nameOf(text) })
+  // or the end of what was copied before takes this along
+  clearTimeout(timer)
   // Chrome has no alarm in less than half a minute, and does not stop the background before that
-  if (seconds < 30) setTimeout(() => void clear(), seconds * 1000)
+  if (seconds < 30) timer = setTimeout(() => void clear(), seconds * 1000)
   else await chrome.alarms.create('copied', { delayInMinutes: seconds / 60 })
 }
 export const copy = async (text: string) => {
