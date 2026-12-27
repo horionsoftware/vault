@@ -124,7 +124,7 @@ for (const name of ['chrome', 'firefox'] as const) {
       const locked = await says('Main password')
       await type(locked, { password: main })
       await locked.press('Open')
-      const open = await says('Synced')
+      const open = await says('All items')
       expect(await open.evaluate(`[...document.querySelectorAll('.row b')].map(({ innerText }) => innerText)`)).toEqual(['bank.example', 'shop.example'])
       expect(network.asked.filter((host) => host.includes('fkn'))).toEqual([])
     } finally {
