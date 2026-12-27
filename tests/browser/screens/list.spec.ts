@@ -309,6 +309,19 @@ test('the filters leave what has both the folder and the type', async ({ page })
   await expect(names(page)).toHaveText(['Wi-Fi'])
 })
 
+test('a folder that gets another name is no filter any more', async ({ page }) => {
+  await stand(page, '/?tab', FOLDERS)
+  await page.setViewportSize(PHONE)
+  await choose(page, 'Folder', 'Money')
+  await expect(namesIn(page, 'Items')).toHaveText(['Bank', 'Shop'])
+  await page.evaluate(async () => {
+    await standIn.vault.setFolder('Bills', 'Money')
+    standIn.tell()
+  })
+  await expect(namesIn(page, 'All items')).toHaveCount(4)
+  await expect(page.getByRole('button', { name: 'Folder', exact: true })).toBeVisible()
+})
+
 test('a wide window has the filters at its side and the item beside the list', async ({ page }) => {
   await stand(page, '/?tab', FOLDERS)
   const side = page.getByRole('navigation').getByRole('button')

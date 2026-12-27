@@ -168,6 +168,10 @@ export const App = ({ host }: { host: Host }) => {
   }, [said])
   const { status, items = [], folders = [], why } = seen ?? {}
   const isOpen = !!status?.open
+  // the folder that the list was filtered by has another name now, or is gone
+  useEffect(() => {
+    if (isOpen && filter.folder && !folders.includes(filter.folder)) setFilter({ ...filter, folder: undefined })
+  }, [folders])
   // somebody only wanted to unlock it, and goes on in the web page
   useEffect(() => void (isOpen && place === 'back' && close()), [isOpen, place])
   const say = (text: string) => setSaid({ text })
