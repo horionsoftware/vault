@@ -38,7 +38,7 @@ const CARD_WORDS: [part: string, says: RegExp][] = [
   ['number', /(card|\bcc).?(num|no\b|nr\b)|credit.?card|^card$|kartennummer|num[ée]ro de (la )?carte|n[úu]mero de (la )?tarjeta|カード番号/i],
 ]
 const PERSON_WORDS: [part: string, says: RegExp][] = [
-  ['fullName', /nom ?(et|&|\/|,) ?(pr[ée])?nom|vor.{0,2}(und|&|\/) ?nachname|nombre y apellido/i],
+  ['fullName', /full.?name|nom ?(et|&|\/|,) ?(pr[ée])?nom|vor.{0,2}(und|&|\/) ?nachname|nombre y apellido/i],
   ['title', /salutation|honorific|anrede|civilit[ée]/i],
   ['firstName', /(first|given|fore).?name|\bfname\b|vorname|pr[ée]nom|nombre|(^| )名( |$)/i],
   ['middleName', /middle.?(name|initial)|\bmname\b/i],
@@ -50,10 +50,11 @@ const PERSON_WORDS: [part: string, says: RegExp][] = [
   ['country', /country|\bland\b|\bpays\b|\bpa[ií]s\b/i],
   ['state', /\bstate|province|region|county|bundesland|provincia|都道府県/i],
   ['city', /\bcity|\btown|locality|\b(wohn)?ort\b|\bstadt\b|\bville\b|ciudad|市区町村/i],
-  ['address3', /address.?(line)?.?3/i],
-  ['address2', /address.?(line)?.?2|apartment|\bapt\b|\bsuite\b/i],
+  // and not `Address 123 Main Street`, with an example
+  ['address3', /address\W?(line)?\W?3\b/i],
+  ['address2', /address\W?(line)?\W?2\b|supplement|compl[ée]ment|zusatz|apartment|\bapt\b|\bsuite\b/i],
   ['address1', /address|street|adresse|stra(ß|ss)e|direcci[óo]n|住所/i],
-  ['fullName', /full.?name|your.?name|\bname\b|\bnom\b|氏名|名前/i],
+  ['fullName', /your.?name|\bname\b|\bnom\b|氏名|名前/i],
 ]
 
 /** A list can stand in its label, with all that it has to choose from. */
