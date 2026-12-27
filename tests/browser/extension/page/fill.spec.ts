@@ -5,12 +5,14 @@ import { inBoth, type Rig } from './rig'
 const login = { username: 'ada@mail.example', password: 'R4vn-pTq8zWc_Ym3hKd6' }
 const both = [login.username, login.password]
 const form = '<form><input name="email"><input type="password"><button>Sign in</button></form>'
+const card = { type: 'card', parts: { number: '4111111111111111', expMonth: '5', expYear: '2031', code: '123' } }
+const payment = '<form><input name="cardnumber"><input name="cvv"></form>'
 
 const inputs = (page: Rig, host?: string) => page.evaluate('all("input").map(({ value }) => value)', host)
 /** Looks, and fills the first document as the popup does. */
 const fill = async (page: Rig, values: object = login) => {
   const [seen] = await page.look()
-  return page.fill(seen!, seen!.origin, values)
+  return page.fill(seen!, values)
 }
 
 inBoth((rig) => {
@@ -72,12 +74,12 @@ inBoth((rig) => {
 
   test('touches nothing at another address', async () => {
     const page = rig()
-    await page.open(form)
+    await page.open(form + payment)
     const [seen] = await page.look()
-    for (const address of [seen!.origin.replace('http', 'https'), seen!.origin.replace('shop.', 'login.shop.'), 'http://shop.example', page.address('', { host: 'bank.example' })]) {
-      expect(await page.fill(seen!, address, login), address).toEqual([])
+    for (const origin of [seen!.origin.replace('http', 'https'), seen!.origin.replace('shop.', 'login.shop.'), 'http://shop.example', page.address('', { host: 'bank.example' })]) {
+      expect([await page.fill({ ...seen!, origin }, login), await page.fillItem({ ...seen!, origin }, card)], origin).toEqual([[], []])
     }
-    expect(await inputs(page)).toEqual(['', ''])
+    expect(await inputs(page)).toEqual(['', '', '', ''])
     expect(await page.evaluate('document.activeElement.localName')).toBe('body')
   })
 
@@ -91,11 +93,11 @@ inBoth((rig) => {
     expect(seen.map(({ origin }) => origin).sort()).toEqual([`http://bank.example:${port}`, `http://login.shop.example:${port}`, 'null'])
 
     const at = (name: string) => seen.find((frame) => frame.origin.includes(name))!
-    expect(await page.fill(at('bank'), at('login').origin, login)).toEqual([])
+    expect(await page.fill({ ...at('bank'), origin: at('login').origin }, login)).toEqual([])
     for (const address of [page.address('', { host: 'app.shop.example' }), 'androidapp://com.shop.example']) {
-      expect(await page.fill(at('null'), address, login), address).toEqual([])
+      expect(await page.fill({ ...at('null'), origin: address }, login), address).toEqual([])
     }
-    expect(await page.fill(at('login'), at('login').origin, login)).toEqual(['username', 'password'])
+    expect(await page.fill(at('login'), login)).toEqual(['username', 'password'])
     expect(await inputs(page, 'login.shop.example')).toEqual(both)
     expect(await inputs(page, 'bank.example')).toEqual(['', ''])
     expect(await inputs(page, 'app.shop.example')).toEqual(['', ''])
@@ -110,7 +112,7 @@ inBoth((rig) => {
     await page.open(form)
     const [seen] = await page.look()
     await page.open(form)
-    await expect(page.fill(seen!, seen!.origin, login)).rejects.toThrow()
+    await expect(page.fill(seen!, login)).rejects.toThrow()
     expect(await inputs(page)).toEqual(['', ''])
   })
 
@@ -136,6 +138,58 @@ inBoth((rig) => {
     await page.press('input')
     await fill(page)
     expect(await inputs(page)).toEqual([...both, login.password, '', ''])
+  })
+
+  test('a card takes the form with the keyboard too, or else the first one that asks for it', async () => {
+    const page = rig()
+    await page.open(form + payment + payment)
+    const [seen] = await page.look('card')
+    expect(await page.fillItem(seen!, card)).toEqual(['number', 'code'])
+    expect(await inputs(page)).toEqual(['', '', card.parts.number, '123', '', ''])
+    await page.open(form + payment + payment)
+    await page.press('form:last-of-type input')
+    expect(await page.fillItem((await page.look('card'))[0]!, card)).toEqual(['number', 'code'])
+    expect(await inputs(page)).toEqual(['', '', '', '', card.parts.number, '123'])
+  })
+
+  test('a card goes into each of the frames that its form is made of', async () => {
+    const page = rig()
+    const parts = { 'cc-number': card.parts.number, 'cc-exp': '05/31', 'cc-csc': '123' }
+    const hostOf = (part: string) => `${part}.pay.example`
+    await page.open(Object.keys(parts).map((part) => `<iframe src="${page.address(`<input autocomplete="${part}">`, { host: hostOf(part) })}"></iframe>`).join(''))
+    await expect.poll(async () => (await page.look('card')).length).toBe(3)
+    for (const seen of await page.look('card')) await page.fillItem(seen, card)
+    for (const [part, value] of Object.entries(parts)) expect(await inputs(page, hostOf(part)), part).toEqual([value])
+  })
+
+  test('what somebody named themselves goes into the field that is called like it, and the rest is guessed', async () => {
+    const page = rig()
+    await page.open(`<form>
+      <input name="email"><input type="password"><input name="memberNo"><input aria-label="Log in as"><input name="note">
+      <select aria-label="Branch"><option value="1">North</option><option value="2">South</option></select>
+      <label><input type="checkbox"> Keep me signed in</label><label><input type="checkbox" checked> News</label>
+    </form>`)
+    const lines = [['memberno', '4711'], ['Log in as', 'username', 'linked'], ['Branch', 'South'], ['Keep me signed in', 'true', 'checkbox'], ['News', 'false', 'checkbox'], ['Nowhere', 'lost']] as const
+    const item = { type: 'login', ...login, lines: lines.map(([name, value, type]) => ({ id: name, name, value, type, hidden: false })) }
+    const [seen] = await page.look()
+    expect(await page.fillItem(seen!, item)).toEqual(['username', 'password', 'memberno', 'Log in as', 'Branch', 'Keep me signed in', 'News'])
+    expect(await page.evaluate('all("input, select").map(({ type, checked, value }) => (type === "checkbox" ? checked : value))')).toEqual([...both, '4711', login.username, '', '2', true, false])
+    // also where it would guess something else
+    await page.open(form)
+    expect(await page.fillItem((await page.look())[0]!, { ...item, lines: [{ id: '1', name: 'email', value: 'ada@work.example', hidden: false }] })).toEqual(['password', 'email'])
+    expect(await inputs(page)).toEqual(['ada@work.example', login.password])
+  })
+
+  test('says the address of what asks, and whether somebody has been in it', async () => {
+    const page = rig()
+    const { href, origin } = new URL(page.address(form))
+    await page.open(form)
+    expect(await page.look()).toMatchObject([{ href, origin, isUsed: false }])
+    await page.press('input')
+    expect(await page.look()).toMatchObject([{ isUsed: true }])
+    // one that the page has written itself has no address of its own
+    await page.open(`<iframe srcdoc="${form.replaceAll('"', "'")}"></iframe>`)
+    await expect.poll(() => page.look()).toMatchObject([{ href: origin, origin, isUsed: false }])
   })
 
   test('a password alone goes into the old field, and into new ones where there is no old one', async () => {
