@@ -1,5 +1,5 @@
 import type { Host } from '../screens/host'
-import { background } from './host'
+import { background, host } from './host'
 
 const isFirefox = import.meta.env.MODE === 'firefox'
 const browserName = isFirefox ? 'Firefox' : navigator.userAgent.includes(' Edg/') ? 'Edge' : 'Chrome'
@@ -18,5 +18,7 @@ const hasHidden = async () => (await chrome.tabs.query({ url: 'https://vault.fkn
 export const steps: NonNullable<Host['steps']> = async () => [
   ...((await asksToSave()) ? [{ name: `Turn off ${browserName}'s password saving`, start: askNoMore }] : []),
   ...((await chrome.action.getUserSettings()).isOnToolbar ? [] : [{ name: 'Pin Vault' }]),
+  // Chrome (151 to 160) gives Ctrl+Shift+L to no extension by itself, only a person can
+  ...((await host.shortcut!.read()) ? [] : [{ name: 'Set the autofill shortcut', start: host.shortcut!.change }]),
   ...(isFirefox && !(await hasHidden()) ? [{ name: 'Press Keep Tabs Hidden', start: async () => void (await background.sync()) }] : []),
 ]
