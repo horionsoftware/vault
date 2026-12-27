@@ -44,8 +44,8 @@ type Browser = {
   touch: (how: Touch) => Promise<unknown>
   /** Runs in the open popup, whose window is `view`, also in a private window. There no other page of the extension gets to it. */
   inPopup?: Evaluate
-  /** Puts the button beside the address, as a person does in Chromium. In Firefox it is there by itself. */
-  pin?: () => Promise<unknown>
+  /** Puts the button beside the address, or gives the extension the key that fills in a login, as a person does in Chromium. Firefox does both by itself. */
+  byHand?: (what: 'button' | 'key') => Promise<unknown>
   /** Runs in the window of the browser itself, which only Firefox lets a test do. */
   inWindow?: Evaluate
   close: () => Promise<void>
@@ -113,7 +113,9 @@ const chromium = async (isAllowed: boolean): Promise<Browser> => {
       await context.addInitScript(standInPasskey, how)
       for (const page of context.pages()) if (page.url().startsWith('chrome-extension:')) await page.evaluate(standInPasskey, how)
     },
-    pin: () => change('const [{ id: extensionId }] = await developerPrivate.getExtensionsInfo(); await developerPrivate.updateExtensionConfiguration({ extensionId, pinnedToToolbar: true })'),
+    byHand: (what) => change(`const [{ id: extensionId }] = await developerPrivate.getExtensionsInfo(); await developerPrivate.${
+      what === 'button' ? 'updateExtensionConfiguration({ extensionId, pinnedToToolbar: true })' : `updateExtensionCommand({ extensionId, commandName: 'login', keybinding: 'Ctrl+Shift+L' })`
+    }`),
     close,
   }
 }
@@ -344,8 +346,6 @@ const start = async (name: 'chrome' | 'firefox', isAllowed: boolean) => {
       const { id, windowId } = await inside(`((url) => ${open})(${JSON.stringify(url)})`)
       const tab = await browser.find(url)
       await expect.poll(() => tab.evaluate('document.readyState').catch(() => '')).toBe('complete')
-      // Playwright's browsers leave the keyboard to a page in the back as well, and as long as it is there Firefox's background copies nothing
-      await inside('document.activeElement.blur()')
       const press = async (selector: string) => {
         const [x, y] = await tab.evaluate(`${MIDDLE}(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect())`)
         await tab.press(x, y)

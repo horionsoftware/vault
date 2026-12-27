@@ -8,15 +8,15 @@ const steps = async ({ inside }: Rig): Promise<string[]> => (await inside(`docum
 
 inBoth((rig, name) => {
   test('what is left to do in this browser, until it is done', async () => {
-    const { own, inside, originOf, pin } = rig()
-    const [turnOff, box] = [name === 'chrome' ? `Turn off Chrome's password saving` : `Turn off Firefox's password saving`, 'Press Keep Tabs Hidden']
+    const { own, inside, originOf, byHand } = rig()
+    const [turnOff, box, key] = [name === 'chrome' ? `Turn off Chrome's password saving` : `Turn off Firefox's password saving`, 'Press Keep Tabs Hidden', 'Set the autofill shortcut']
     await expect.poll(own.text).toContain('Agree')
     await own.press('Agree')
     await own.press('Create a vault')
     await own.type('Main password', PASSWORD)
     await own.type('Again', PASSWORD)
     await own.press('Create')
-    await expect.poll(() => steps(rig())).toEqual(['Vault', turnOff, name === 'chrome' ? 'Pin Vault' : box, 'Import', 'Sync', 'Done'])
+    await expect.poll(() => steps(rig())).toEqual(['Vault', turnOff, ...(name === 'chrome' ? ['Pin Vault', key] : [box]), 'Import', 'Sync', 'Done'])
     // Chrome gives the body of an extension's page three quarters of the size
     expect(await inside(`parseFloat(getComputedStyle(document.querySelector('.app')).fontSize)`)).toBeGreaterThanOrEqual(14)
     const saves = 'chrome.privacy.services.passwordSavingEnabled.get({}).then(({ value }) => value)'
@@ -25,8 +25,10 @@ inBoth((rig, name) => {
     expect(await inside(saves)).toBe(false)
 
     if (name === 'chrome') {
-      await pin!()
+      await byHand!('button')
       await expect.poll(own.text).not.toContain('Pin Vault')
+      await byHand!('key')
+      await expect.poll(own.text).not.toContain(key)
     } else {
       await inside(`chrome.tabs.create({ active: false, url: '${originOf('vault.fkn.app')}/carry/' }).then(({ id }) => chrome.tabs.hide(id))`)
       await expect.poll(own.text).not.toContain(box)
