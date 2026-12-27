@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 
 import type { Rule } from '../../src/vault/entry'
-import { groupOf } from '../../src/vault/site'
+import { groupOf, isBlocked } from '../../src/vault/site'
 
 const owner = (address: string) => new URL(address).host.split(':')[0]!.split('.').slice(-2).join('.')
 const page = (href: string) => ({ href, isNear: (address: string) => owner(address) === owner(href) })
@@ -57,4 +57,10 @@ test('the choice of the device counts for an address without a rule', () => {
   expect(groupOf(at('https://www.shop.example'), page('https://shop.example'), 'host')).toBe('other')
   expect(groupOf(at('https://www.shop.example', 'domain'), page('https://shop.example'), 'host')).toBe('near')
   expect(groupOf(at('https://shop.example'), page('https://shop.example'), 'never')).toBe('other')
+})
+
+test('a website that somebody blocked is so with all that is under it', () => {
+  const blocked = (href: string) => isBlocked(['shop.example'], href)
+  expect(['https://shop.example/account', 'http://shop.example:8080', 'https://www.shop.example'].filter(blocked)).toHaveLength(3)
+  expect(['https://example', 'https://myshop.example', 'https://shop.example.net'].filter(blocked)).toEqual([])
 })

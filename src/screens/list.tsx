@@ -5,6 +5,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { newId, toEntry } from '../vault/entry'
 import type { Fields } from '../vault/items'
 import { type Item, plain, suggested } from '../vault/shown'
+import { isBlocked } from '../vault/site'
 import { hostOf } from '../vault/tidy'
 import { useConfirm, useCopyOf, useDelete, useFill } from './fill'
 import { FolderName } from './folders'
@@ -175,7 +176,7 @@ export const List = ({ isAway }: { isAway: boolean }) => {
         <Line />
         {query ? section('all', 'Search results', found) : (
           <>
-            {page && !blocked.includes(new URL(page.href).hostname) && all.length > 0 && (
+            {page && !isBlocked(blocked, page.href) && all.length > 0 && (
               <div class="group">
                 <div class="heading"><h2>Autofill suggestions</h2><span>{suggestions.length}</span></div>
                 {[['login', ''], ['card', 'Cards'], ['identity', 'Identities']].map(([type, name]) => {

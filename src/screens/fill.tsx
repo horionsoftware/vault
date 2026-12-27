@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks'
 import { code } from '../vault/code'
 import type { Entry } from '../vault/entry'
 import type { Item } from '../vault/shown'
-import { groupOf } from '../vault/site'
+import { groupOf, isBlocked } from '../vault/site'
 import { useHere } from './here'
 import { websiteOf } from './kinds'
 import { Ask, Dialog, Field, Form, useAct, useCopy } from './parts'
@@ -53,7 +53,7 @@ export const useFill = () => {
   const { host: { page, vault }, settings: { rule, blocked }, ask, say } = useHere()
   const confirm = useConfirm()
   const act = useAct()
-  const isOpen = !!page && !blocked.includes(new URL(page.href).hostname)
+  const isOpen = !!page && !isBlocked(blocked, page.href)
   /** What is no login has no address, and belongs anywhere. */
   const group = ({ type, sites }: Entry) => (!isOpen ? 'other' : type === 'login' ? groupOf(sites, page, rule) : 'here')
 

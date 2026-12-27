@@ -2,6 +2,7 @@ import { code } from '../vault/code'
 import { newId } from '../vault/entry'
 import { make } from '../vault/maker'
 import type { Item } from '../vault/shown'
+import { isBlocked } from '../vault/site'
 import { hostOf } from '../vault/tidy'
 import type { Vault } from '../vault/vault'
 import type { Fills } from './fills'
@@ -42,7 +43,7 @@ export const startMenu = (vault: Pick<Vault, 'key' | 'status' | 'memory' | 'keep
   const hear = async ({ kind, isNew }: Pick<Field, 'kind' | 'isNew'>, where: Where & { href: string }): Promise<Shows | undefined> => {
     const { menu, blocked, cards, identities } = await settings.read()
     if (menu === 'nothing' || (kind === 'card' && !cards) || (kind === 'identity' && !identities)) return undefined
-    if (blocked.includes(new URL(where.href).hostname) || !(await vault.status()).vault) return undefined
+    if (isBlocked(blocked, where.href) || !(await vault.status()).vault) return undefined
     if (kind === 'code' && vault.key() && !(await fills.fitting(where.href)).some(({ entry }) => entry.code)) return undefined
     const token = newId()
     await chrome.storage.session.set({ [nameOf(where.tabId)]: { ...where, token, kind, isNew } })

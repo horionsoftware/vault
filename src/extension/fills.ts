@@ -1,7 +1,7 @@
 import type { Given } from '../screens/host'
 import { code } from '../vault/code'
 import { type Item, suggested, toItem } from '../vault/shown'
-import { groupOf } from '../vault/site'
+import { groupOf, isBlocked } from '../vault/site'
 import type { Vault } from '../vault/vault'
 import { copy } from './clipboard'
 import { isNear, placeOf } from './near'
@@ -23,7 +23,7 @@ export const startFills = (vault: Pick<Vault, 'key' | 'list' | 'use'>) => {
   /** What goes into a page, what was used last first. None while the vault is locked, and none where the person wants to see nothing of the extension. */
   const fitting = async (href: string) => {
     const { rule, blocked } = await settings.read()
-    return blocked.includes(new URL(href).hostname) ? [] : suggested(await items(), placeOf(href), rule)
+    return isBlocked(blocked, href) ? [] : suggested(await items(), placeOf(href), rule)
   }
 
   /** Fills it into these documents. A login that got no field for its code leaves that in the clipboard, for the page that comes next. */

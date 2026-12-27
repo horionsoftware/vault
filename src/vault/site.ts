@@ -4,6 +4,12 @@ import type { Rule, Site } from './entry'
 export type Place = { href: string, isNear: (address: string) => boolean }
 export type Group = 'here' | 'near' | 'other'
 
+/** Whether somebody wants nothing of Vault on this page: they named its host, or one that it is under. */
+export const isBlocked = (blocked: string[], href: string) => {
+  const { hostname } = new URL(href)
+  return blocked.some((site) => hostname === site || hostname.endsWith(`.${site}`))
+}
+
 const inPattern = (pattern: string, href: string) => {
   try {
     return new RegExp(pattern, 'i').test(href)
