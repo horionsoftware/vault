@@ -529,6 +529,23 @@ inBoth((rig, name) => {
     await expect.poll(says).toContain('775 786')
   })
 
+  test('the card makes way for a menu, and is back with the next order once that is closed', async () => {
+    const page = rig()
+    const shows = () => page.peek('frames.filter((frame) => frame.checkVisibility()).map((frame) => frame.offsetWidth)')
+    await page.give({ card: { isShut: false, login: row('5', 'shop.example', 'ada'), folders: [], updates: [] } })
+    await page.open(form.replace('<form', '<form style="padding: 60px 0 0 calc(100vw - 420px)"'))
+    await page.tell({ card: 'card' })
+    await isAwake(page, 'Edit')
+    // the field lies under the card
+    await page.evaluate('all("input")[0].focus()')
+    await expect.poll(shows).toEqual([260])
+    await page.tell({ card: 'card' })
+    expect(await shows()).toEqual([260])
+    await page.key('Escape')
+    await page.tell({ card: 'card' })
+    await expect.poll(shows).toEqual([380])
+  })
+
   test('the card comes at the top right with the first order for it, again when the page has lost it, and goes with the order for none', async () => {
     const page = rig()
     await page.give({ card: { isShut: false, login: row('5', 'shop.example', 'ada'), folders: [], updates: [] } })

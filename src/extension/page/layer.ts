@@ -190,7 +190,8 @@ const showCard = (token: string | null) => {
     card.host.remove()
     card = undefined
   }
-  if (!token || card) return
+  // over an open menu it would close that in Chrome. The next order comes within a second
+  if (!token || card || now?.menu) return
   card = { token, ...frame(token, 'inset: 12px 12px auto auto; width: min(380px, 100vw - 24px)') }
   card.show(home)
 }
