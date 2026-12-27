@@ -66,16 +66,17 @@ It has to be declared although it is locked before it leaves the device, and als
 This makes all of them in `build/pictures`, on made-up logins:
 
 ```sh
-npx playwright test --project=look -g popup && node scripts/pictures.mjs
+npm run build && node scripts/pictures.mjs
 ```
 
 | Picture | Size | For |
 | --- | --- | --- |
 | `icon.png`, with an empty margin | 128 x 128 | Chrome |
 | `logo.png` | 300 x 300 | Edge |
-| `list.png`, the logins of a site | 1280 x 800 | Chrome (one to five of them), Edge (up to six), Mozilla (if wanted) |
-| `offer.png`, "Save this login?" | 1280 x 800 | the same |
-| `login.png`, a login with its one-time code | 1280 x 800 | the same |
-| `new.png`, a new login with a made password | 1280 x 800 | the same |
+| `menu.png`, the logins of a site under its field | 1280 x 800 | Chrome (one to five of them), Edge (up to six), Mozilla (if wanted) |
+| `made.png`, a made password at a new account | 1280 x 800 | the same |
+| `save.png`, "Save login" | 1280 x 800 | the same |
+| `list.png`, the popup | 1280 x 800 | the same |
+| `item.png`, a login with its one-time code | 1280 x 800 | the same |
 
 The two tiles (440 x 280 and 1400 x 560) can stay away.
