@@ -84,7 +84,7 @@ test('an edit goes on after the popup closed, and is saved before it is filled',
   await expect(page.getByRole('alert')).toHaveText('Not saved')
   await expect(field(page, 'Username')).toHaveValue('ada')
   await press(page, 'Save')
-  await expect.poll(() => calls(page), 'a page that waits for a login gets it').toEqual([['set'], ['fill', expect.stringMatching(/^[0-9a-f]{16}$/), { sure: false }]])
+  await expect.poll(() => calls(page), 'a page that waits for a login gets it').toEqual([['set'], ['fill', expect.stringMatching(/^[0-9a-f]{16}$/), { before: '', sure: false }]])
   const login = { type: 'login', name: 'shop.example', username: 'ada', password: 'second', 'site https://shop.example': true }
   expect(Object.values(await kept(page))).toContainEqual(login)
   expect(Object.keys(await kept(page)), 'one new login').toHaveLength(Object.keys(LOGINS).length + 1)
