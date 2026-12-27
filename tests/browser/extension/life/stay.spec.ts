@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { inBoth, PASSWORD } from './rig'
+import { DOWN, ENTER, inBoth, PASSWORD } from './rig'
 
 const form = '<form action="/in" method="post"><input name="email"><input type="password"><button>Sign in</button></form>'
 
@@ -95,5 +95,18 @@ inBoth((rig, name) => {
     await page.fill({ '[type=password]': 'er' })
     await page.press('button')
     await expect.poll(page.frame.text).toContain('Update login')
+  })
+
+  test('a page that gets the script of the extension once more, as after an update of Chrome, still has one menu', async () => {
+    const { ask, inside, visit, originOf } = rig()
+    await ask('create', PASSWORD)
+    await ask('set', 'one', { name: 'Shop', username: 'ada', password: 'secret', [`site ${originOf('shop.example')}`]: true })
+    const page = await visit(form)
+    await inside(`chrome.scripting.executeScript({ target: { tabId: ${page.id} }, files: ['page.js'] }).then(() => {}, () => {})`)
+    await page.press('[name=email]')
+    await expect.poll(page.frame.isOpen).toBe(true)
+    expect(await page.came(), 'the icon and the menu').toBe(2)
+    await page.type(DOWN + ENTER)
+    await expect.poll(page.values).toEqual(['ada', 'secret'])
   })
 })
