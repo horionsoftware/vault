@@ -18,7 +18,8 @@ const standIn = {
   tell: () => {},
   /** Every call that leaves the screens. */
   calls: [] as unknown[][],
-  fills: true,
+  /** Whether the page takes what is filled in, or the site of a frame that the person has to agree to first. */
+  fills: true as boolean | string,
   steps: ["Turn off Chrome's password saving", 'Pin Vault'],
   vault: undefined as unknown as Vault,
 }
