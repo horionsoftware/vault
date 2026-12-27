@@ -62,7 +62,7 @@ value comes after its [stamp](#stamps), a number and a writer.
 - **A stamp alone**, without a value, is a value that was erased for good.
 
 An item shows the newest value of each field that was not erased, and nothing where that is `null`. An item is shown nowhere once nothing but
-`deleted` is left of it.
+`deleted`, `type`, `folder` and `favourite` is left of it: a device that had not heard that it was erased can have written those.
 
 | Field | Value |
 | --- | --- |

@@ -330,6 +330,19 @@ test('erasing takes what was there, on every device, and nothing that nobody saw
   expect(await shows(phone), 'a backup has the rest').toEqual({ shop: { name: 'Shop', username: 'me', password: 'on the phone' } })
 })
 
+test('a star or a folder from a device that had not heard of it brings back no erased item', async () => {
+  const { mine, laptop, phone } = await pair()
+  await laptop.set('bank', { folder: 'Money' })
+  await laptop.add({ card: { name: 'Visa', bitwarden: { kind: 'card' } } })
+  await settle(mine.fkn, laptop, phone)
+  for (const id of ['bank', 'card']) await laptop.erase(id)
+  for (const id of ['bank', 'card']) await phone.set(id, { favourite: true })
+  await phone.setFolder('Bank', 'Money')
+  await settle(mine.fkn, laptop, phone)
+  expect(await phone.list()).toEqual([])
+  expect(await phone.folders()).toEqual(['Bank'])
+})
+
 test('no two changes have one stamp, also when a device starts again from a backup', async () => {
   const { mine, laptop, phone } = await pair()
   clock.skew = 9_000_000

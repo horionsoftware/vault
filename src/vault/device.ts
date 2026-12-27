@@ -147,8 +147,8 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
     key = vault.key
   }
 
-  /** It is gone when nothing is left of it. */
-  const isThere = (item: Item = {}) => Object.entries(item).some(([name, writes]) => name !== 'deleted' && left(writes).length)
+  /** It is gone when nothing is left but what a device that had not heard of that can have written: a star, or another name for its folder. */
+  const isThere = (item: Item = {}) => Object.keys(shown(item)).some((name) => !['deleted', 'type', 'folder', 'favourite'].includes(name))
   /** One with a `kind` is not for the list. */
   const listOf = (items: Items) =>
     Object.entries(items).flatMap(([id, item]) => {
