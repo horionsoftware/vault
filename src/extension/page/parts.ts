@@ -108,7 +108,7 @@ const countryNames = (country: string) =>
   })] : [country]
 const monthNames = (month: string) => {
   const name = (style: 'long' | 'short', language: string) => new Date(2000, Number(month) - 1).toLocaleDateString(language, { month: style })
-  return [month, month.padStart(2, '0'), name('long', 'en'), name('short', 'en')]
+  return [month, String(Number(month)), name('long', 'en'), name('short', 'en')]
 }
 
 /** The option of a list that says the same. */
