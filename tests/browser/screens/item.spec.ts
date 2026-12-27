@@ -112,6 +112,17 @@ test('an item needs a name, and nothing else', async ({ page }) => {
   expect(Object.values(await kept(page)), 'what is empty is not kept').toEqual([{ type: 'login', name: 'Bakery' }])
 })
 
+test('what is wrong with a field can be read, however low the window is', async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 600 })
+  await stand(page, '/?tab', {})
+  await choose(page, 'Add', 'Login')
+  await fill(page, 'Item name', 'Bakery')
+  await fill(page, 'Website', 'no website')
+  await press(page, 'Save')
+  await expect(page.getByRole('alert')).toHaveText('Not a website')
+  await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 })
+})
+
 test('the number of a card says its brand, and the person has the last word', async ({ page }) => {
   await stand(page, '/?tab', {})
   await choose(page, 'Add', 'Card')
