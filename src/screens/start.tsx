@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { type Bytes, read } from '../vault/file'
 import { sixWords, weakness } from '../vault/maker'
 import { FILE_WORDS, type Status, useHere, whyOf, WORDS, wordsFor } from './here'
-import { Ask, Choose, Field, Form, Front, Refusal, Screen, Secret, useWork } from './parts'
+import { Area, Ask, Choose, Field, Form, Front, Refusal, Screen, Secret, useWork } from './parts'
 import { forgetPasskey, unlockWithPasskey } from './passkey'
 import { back } from './place'
 
@@ -53,7 +53,7 @@ export const NewPassword = ({ button, save }: { button: string, save: (password:
       }}
     >
       {/* the six words have to be read, to be written down */}
-      {made ? <Field {...field} class="code" /> : <Secret {...field} type="password" autocomplete="new-password" keyboard />}
+      {made ? <Area {...field} set={(words) => setPassword(words.replace(/[\r\n]/g, ''))} /> : <Secret {...field} type="password" autocomplete="new-password" keyboard />}
       <Secret label="Again" type="password" autocomplete="new-password" value={again} set={setAgain} />
       <p>Nobody can reset it.</p>
     </Form>
