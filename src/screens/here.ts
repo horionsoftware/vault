@@ -1,15 +1,16 @@
-import { createContext, type RefObject } from 'preact'
+import { type ComponentChild, createContext } from 'preact'
 import { useContext } from 'preact/hooks'
 
+import { type Entry, toEntry } from '../vault/entry'
 import type { Fields } from '../vault/items'
-import { isLogin, type Login, toLogin } from '../vault/login'
-import { hostOf } from '../vault/tidy'
+import { detailOf } from '../vault/kinds'
+import { nameFrom } from '../vault/tidy'
 import type { Vault } from '../vault/vault'
-import type { Draft, Host } from './host'
+import type { Draft, Host, Settings } from './host'
 
 export type Status = Awaited<ReturnType<Vault['status']>>
-/** `name` is never empty, and `text` is what a search looks through. */
-export type Item = { id: string, deleted: boolean, fields: Fields, login: Login, name: string, text: string }
+/** `name` is never empty. `detail` stands under it, and `text` is what a search looks through. */
+export type Item = { id: string, deleted: boolean, used: number, entry: Entry, name: string, detail: string, text: string }
 
 /** What every screen gets from the app. */
 export type Here = {
@@ -17,15 +18,22 @@ export type Here = {
   status: Status
   /** All items by their names, the deleted ones too. */
   items: Item[]
+  folders: string[]
+  settings: Settings
+  choose: (change: Partial<Settings>) => Promise<void>
+  /** A sync runs that nobody pressed for. */
+  syncs: boolean
   /** Reads the vault again. Whoever changed something waits for it before they go on. */
   refresh: () => Promise<void>
-  /** The popup opens most places in the extension's tab instead. */
+  /** The popup opens a few places in the extension's tab instead. */
   go: (place: string, replace?: boolean) => void
   draft: Draft
-  /** Without an `edit` that login has none any more. */
+  /** Without an `edit` that item has none any more. */
   keep: (id: string, edit?: Draft[number]) => Promise<void>
-  /** How the list was left, for the way back to it. */
-  list: RefObject<{ query: string, rows: number, top: number }>
+  /** Says something for a moment. */
+  say: (text: string) => void
+  /** Shows a dialog over the screen, until it closes. */
+  ask: (dialog: (close: () => void) => ComponentChild) => Promise<void>
 }
 
 export const Context = createContext<Here | undefined>(undefined)
@@ -34,22 +42,17 @@ export const useHere = () => useContext(Context)!
 /** Without case and accents. */
 export const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 
-const order = new Intl.Collator(undefined, { numeric: true }).compare
+export const order = new Intl.Collator(undefined, { numeric: true }).compare
 
-export const toItem = ({ id, deleted, fields }: { id: string, deleted: boolean, fields: Fields }): Item => {
-  const login = toLogin(fields)
-  const name = login.name || hostOf(login.sites[0] ?? '') || login.username || 'No name'
-  return { id, deleted, fields, login, name, text: plain([name, login.username, ...login.sites, login.folder].join('\n')) }
+type Listed = { id: string, deleted: boolean, fields: Fields, used?: number }
+export const toItem = ({ id, deleted, fields, used = 0 }: Listed): Item => {
+  const entry = toEntry(fields)
+  const name = entry.name || nameFrom(entry) || 'No name'
+  const detail = detailOf(entry) ?? ''
+  return { id, deleted, used, entry, name, detail, text: plain([name, detail, ...entry.sites.map(({ address }) => address), entry.folder].join('\n')) }
 }
 
-const number = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
-
-/** Such as `500 logins, 12 notes`. */
-export const countOf = (all: { fields: Fields }[]) => {
-  const logins = all.filter(({ fields }) => isLogin(fields)).length
-  const notes = all.length - logins
-  return [(logins || !notes) && number(logins, 'login'), notes && number(notes, 'note')].filter(Boolean).join(', ')
-}
+export const number = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
 
 /**
  * By the word and not by its class, which an error loses on its way out of the extension's background. `memory`: a main password needs 64 MiB for a moment,
@@ -58,18 +61,19 @@ export const countOf = (all: { fields: Fields }[]) => {
 export const whyOf = (error: unknown) => (error as { why?: string }).why ?? (/RangeError|out of memory/.test(String(error)) ? 'memory' : '')
 
 /** `why` this device's copy cannot be used: the disk gave back something else than was written, or a newer version of Vault wrote it. */
-export type Seen = { status: Status, items: Item[], why?: 'damaged' | 'newer' }
+export type Seen = { status: Status, items: Item[], folders: string[], why?: 'damaged' | 'newer' }
 const CLOSED: Status = { vault: true, open: false, shared: false, unsent: false, passkey: undefined, last: undefined }
 
 /** Looks again until the disk answers. `wait` hears each time that it did not. */
 export const look = async (vault: Host['vault'], wait: () => void): Promise<Seen> => {
   try {
     const status = await vault.status()
-    const items = status.open ? (await vault.list()).map(toItem).sort((a, b) => order(a.name, b.name)) : []
-    return { status, items }
+    if (!status.open) return { status, items: [], folders: [] }
+    const [items, folders] = await Promise.all([vault.list(), vault.folders()])
+    return { status, items: items.map(toItem).sort((one, other) => order(one.name, other.name)), folders: folders.sort(order) }
   } catch (error) {
     const why = whyOf(error)
-    if (why === 'damaged' || why === 'newer') return { status: CLOSED, items: [], why }
+    if (why === 'damaged' || why === 'newer') return { status: CLOSED, items: [], folders: [], why }
     // it was locked in between, or the disk did not answer: an iPhone stops the process for it while Vault is in the background
     if (why !== 'password') wait()
     await new Promise((done) => setTimeout(done, 1000))
@@ -95,6 +99,8 @@ export const dayOf = (at: number) => {
   const year = new Date(at).getFullYear() === new Date().getFullYear() ? undefined : 'numeric'
   return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year })
 }
+/** Such as `22 Dec 2026, 14:05`. */
+export const timeOf = (at: number) => new Date(at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
 
 /** What to say about an error, or nothing for one that nobody thought of. */
 export const wordsFor = (error: unknown, words = WORDS) => {

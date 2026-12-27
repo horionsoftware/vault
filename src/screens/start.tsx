@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { type Bytes, read } from '../vault/file'
 import { sixWords, weakness } from '../vault/maker'
 import { FILE_WORDS, type Status, useHere, whyOf, WORDS, wordsFor } from './here'
-import { Ask, Choose, Field, Form, Front, Refusal, Screen, Text, useWork } from './parts'
+import { Ask, Choose, Field, Form, Front, Refusal, Screen, Secret, useWork } from './parts'
 import { forgetPasskey, unlockWithPasskey } from './passkey'
 import { back } from './place'
 
@@ -53,8 +53,8 @@ export const NewPassword = ({ button, save }: { button: string, save: (password:
       }}
     >
       {/* the six words have to be read, to be written down */}
-      {made ? <Text {...field} secret /> : <Field {...field} type="password" autocomplete="new-password" keyboard />}
-      <Field label="Again" type="password" autocomplete="new-password" value={again} set={setAgain} />
+      {made ? <Field {...field} class="code" /> : <Secret {...field} type="password" autocomplete="new-password" keyboard />}
+      <Secret label="Again" type="password" autocomplete="new-password" value={again} set={setAgain} />
       <p>Nobody can reset it.</p>
     </Form>
   )
@@ -145,16 +145,17 @@ export const Remove = ({ text, next = '', close }: { text?: string, next?: strin
     await refresh()
     go(next, true)
   }
-  return <Ask text={text ?? (isKnown ? lossOf(status) : 'Not synced yet')} button="Remove" isReady={isKnown} act={forget} close={close} />
+  return (
+    <Ask title="Remove the vault from this device?" text={text ?? (isKnown ? lossOf(status) : 'Not synced yet')} button="Remove" isReady={isKnown} act={forget} close={close} />
+  )
 }
 
 export const Unlock = () => {
-  const { host: { vault, openTab, signIn }, status, refresh, go } = useHere()
+  const { host: { vault, openTab, signIn }, status, refresh, go, ask } = useHere()
   const work = useWork()
   const [password, setPassword] = useState('')
   /** FKN may know a newer main password, and answers only after a sign-in. */
   const [isAway, setAway] = useState(false)
-  const [removes, setRemoves] = useState(false)
 
   const goOn = async () => {
     await refresh()
@@ -195,24 +196,23 @@ export const Unlock = () => {
   return (
     <Front>
       <Form button="Unlock" work={work} send={unlock}>
-        <Field label="Main password" type="password" autocomplete="current-password" value={password} set={setPassword} keyboard />
+        <Secret label="Main password" type="password" autocomplete="current-password" value={password} set={setPassword} keyboard />
       </Form>
       {isAway && <button type="button" aria-disabled={work.busy} onClick={() => work.run(connect)}>Sign in to FKN</button>}
       {status.passkey && <button type="button" onClick={() => (openTab ? go('passkey') : askPasskey())}>Use a passkey</button>}
-      <button type="button" class="quiet" onClick={() => setRemoves(true)}>Remove from this device</button>
-      {removes && <Remove close={() => setRemoves(false)} />}
+      <button type="button" class="quiet" onClick={() => void ask((close) => <Remove close={close} />)}>Remove from this device</button>
     </Front>
   )
 }
 
 /** The disk gave back something else than was written. */
 export const Damaged = () => {
-  const [removes, setRemoves] = useState(false)
+  const { ask } = useHere()
+  const remove = () => ask((close) => <Remove text="This cannot be undone." next="open" close={close} />)
   return (
     <Front>
       <p>This device's copy is damaged</p>
-      <button type="button" class="main" onClick={() => setRemoves(true)}>Remove from this device</button>
-      {removes && <Remove text="This cannot be undone." next="open" close={() => setRemoves(false)} />}
+      <button type="button" class="main" onClick={() => void remove()}>Remove from this device</button>
     </Front>
   )
 }

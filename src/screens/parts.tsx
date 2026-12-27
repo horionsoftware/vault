@@ -1,23 +1,15 @@
-import type { ComponentChildren } from 'preact'
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { ChevronDown, ChevronLeft, CircleUserRound, Eye, EyeOff, type LucideIcon, PictureInPicture2 } from 'lucide-preact'
+import type { ComponentChildren, ComponentProps } from 'preact'
+import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 
 import type { Bytes } from '../vault/file'
-import { WORDS, wordsFor } from './here'
+import { useHere, WORDS, wordsFor } from './here'
+import { lineOf } from './line'
 
-const ICONS = {
-  back: <path d="M12 4 6 10l6 6" />,
-  next: <path d="m8 4 6 6-6 6" />,
-  plus: <path d="M10 4v12M4 10h12" />,
-  settings: (
-    <>
-      <circle cx="10" cy="10" r="7.5" stroke-width="1.6" stroke-dasharray="2.62 3.27" stroke-linecap="butt" />
-      <circle cx="10" cy="10" r="6" />
-      <circle cx="10" cy="10" r="2.25" />
-    </>
-  ),
-}
-
-export const Icon = ({ of }: { of: keyof typeof ICONS }) => <svg viewBox="0 0 20 20" aria-hidden="true">{ICONS[of]}</svg>
+/** A button that is only a picture. `label` is for those who hear it, and shows under the mouse. */
+export const Press = ({ icon: Icon, label, of, ...others }: { icon: LucideIcon, label: string, of?: string } & ComponentProps<'button'>) => (
+  <button type="button" class="icon" title={label} aria-label={of ? `${label}, ${of}` : label} {...others}><Icon aria-hidden /></button>
+)
 
 /** The title gets the keyboard when no field took it, so that a screen reader says where the person is and Tab goes on from there. */
 export const Title = ({ text }: { text: string }) => {
@@ -28,30 +20,94 @@ export const Title = ({ text }: { text: string }) => {
   return <h1 ref={title} tabIndex={-1}>{text}</h1>
 }
 
-/** Every screen has its bar at one height, with `beside` at its end. What went wrong is `said` below what scrolls, over the `foot`. */
-export const Screen = ({ title, back, cancel, beside, said, foot, children }: {
+/** Every screen has its bar at one height, with `beside` at its end, and a `foot` that stays while the rest scrolls. */
+export const Screen = ({ title, back, beside, foot, children }: {
   title: string
   back?: () => void
-  cancel?: () => void
   beside?: ComponentChildren
-  said?: string
   foot?: ComponentChildren
   children: ComponentChildren
 }) => (
-  <>
+  <section class="screen">
     <header>
-      {back && <button type="button" class="icon" aria-label="Back" onClick={() => back()}><Icon of="back" /></button>}
-      {cancel && <button type="button" class="quiet" onClick={cancel}>Cancel</button>}
+      {back && <Press icon={ChevronLeft} label="Back" onClick={() => back()} />}
       <Title text={title} />
       {beside}
     </header>
-    <main>{children}</main>
-    {(said || foot) && <footer>{said && <p class="refusal" role="alert">{said}</p>}{foot}</footer>}
-  </>
+    <div class="body">{children}</div>
+    {foot && <footer>{foot}</footer>}
+  </section>
 )
 
+/** The end of the bar on the first screen of each tab. */
+export const Corner = ({ place = '' }: { place?: string }) => {
+  const { host: { popOut, erases }, status, go } = useHere()
+  const { text, button } = lineOf(status, false, erases)
+  return (
+    <>
+      {popOut && <Press icon={PictureInPicture2} label="Open in a window" onClick={() => popOut(`#${place}`)} />}
+      <Press icon={CircleUserRound} label="Account" of={text} class={button ? 'icon dot' : 'icon'} onClick={() => go('account')} />
+    </>
+  )
+}
+
 /** The screens before the vault is open. */
-export const Front = ({ children }: { children: ComponentChildren }) => <main class="front"><Title text="Vault" />{children}</main>
+export const Front = ({ children }: { children: ComponentChildren }) => (
+  <main class="front">
+    <svg viewBox="0 0 512 512" aria-hidden="true" class="logo">
+      <path d="M88 440h88v40a16 16 0 0 1-16 16h-56a16 16 0 0 1-16-16zm248 0h88v40a16 16 0 0 1-16 16h-56a16 16 0 0 1-16-16z" fill="#15181c" />
+      <rect x="16" y="16" width="480" height="440" rx="84" fill="#15181c" />
+      <path d="M36 134h44v68H36zm0 136h44v68H36z" fill="#eceef1" />
+      <rect x="66" y="64" width="382" height="344" rx="44" fill="none" stroke="#eceef1" stroke-width="28" />
+      <g transform="translate(105 100) scale(.66)">
+        <path d="M198.4,0.1L365,288.6H162.3l-31.8,55l331.4-0.2L263.6,0L198.4,0.1z" fill="#f9aa40" />
+        <path d="M198.3,0L0,343.6l32.6,56.5l165.1-285.9l100.7,174.4h66.5L198.3,0z" fill="#4572b5" />
+        <path d="M197.7,114.2l32.6,56.5l-99.8,172.9h331.4l-32.6,56.5H32.6L197.7,114.2z" fill="#51bb8d" />
+      </g>
+    </svg>
+    <Title text="Vault" />
+    {children}
+  </main>
+)
+
+/** A list of things to do, under the button that opens it. What is in it is made only then, since every row of the list has two. */
+export const Menu = ({ label, face, kind = 'icon', children }: { label: string, face: ComponentChildren, kind?: string, children: ComponentChildren }) => {
+  const id = useId()
+  const list = useRef<HTMLDivElement>(null)
+  const [isOpen, setOpen] = useState(false)
+  const all = () => [...list.current!.querySelectorAll('button')]
+  useLayoutEffect(() => {
+    if (isOpen) all()[0]?.focus()
+  }, [isOpen])
+  const walk = (event: KeyboardEvent) => {
+    const to = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity }[event.key]
+    if (!to) return
+    event.preventDefault()
+    event.stopPropagation()
+    const at = all().indexOf(document.activeElement as HTMLButtonElement) + to
+    all().at(at === Infinity ? -1 : at === -Infinity ? 0 : at % all().length)!.focus()
+  }
+  return (
+    <>
+      <button type="button" class={kind} title={kind === 'icon' ? label : undefined} aria-label={label} aria-haspopup="menu" aria-expanded={isOpen} popovertarget={id}>{face}</button>
+      <div
+        id={id}
+        ref={list}
+        role="menu"
+        aria-label={label}
+        popover="auto"
+        onKeyDown={walk}
+        onBeforeToggle={({ newState }) => setOpen(newState === 'open')}
+        onClick={() => list.current!.hidePopover()}
+      >
+        {isOpen && children}
+      </div>
+    </>
+  )
+}
+export const Choice = ({ icon: Icon, act, danger = false, children }: { icon?: LucideIcon, act: () => void, danger?: boolean, children: ComponentChildren }) => (
+  <button type="button" role="menuitem" class={danger ? 'danger' : undefined} onClick={act}>{Icon && <Icon aria-hidden />}{children}</button>
+)
 
 /** The keyboard goes there as soon as it shows. Not later, in a plain effect, when somebody may already type into another field. */
 export const useKeyboard = <T extends HTMLElement>(wanted = true) => {
@@ -79,6 +135,22 @@ export const useWork = (words = WORDS) => {
     return wrong
   }
   return { busy, said, say, run }
+}
+
+/** The same, and what went wrong shows for a moment over the screen. */
+export const useAct = () => {
+  const { say } = useHere()
+  const { run } = useWork()
+  return async (work: () => Promise<string | void>) => {
+    const wrong = await run(work)
+    if (wrong) say(wrong)
+  }
+}
+
+/** Copies, and says so. */
+export const useCopy = () => {
+  const { say } = useHere()
+  return (text: string, what: string) => navigator.clipboard.writeText(text).then(() => say(`${what} copied`), () => say('Not copied'))
 }
 
 /** Keeps its place while it is empty, so that nothing moves when it speaks. */
@@ -119,117 +191,144 @@ export const Form = ({ button, words, work, send, children }: {
   )
 }
 
-type Labelled = { label: string, beside?: ComponentChildren, value: string, set: (value: string) => void, keyboard?: boolean }
+type Labelled = { label: string, beside?: ComponentChildren, wrong?: string, value: string, set: (value: string) => void, keyboard?: boolean }
 
-export const Field = ({ label, beside, value, set, keyboard = false, type = 'text', ...others }: Labelled & {
-  type?: 'text' | 'password'
+/** Its name, and a box around the field and the buttons that belong to it. */
+const Box = ({ id, label, beside, wrong, children }: Pick<Labelled, 'label' | 'beside' | 'wrong'> & { id: string, children: ComponentChildren }) => (
+  <div>
+    <label for={id}>{label}</label>
+    <div class="box">{children}{beside}</div>
+    {wrong && <p id={`${id}-wrong`} class="refusal" role="alert">{wrong}</p>}
+  </div>
+)
+
+/** Only a main password has the type of one, so that no other password manager wants to keep what stands in the others. */
+export const Field = ({ label, beside, wrong, value, set, keyboard = false, type = 'text', ...others }: Labelled & {
+  type?: 'text' | 'password' | 'number'
   autocomplete?: 'current-password' | 'new-password'
-  inputmode?: 'url'
+  inputmode?: 'url' | 'numeric' | 'email' | 'tel'
   autocapitalize?: 'off'
+  class?: string
+  required?: boolean
+  min?: number
+  max?: number
+  maxLength?: number
 }) => {
   const id = useId()
   const field = useKeyboard<HTMLInputElement>(keyboard)
   return (
-    <div>
-      <div class="label"><label for={id}>{label}</label>{beside}</div>
-      <input {...others} type={type as 'text'} id={id} ref={field} value={value} onInput={({ currentTarget }) => set(currentTarget.value)} />
-    </div>
+    <Box id={id} label={label} beside={beside} wrong={wrong}>
+      <input
+        autocomplete="off"
+        {...others}
+        type={type as 'text'}
+        id={id}
+        ref={field}
+        value={value}
+        aria-invalid={!!wrong}
+        aria-describedby={wrong && `${id}-wrong`}
+        onInput={({ currentTarget }) => set(currentTarget.value)}
+      />
+    </Box>
   )
 }
+
+const Watch = ({ isOpen, turn, of }: { isOpen: boolean, turn: () => void, of: string }) => (
+  <Press icon={isOpen ? EyeOff : Eye} label={isOpen ? 'Hide' : 'Show'} of={of} onClick={turn} />
+)
+
+/** Hidden until somebody wants to see it. */
+export const Secret = ({ beside, type = 'text', ...others }: Parameters<typeof Field>[0]) => {
+  const [isOpen, setOpen] = useState(false)
+  const watch = <Watch isOpen={isOpen} turn={() => setOpen(!isOpen)} of={others.label} />
+  return (
+    <Field
+      autocapitalize="off"
+      {...others}
+      type={isOpen ? 'text' : type}
+      class={isOpen ? 'code' : type === 'password' ? undefined : 'code masked'}
+      beside={<>{watch}{beside}</>}
+    />
+  )
+}
+
+/** For what is longer than a line, as high as its text. */
+export const Area = ({ label, beside, wrong, value, set, secret = false }: Labelled & { secret?: boolean }) => {
+  const id = useId()
+  const [isOpen, setOpen] = useState(!secret)
+  return (
+    <Box id={id} label={label} wrong={wrong} beside={<>{secret && <Watch isOpen={isOpen} turn={() => setOpen(!isOpen)} of={label} />}{beside}</>}>
+      <textarea
+        id={id}
+        // Firefox 159 goes by this and not by the form when it writes what stands in a field to the disk, to go on with it after a restart
+        autocomplete="off"
+        class={isOpen ? undefined : 'masked'}
+        value={value}
+        onInput={({ currentTarget }) => set(currentTarget.value)}
+      />
+    </Box>
+  )
+}
+
+export const Pick = ({ label, value, set, from, beside }: Omit<Labelled, 'wrong' | 'keyboard'> & { from: (readonly [value: string, name: string])[] }) => {
+  const id = useId()
+  return (
+    <Box id={id} label={label} beside={beside}>
+      <select id={id} value={value} onChange={({ currentTarget }) => set(currentTarget.value)}>
+        {from.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+      </select>
+      <ChevronDown aria-hidden />
+    </Box>
+  )
+}
+
+export const Check = ({ name, isOn, turn }: { name: string, isOn: boolean, turn: () => void }) => (
+  <label class="check"><input type="checkbox" checked={isOn} onChange={turn} />{name}</label>
+)
 
 /** Digits and signs apart from letters, so that nobody takes a 0 for an O. */
 export const Coloured = ({ text }: { text: string }) => (
   <>{text.split(/(\d+|[^\p{L}\p{M}\d\s]+)/u).map((part, at) => (at % 2 ? <i class={/\d/.test(part) ? 'digit' : 'sign'}>{part}</i> : part))}</>
 )
 
-/**
- * A field as high as its text, for what is longer than a line. The text stands behind it once more: there it gets its height, and as a `secret` its
- * colours. Only a note has line breaks.
- */
-export const Text = ({ label, beside, value, set, keyboard = false, secret = false }: Labelled & { secret?: boolean }) => {
+/** What somebody reads or decides before they go on. It ends with `close`. */
+export const Dialog = ({ title, close, children }: { title: string, close: () => void, children: ComponentChildren }) => {
   const id = useId()
-  const field = useKeyboard<HTMLTextAreaElement>(keyboard)
+  const dialog = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    dialog.current!.showModal()
+    return () => dialog.current?.close()
+  }, [])
   return (
-    <div>
-      <div class="label"><label for={id}>{label}</label>{beside}</div>
-      <div class={secret ? 'text secret' : 'text'}>
-        {/* the end keeps the last line open, also when it is empty */}
-        <div aria-hidden="true">{secret ? <Coloured text={value} /> : value}{'\u200b'}</div>
-        <textarea
-          id={id}
-          ref={field}
-          rows={1}
-          // Firefox 159 goes by this and not by the form when it writes what stands in a field to the disk, to go on with it after a restart
-          autocomplete="off"
-          autocapitalize={secret ? 'off' : undefined}
-          autocorrect={secret ? 'off' : undefined}
-          value={value}
-          onKeyDown={(event) => {
-            if (!secret || event.key !== 'Enter' || event.isComposing) return
-            event.preventDefault()
-            event.currentTarget.form?.requestSubmit()
-          }}
-          onInput={({ currentTarget }) => {
-            if (secret) currentTarget.value = currentTarget.value.replace(/[\r\n]/g, '')
-            set(currentTarget.value)
-          }}
-        />
-      </div>
-    </div>
+    <dialog ref={dialog} aria-labelledby={id} closedby="any" onClose={close}>
+      <h2 id={id}>{title}</h2>
+      {children}
+    </dialog>
   )
 }
 
-/** Shows the first or the second of two words, and has room for both. */
-export const Either = ({ words: [first, second], other }: { words: [string, string], other: boolean }) => (
-  <span class="either"><span class={other ? 'away' : ''}>{first}</span><span class={other ? '' : 'away'}>{second}</span></span>
-)
-
-/** `of` is what it copies, for those who only hear the button. */
-export const Copy = ({ text, of }: { text: string, of: string }) => {
-  const [said, say] = useState<'Copied' | 'Not copied'>()
-  useEffect(() => {
-    const timer = said && setTimeout(say, 1500)
-    return () => clearTimeout(timer)
-  }, [said])
-  const copy = () => navigator.clipboard.writeText(text).then(() => say('Copied'), () => say('Not copied'))
-  return (
-    <button type="button" class="quiet" aria-live="polite" onClick={copy}>
-      {said === 'Not copied' ? said : <Either words={['Copy', 'Copied']} other={!!said} />}<span class="unseen"> {of}</span>
-    </button>
-  )
-}
-
-/** One sentence before what cannot be taken back. The keyboard is on the way out. */
-export const Ask = ({ text, button, isReady = true, act, close }: {
-  text: string
+/** One question before what cannot be taken back. The keyboard is on the way out. */
+export const Ask = ({ title, text, button, isReady = true, act, close }: {
+  title: string
+  text?: string
   button: string
   isReady?: boolean
   act: () => Promise<unknown>
   close: () => void
 }) => {
-  const id = useId()
-  const dialog = useRef<HTMLDialogElement>(null)
   const { busy, said, run } = useWork()
-  useLayoutEffect(() => dialog.current!.showModal(), [])
+  const go = async () => {
+    await act()
+    close()
+  }
   return (
-    <dialog ref={dialog} aria-labelledby={id} onClose={close}>
-      <p id={id} class={said && 'refusal'} aria-live="polite">{said ?? text}</p>
+    <Dialog title={title} close={close}>
+      {(said ?? text) && <p class={said && 'refusal'} aria-live="polite">{said ?? text}</p>}
       <div class="two">
-        <button type="button" autofocus onClick={() => dialog.current!.close()}>Cancel</button>
-        <button
-          type="button"
-          class="main"
-          aria-disabled={busy || !isReady}
-          onClick={() =>
-            isReady && run(async () => {
-              await act()
-              dialog.current?.close()
-            })}
-        >
-          {button}
-        </button>
+        <button type="button" class="main" aria-disabled={busy || !isReady} onClick={() => isReady && run(go)}>{button}</button>
+        <button type="button" autofocus onClick={close}>Cancel</button>
       </div>
-    </dialog>
+    </Dialog>
   )
 }
 

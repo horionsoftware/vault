@@ -1,32 +1,36 @@
+import { LockKeyhole, ShieldCheck, Trash2 } from 'lucide-preact'
 import { useEffect, useState } from 'preact/hooks'
 
-import { countOf, type Item, toItem, useHere, whyOf, WORDS } from './here'
+import { type Item, number, toItem, useHere, whyOf, WORDS } from './here'
 import { lineOf } from './line'
 import { Ask, Field, Form, Screen, useWork } from './parts'
 import { back } from './place'
+import { Go } from './settings'
+import { Remove } from './start'
 
-/** Syncs when it shows and each time the person comes back to this window. */
-const useLine = () => {
-  const { host: { vault, signIn, erases }, status, refresh, go } = useHere()
-  const { shared, last } = status
-  const { busy, said, say, run } = useWork()
-  /** Nobody pressed for this one, and it can take half a minute. So it holds no button back. */
+/** Syncs when the vault opens and each time the person comes back to this window. Nobody presses for it, and it can take half a minute. */
+export const useSync = (vault: { sync: () => Promise<unknown> }, isOn: boolean, refresh: () => Promise<void>) => {
   const [syncs, setSyncs] = useState(false)
-
   useEffect(() => {
+    if (!isOn) return
     const sync = async () => {
-      if (!shared || document.visibilityState !== 'visible') return
+      if (document.visibilityState !== 'visible') return
       setSyncs(true)
-      const wrong = await vault.sync().then(() => undefined, () => 'Not saved')
+      await vault.sync().catch(() => {})
       await refresh()
-      say(wrong)
       setSyncs(false)
     }
-    sync()
+    void sync()
     document.addEventListener('visibilitychange', sync)
     return () => document.removeEventListener('visibilitychange', sync)
-  }, [shared])
+  }, [isOn])
+  return syncs
+}
 
+const useLine = () => {
+  const { host: { vault, signIn, erases }, status, syncs, refresh, go } = useHere()
+  const { last } = status
+  const { busy, said, run } = useWork()
   const act = (work: () => Promise<unknown>) => () => run(async () => void (await work().finally(refresh)))
   const connect = act(async () => (await signIn()) && vault.sync())
   const press = {
@@ -41,14 +45,47 @@ const useLine = () => {
   return { text: said ?? text, button, press: press[does], connect, busy }
 }
 
-/** `said` stands there instead when something else went wrong. */
-export const Line = ({ said }: { said?: string }) => {
+/** Over the list, only while the person has to do something about it. */
+export const Line = () => {
+  const { host: { erases }, status: { shared } } = useHere()
   const { text, button, press, busy } = useLine()
+  if (!button || !(shared || erases)) return null
   return (
-    <footer class="line">
-      <span role="status">{said ?? text}</span>
-      {button && <button type="button" class="quiet" aria-disabled={busy} onClick={press}>{button}</button>}
-    </footer>
+    <div class="line">
+      <span role="status">{text}</span>
+      <button type="button" class="quiet" aria-disabled={busy} onClick={() => void press()}>{button}</button>
+    </div>
+  )
+}
+
+export const Account = () => {
+  const { host: { vault }, status: { shared }, refresh, ask, say } = useHere()
+  const { text, button, press, busy } = useLine()
+  const { run } = useWork()
+  const lock = () => run(async () => {
+    await vault.lock()
+    await refresh()
+  })
+  const sync = () => run(async () => {
+    await vault.sync()
+    await refresh()
+    say('Synced')
+  })
+  return (
+    <Screen title="Account" back={() => back()}>
+      <div class="stack">
+        <div class="card">
+          <div><span class="label">FKN</span><div role="status">{text}</div></div>
+          {button ? <button type="button" class="main" aria-disabled={busy} onClick={() => void press()}>{button}</button>
+            : shared && <button type="button" aria-disabled={busy} onClick={() => void sync()}>Sync now</button>}
+        </div>
+        <ul class="lines">
+          <Go icon={ShieldCheck} to="settings/security">Account security</Go>
+          <li><button type="button" onClick={() => void lock()}><LockKeyhole aria-hidden /><b>Lock now</b></button></li>
+          <li><button type="button" class="danger" onClick={() => void ask((close) => <Remove close={close} />)}><Trash2 aria-hidden /><b>Remove from this device</b></button></li>
+        </ul>
+      </div>
+    </Screen>
   )
 }
 
@@ -60,10 +97,10 @@ export const Sync = () => {
   const { text, button, press, connect, busy } = useLine()
   const [name, act] = button === 'Sync' ? ['Sign in to FKN', connect] : [button, press]
   return (
-    <Screen title="Sync" back={back}>
+    <Screen title="Sync" back={() => back()}>
       <div class="stack">
         <p role="status">{text || WORDS.empty}</p>
-        {name && <button type="button" class="main" aria-disabled={busy} onClick={act}>{name}</button>}
+        {name && <button type="button" class="main" aria-disabled={busy} onClick={() => void act()}>{name}</button>}
         {shared && <a class="button" href={RECOVERY} target="_blank" rel="noreferrer">Save a recovery code for FKN</a>}
         <button type="button" class={name ? undefined : 'main'} onClick={() => back()}>{shared ? 'Done' : 'Not now'}</button>
       </div>
@@ -73,57 +110,59 @@ export const Sync = () => {
 
 /** Another vault is in the account. Whoever made it can read all that comes into it, so the person sees what is there before they add theirs. */
 export const Other = () => {
-  const { host: { vault }, status, refresh, go } = useHere()
+  const { host: { vault }, status, refresh, go, ask } = useHere()
   const [password, setPassword] = useState('')
   const [found, setFound] = useState<{ version: string, items: Item[] }>()
-  const [replaces, setReplaces] = useState(false)
   const look = async () => {
-    const { version, logins } = await vault.other(password)
-    setFound({ version, items: logins.filter(({ deleted }) => !deleted).map(toItem) })
+    const { version, list } = await vault.other(password)
+    setFound({ version, items: list.filter(({ deleted }) => !deleted).map(toItem) })
   }
   const done = async () => {
     await refresh()
     go('', true)
   }
+  const replace = () => ask((close) => (
+    <Ask
+      title="Replace the other vault?"
+      text="It will be gone."
+      button="Replace it"
+      act={async () => {
+        // without a version it would only look again
+        await vault.replace(found?.version ?? (status.last?.state === 'other' ? status.last.version : undefined))
+        await done()
+      }}
+      close={close}
+    />
+  ))
   return (
-    <Screen title="Another vault" back={back}>
-      {!found && (
-        <Form button="Open" send={look}>
-          <Field label="Its main password" type="password" autocomplete="current-password" value={password} set={setPassword} keyboard />
-        </Form>
-      )}
-      {found && (
-        <Form
-          button="Put both together"
-          send={async () => {
-            try {
-              await vault.join(password, found.version)
-            } catch (error) {
-              if (whyOf(error) !== 'other') throw error
-              await look()
-              return 'It was just changed'
-            }
-            await done()
-          }}
-        >
-          <p>{countOf(found.items)}</p>
-          <ul class="names">{found.items.map(({ id, name }) => <li key={id}>{name}</li>)}</ul>
-          <p>Then its main password opens both.</p>
-        </Form>
-      )}
-      <div class="stack"><button type="button" onClick={() => setReplaces(true)}>Replace it</button></div>
-      {replaces && (
-        <Ask
-          text="The other vault will be gone."
-          button="Replace it"
-          act={async () => {
-            // without a version it would only look again
-            await vault.replace(found?.version ?? (status.last?.state === 'other' ? status.last.version : undefined))
-            await done()
-          }}
-          close={() => setReplaces(false)}
-        />
-      )}
+    <Screen title="Another vault" back={() => back()}>
+      <div class="stack">
+        {!found && (
+          <Form button="Open" send={look}>
+            <Field label="Its main password" type="password" autocomplete="current-password" value={password} set={setPassword} keyboard />
+          </Form>
+        )}
+        {found && (
+          <Form
+            button="Put both together"
+            send={async () => {
+              try {
+                await vault.join(password, found.version)
+              } catch (error) {
+                if (whyOf(error) !== 'other') throw error
+                await look()
+                return 'It was just changed'
+              }
+              await done()
+            }}
+          >
+            <p>{number(found.items.length, 'item')}</p>
+            <ul class="names">{found.items.map(({ id, name }) => <li key={id}>{name}</li>)}</ul>
+            <p>Then its main password opens both.</p>
+          </Form>
+        )}
+        <button type="button" onClick={() => void replace()}>Replace it</button>
+      </div>
     </Screen>
   )
 }

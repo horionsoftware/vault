@@ -2,7 +2,7 @@
 import { render } from 'preact'
 
 import { App } from '../../../src/screens/app'
-import type { Draft, Host, Page, Settings } from '../../../src/screens/host'
+import { type Draft, type Host, type Page, type Settings, SETTINGS } from '../../../src/screens/host'
 import { alone, store } from '../../../src/vault/disk'
 import { startVault, type Vault } from '../../../src/vault/vault'
 import { reach, signIn } from './fkn'
@@ -17,23 +17,19 @@ const session = <T,>(name: string) => ({
 const key = session<string>('key')
 const settings = session<Settings>('settings')
 const draft = session<Draft>('draft')
-const DEFAULT: Settings = { icon: true, offers: true, never: ['https://news.example'] }
+const DEFAULT: Settings = { ...SETTINGS, never: ['https://news.example'] }
 
 const asked = new URLSearchParams(location.search)
 const origin = asked.get('page') ?? 'https://shop.example'
 const owner = (address: string) => new URL(address).host.split('.').slice(-2).join('.')
 const page: Page = {
-  origin,
-  kinds: (asked.get('kinds') ?? 'username password').split(' ').filter(Boolean) as Page['kinds'],
+  href: new URL(origin).href,
+  kinds: (asked.get('kinds') ?? 'username password').split(' ').filter(Boolean),
   isNear: (address) => owner(address) === owner(origin),
   fill: async (...given) => {
     standIn.calls.push(['fill', ...given])
     return standIn.fills
   },
-  decline: async (never) => void standIn.calls.push(['decline', never]),
-  ...(asked.has('offer') && { offer: asked.get('offer') ?
-    { id: asked.get('offer')!, fields: { password: 'q8Xw-new-3Lm!' } } :
-    { id: 'offered', fields: { name: new URL(origin).host, username: 'ada', password: 'q8Xw-new-3Lm!', [`site ${origin}`]: true } } }),
 }
 
 const extension = (): Host => ({
@@ -48,7 +44,12 @@ const extension = (): Host => ({
     write: async (change) => settings.write({ ...DEFAULT, ...(await settings.read()), ...change }),
   },
   draft: { read: async () => (vault.key() && (await draft.read())) || undefined, write: draft.write },
-  ...(asked.has('popup') && { page: asked.has('alone') ? undefined : page, openTab: async (place) => void standIn.calls.push(['openTab', place]) }),
+  shortcut: { read: async () => 'Ctrl+Shift+L', change: async () => void standIn.calls.push(['change']) },
+  ...(asked.has('popup') && {
+    page: asked.has('alone') ? undefined : page,
+    openTab: async (place) => void standIn.calls.push(['openTab', place]),
+    popOut: async (place) => void standIn.calls.push(['popOut', place]),
+  }),
   ...(asked.has('tab') && {
     steps: async () => standIn.steps.map((name) => ({
       name,

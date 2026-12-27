@@ -1,130 +1,262 @@
+import { Bell, ChevronRight, Download, FileLock2, FolderClosed, Info, LockKeyhole, type LucideIcon, Palette, RotateCcw, ShieldCheck, TextCursorInput, Trash2, Upload, Vault as Safe } from 'lucide-preact'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 
+import { version } from '../../package.json'
 import { toBitwarden } from '../vault/bitwarden'
+import { type Rule, RULES } from '../vault/entry'
 import type { Bytes } from '../vault/file'
 import { readExport } from '../vault/import'
 import type { Fields } from '../vault/items'
-import { countOf, FILE_WORDS, type Item, useHere, whyOf } from './here'
+import { RULE_NAMES } from './edit'
+import { useDelete } from './fill'
+import { FILE_WORDS, type Item, number, useHere, whyOf } from './here'
 import type { Host, Settings as Choices } from './host'
-import { lineOf } from './line'
-import { Ask, Choose, download, Field, Form, Icon, Refusal, Screen, useWork } from './parts'
+import { Face } from './kinds'
+import { Ask, Check, Choose, Corner, download, Field, Form, Pick, Press, Refusal, Screen, useAct, useWork } from './parts'
 import { forgetPasskey, makePasskey } from './passkey'
 import { back } from './place'
 import { NewPassword, Remove } from './start'
 
 /** Such as `2026-12-22`, which is how Sweden writes a day. */
 const today = () => new Date().toLocaleDateString('sv')
-const up = () => back('settings')
 
-const Go = ({ to, children }: { to: string, children: ComponentChildren }) => {
+export const Go = ({ icon: Icon, to, children }: { icon?: LucideIcon, to: string, children: ComponentChildren }) => {
   const { go } = useHere()
-  return <li><button type="button" onClick={() => go(to)}>{children}<Icon of="next" /></button></li>
+  return <li><button type="button" onClick={() => go(to)}>{Icon && <Icon aria-hidden />}<b>{children}</b><ChevronRight aria-hidden /></button></li>
 }
 
-const Switch = ({ name, isOn, turn }: { name: string, isOn: boolean, turn: () => void }) => (
-  <li><label>{name}<input type="checkbox" role="switch" checked={isOn} onChange={turn} /></label></li>
-)
-
 export const Settings = () => {
-  const { host, status, items, refresh } = useHere()
-  const { vault, steps } = host
-  const { said, run } = useWork()
-  // apart from the rest, since the browser can ask for minutes, and the vault has to lock meanwhile
-  const passkey = useWork()
-  const [choices, setChoices] = useState<Choices>()
-  const [asks, setAsks] = useState<'export' | 'remove'>()
-  const read = async () => setChoices(await host.settings.read())
-  useEffect(() => void read(), [])
-  if (!choices) return <Screen title="Settings" back={back}>{null}</Screen>
+  const { host: { shortcut } } = useHere()
+  return (
+    <Screen title="Settings" beside={<Corner place="settings" />}>
+      <ul class="lines">
+        <Go icon={ShieldCheck} to="settings/security">Account security</Go>
+        <Go icon={TextCursorInput} to="settings/autofill">Autofill</Go>
+        {shortcut && <Go icon={Bell} to="settings/notifications">Notifications</Go>}
+        <Go icon={Safe} to="settings/vault">Vault</Go>
+        <Go icon={Palette} to="settings/appearance">Appearance</Go>
+        <Go icon={Info} to="settings/about">About</Go>
+      </ul>
+    </Screen>
+  )
+}
 
-  const write = (change: Partial<Choices>) => run(() => host.settings.write(change).finally(read))
-  const save = async () => download(`vault-${today()}.vault`, (await vault.backup())!)
-  const lock = async () => {
-    await vault.lock()
-    await refresh()
-  }
+const Inner = ({ title, children }: { title: string, children: ComponentChildren }) => (
+  <Screen title={title} back={() => back('settings')}><div class="stack">{children}</div></Screen>
+)
+/** A choice that is on or off. */
+const Turn = ({ name, of }: { name: string, of: keyof { [Name in keyof Choices as Choices[Name] extends boolean ? Name : never]: true } }) => {
+  const { settings, choose } = useHere()
+  return <Check name={name} isOn={settings[of]} turn={() => void choose({ [of]: !settings[of] })} />
+}
+/** One out of a few numbers, or none. */
+const Number_ = ({ label, of, none, from }: { label: string, of: 'lockAfter' | 'clear', none: string, from: [number, string][] }) => {
+  const { settings, choose } = useHere()
+  return (
+    <Pick
+      label={label}
+      value={String(settings[of] ?? '')}
+      set={(value) => void choose({ [of]: value ? Number(value) : undefined })}
+      from={[...from.map(([value, name]) => [String(value), name] as const), ['', none]]}
+    />
+  )
+}
+
+export const Security = () => {
+  const { host, status, refresh, ask } = useHere()
+  const { vault, openTab, shortcut } = host
+  const act = useAct()
   const turnPasskey = async () => {
     if (status.passkey) {
       await vault.dropPasskey()
       forgetPasskey(status.passkey.id)
     } else {
       const made = await makePasskey()
-      if (made === 'cannot') return 'This passkey cannot open the vault. Try another one.'
+      if (made === 'cannot') return 'This passkey cannot open the vault'
       if (made) await vault.keepPasskey(made)
     }
     await refresh()
   }
+  return (
+    <Inner title="Account security">
+      <div class="card">
+        {/* the browser closes a popup when it asks for a passkey */}
+        <Check name="Unlock with a passkey" isOn={!!status.passkey} turn={() => void (openTab && !status.passkey ? openTab('#settings/security') : act(turnPasskey))} />
+        <Number_
+          label="Lock after"
+          of="lockAfter"
+          none={shortcut ? 'Browser closes' : 'Vault closes'}
+          from={[[1, '1 minute'], [5, '5 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [240, '4 hours']]}
+        />
+      </div>
+      <ul class="lines">
+        <Go icon={LockKeyhole} to="password">Main password</Go>
+        <Go icon={RotateCcw} to="sync">Sync</Go>
+        <li><button type="button" class="danger" onClick={() => void ask((close) => <Remove close={close} />)}><Trash2 aria-hidden /><b>Remove from this device</b></button></li>
+      </ul>
+    </Inner>
+  )
+}
+
+/** Sites that are left out of something. */
+const Sites = ({ name, of }: { name: string, of: 'never' | 'blocked' }) => {
+  const { settings, choose } = useHere()
+  const [site, setSite] = useState('')
+  const add = async () => {
+    const url = URL.parse(site.includes('://') ? site : `https://${site}`)
+    if (!url) return 'Not a website'
+    await choose({ [of]: [...new Set([...settings[of], of === 'never' ? url.origin : url.hostname])] })
+    setSite('')
+  }
+  return (
+    <section class="part">
+      <div class="heading"><h2>{name}</h2></div>
+      <ul class="lines">
+        {settings[of].map((one) => (
+          <li key={one}>
+            <div>{one.replace(/^https?:\/\//, '')}</div>
+            <Press icon={Trash2} label="Remove" of={one} class="icon danger" onClick={() => void choose({ [of]: settings[of].filter((other) => other !== one) })} />
+          </li>
+        ))}
+      </ul>
+      <Form button="Add" send={add}><Field label="Website" inputmode="url" autocapitalize="off" value={site} set={setSite} /></Form>
+    </section>
+  )
+}
+
+export const Autofill = () => {
+  const { host: { shortcut }, settings, choose } = useHere()
+  const act = useAct()
+  const [keys, setKeys] = useState<string>()
+  useEffect(() => void shortcut?.read().then(setKeys), [])
+  return (
+    <Inner title="Autofill">
+      {shortcut && (
+        <div class="card">
+          <Pick
+            label="In the fields of a page"
+            value={settings.menu}
+            set={(menu) => void choose({ menu: menu as Choices['menu'] })}
+            from={[['menu', 'Suggestions'], ['icon', 'Suggestions after a press on the icon'], ['nothing', 'Nothing']]}
+          />
+          <div>
+            <Turn name="Suggest cards" of="cards" />
+            <Turn name="Suggest identities" of="identities" />
+          </div>
+        </div>
+      )}
+      {shortcut && (
+        <div class="card">
+          <div class="value">
+            <div><span class="label">Keyboard shortcut</span><span>{keys || 'Not set'}</span></div>
+            {shortcut.change && <button type="button" onClick={() => void act(shortcut.change!)}>Change</button>}
+          </div>
+          <div>
+            <Turn name="Show in the right-click menu" of="rightClick" />
+            <Turn name="Copy the verification code after a fill" of="copyCode" />
+          </div>
+          <Number_
+            label="Clear the clipboard"
+            of="clear"
+            none="Never"
+            from={[[10, 'After 10 seconds'], [20, 'After 20 seconds'], [30, 'After 30 seconds'], [60, 'After 1 minute'], [120, 'After 2 minutes'], [300, 'After 5 minutes']]}
+          />
+        </div>
+      )}
+      <div class="card">
+        <Pick label="Default match detection" value={settings.rule} set={(rule) => void choose({ rule: rule as Rule })} from={RULES.map((rule) => [rule, RULE_NAMES[rule]] as const)} />
+      </div>
+      {shortcut && <Sites name="Blocked websites" of="blocked" />}
+    </Inner>
+  )
+}
+
+export const Notifications = () => (
+  <Inner title="Notifications">
+    <div class="card">
+      <div>
+        <Turn name="Ask to save a new login" of="offers" />
+        <Turn name="Ask to update a login" of="updates" />
+      </div>
+    </div>
+    <Sites name="Excluded websites" of="never" />
+  </Inner>
+)
+
+export const Appearance = () => {
+  const { host: { iconOf, shortcut }, settings, choose } = useHere()
+  return (
+    <Inner title="Appearance">
+      <div class="card">
+        <Pick
+          label="Theme"
+          value={settings.theme ?? ''}
+          set={(theme) => void choose({ theme: (theme || undefined) as Choices['theme'] })}
+          from={[['', 'System'], ['light', 'Light'], ['dark', 'Dark']]}
+        />
+        {iconOf && <Turn name="Website icons" of="icons" />}
+        {shortcut && <Turn name="Number of suggestions on the button" of="count" />}
+      </div>
+    </Inner>
+  )
+}
+
+export const About = () => (
+  <Inner title="About">
+    <div class="card"><div><span class="label">Version</span><div>{version}</div></div></div>
+    <ul class="lines">
+      {[['Privacy', 'https://vault.fkn.app/privacy/'], ['Source code', 'https://github.com/horionsoftware/vault']].map(([name, to]) => (
+        <li key={to}><a href={to} target="_blank" rel="noreferrer"><b>{name}</b><ChevronRight aria-hidden /></a></li>
+      ))}
+    </ul>
+  </Inner>
+)
+
+export const Kept = () => {
+  const { host: { vault }, items } = useHere()
+  const act = useAct()
+  const save = () => act(async () => download(`vault-${today()}.vault`, (await vault.backup())!))
   const deleted = items.filter(({ deleted }) => deleted).length
   return (
-    <Screen title="Settings" back={back} said={passkey.said ?? said}>
-      <ul class="settings">
-        <Go to="sync">Sync<span>{lineOf(status).text}</span></Go>
-        <Go to="password">Main password</Go>
-        <Switch name="Unlock with a passkey" isOn={!!status.passkey} turn={() => passkey.run(turnPasskey)} />
-        <li>
-          <label>
-            Lock after
-            <select
-              value={choices.lockAfter ?? ''}
-              onChange={({ currentTarget: { value } }) => write({ lockAfter: value ? Number(value) : undefined })}
-            >
-              <option value="">{steps ? 'Browser closes' : 'Vault closes'}</option>
-              <option value="15">15 minutes</option>
-              <option value="60">1 hour</option>
-              <option value="240">4 hours</option>
-            </select>
-            <Icon of="next" />
-          </label>
-        </li>
-        <li><button type="button" onClick={() => run(lock)}>Lock now</button></li>
-        {steps && (
-          <>
-            <Switch name="Icon in login fields" isOn={choices.icon} turn={() => write({ icon: !choices.icon })} />
-            <Switch name="Offer to save" isOn={choices.offers} turn={() => write({ offers: !choices.offers })} />
-            {choices.never.map((site) => {
-              const name = site.replace(/^https?:\/\//, '')
-              const remove = () => write({ never: choices.never.filter((other) => other !== site) })
-              return (
-                <li key={site}>
-                  <div>Never on {name}</div>
-                  <button type="button" class="quiet" onClick={remove}>Remove<span class="unseen"> {name}</span></button>
-                </li>
-              )
-            })}
-          </>
-        )}
+    <Inner title="Vault">
+      <ul class="lines">
+        <Go icon={FolderClosed} to="folders">Folders</Go>
+        <Go icon={Download} to="import">Import</Go>
+        <Go icon={Upload} to="export">Export</Go>
+        <li><button type="button" onClick={() => void save()}><FileLock2 aria-hidden /><b>Save a backup</b></button></li>
+        <Go icon={Trash2} to="trash">Trash{deleted > 0 && ` (${deleted})`}</Go>
       </ul>
-      <ul class="settings">
-        <Go to="import">Import</Go>
-        <li><button type="button" onClick={() => setAsks('export')}>Export</button></li>
-        <li><button type="button" onClick={() => run(save)}>Save a backup</button></li>
-        <Go to="deleted">Deleted{deleted > 0 && <span>{deleted}</span>}</Go>
-        <li><button type="button" onClick={() => setAsks('remove')}>Remove from this device</button></li>
-      </ul>
-      {asks === 'export' && (
-        <Ask
-          text="This file is not locked."
-          button="Export"
-          act={async () => download(`vault-${today()}.json`, toBitwarden(await vault.list()))}
-          close={() => setAsks(undefined)}
-        />
-      )}
-      {asks === 'remove' && <Remove close={() => setAsks(undefined)} />}
+    </Inner>
+  )
+}
+
+export const Export = () => {
+  const { host: { vault }, folders } = useHere()
+  const save = async () => {
+    download(`vault-${today()}.json`, toBitwarden(await vault.list(), folders))
+    back('settings/vault')
+  }
+  return (
+    <Screen title="Export" back={() => back('settings/vault')}>
+      <Form button="Export" send={save}><p>This file is not locked.</p></Form>
     </Screen>
   )
 }
 
 export const MainPassword = () => {
-  const { host: { vault }, refresh } = useHere()
+  const { host: { vault }, refresh, say } = useHere()
+  const up = () => back('settings/security')
   const save = async (password: string) => {
     await vault.changePassword(password)
     await refresh()
+    say('Main password changed')
     up()
   }
   return <Screen title="Main password" back={up}><NewPassword button="Save" save={save} /></Screen>
 }
 
+const isLogin = (fields: Fields) => !fields.kind
 export const Import = () => {
   const { host: { vault }, refresh } = useHere()
   const { said, run } = useWork(FILE_WORDS)
@@ -133,6 +265,7 @@ export const Import = () => {
   const [password, setPassword] = useState('')
   const [found, setFound] = useState<Record<string, Fields> | 'backup'>()
   const [isDone, setDone] = useState(false)
+  const up = () => back('settings/vault')
 
   const open = async (file: Bytes, password?: string) => {
     setFile(file)
@@ -170,11 +303,11 @@ export const Import = () => {
       ) : found || asks ? (
         <Form button={found ? 'Import' : 'Open'} words={FILE_WORDS} send={found ? take : () => open(file!, password)}>
           {asks && <Field label="Its password" type="password" autocomplete="current-password" value={password} set={setPassword} keyboard />}
-          {found && !asks && <p>{found === 'backup' ? 'A backup' : countOf(Object.values(found).map((fields) => ({ fields })))}</p>}
+          {found && !asks && <p>{found === 'backup' ? 'A backup' : number(Object.values(found).filter(isLogin).length, 'item')}</p>}
         </Form>
       ) : (
         <div class="stack">
-          <Choose button="Choose a file" take={(file) => run(() => open(file))} />
+          <Choose button="Choose a file" take={(file) => void run(() => open(file))} />
           <Refusal>{said}</Refusal>
         </div>
       )}
@@ -182,29 +315,46 @@ export const Import = () => {
   )
 }
 
-export const Deleted = () => {
-  const { host: { vault }, items, refresh } = useHere()
-  const { said, run } = useWork()
-  const [erases, setErases] = useState<Item>()
+export const Trash = () => {
+  const { host: { vault }, items, refresh, go, ask, say } = useHere()
+  const act = useAct()
+  const remove = useDelete()
   const deleted = items.filter(({ deleted }) => deleted)
-  const change = async (work: Promise<unknown>) => {
-    await work
+  const restore = ({ id }: Item) => act(async () => {
+    await vault.restore(id)
     await refresh()
-  }
-  const restore = (id: string) => run(() => change(vault.restore(id)))
+    say('Restored')
+  })
+  const empty = () => ask((close) => (
+    <Ask
+      title={`Delete ${number(deleted.length, 'item')} forever?`}
+      button="Delete"
+      act={async () => {
+        for (const { id } of deleted) await vault.erase(id)
+        await refresh()
+      }}
+      close={close}
+    />
+  ))
   return (
-    <Screen title="Deleted" back={up} said={said}>
-      {!deleted.length && <p class="none">Nothing deleted</p>}
-      <ul>
+    <Screen
+      title="Trash"
+      back={() => back('settings/vault')}
+      foot={deleted.length > 0 && <button type="button" class="danger" onClick={() => void empty()}>Empty the trash</button>}
+    >
+      {!deleted.length && <p class="none">Nothing in the trash</p>}
+      <ul class="rows">
         {deleted.map((item) => (
           <li key={item.id}>
-            <div class="row"><b>{item.name}</b><span>{item.login.username}</span></div>
-            <button type="button" class="quiet" onClick={() => restore(item.id)}>Restore<span class="unseen"> {item.name}</span></button>
-            <button type="button" class="quiet" onClick={() => setErases(item)}>Erase<span class="unseen"> {item.name}</span></button>
+            <button type="button" class="row" onClick={() => go(`item/${item.id}`)}>
+              <Face item={item} />
+              <span><b>{item.name}</b>{item.detail && <small>{item.detail}</small>}</span>
+            </button>
+            <Press icon={RotateCcw} label="Restore" of={item.name} onClick={() => void restore(item)} />
+            <Press icon={Trash2} label="Delete" of={item.name} class="icon danger" onClick={() => void remove(item)} />
           </li>
         ))}
       </ul>
-      {erases && <Ask text="This cannot be undone." button="Erase" act={() => change(vault.erase(erases.id))} close={() => setErases(undefined)} />}
     </Screen>
   )
 }
@@ -216,21 +366,21 @@ export const Ready = () => {
   const [steps, setSteps] = useState<Awaited<ReturnType<NonNullable<Host['steps']>>>>([])
   // some of them are done in the browser's own windows, which tell nobody
   useEffect(() => {
-    const look = () => host.steps?.().then(setSteps)
+    const look = () => void host.steps?.().then(setSteps)
     look()
     const timer = setInterval(look, 1000)
     return () => clearInterval(timer)
   }, [])
   return (
     <Screen title="Vault">
-      <ul class="settings">
-        {steps.map(({ name, start }) => (
-          <li key={name}>{start ? <button type="button" onClick={() => run(start)}>{name}<Icon of="next" /></button> : <div>{name}</div>}</li>
-        ))}
-        <Go to="import">Import</Go>
-        {!status.shared && <Go to="sync">Sync</Go>}
-      </ul>
       <div class="stack">
+        <ul class="lines">
+          {steps.map(({ name, start }) => (
+            <li key={name}>{start ? <button type="button" onClick={() => void run(start)}><b>{name}</b><ChevronRight aria-hidden /></button> : <div><b>{name}</b></div>}</li>
+          ))}
+          <Go to="import">Import</Go>
+          {!status.shared && <Go to="sync">Sync</Go>}
+        </ul>
         <Refusal>{said}</Refusal>
         <button type="button" class="main" onClick={() => go('')}>Done</button>
       </div>

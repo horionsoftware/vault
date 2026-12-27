@@ -156,6 +156,15 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
       return isThere(item) && !item.kind ? [{ id, deleted: deleted === true, fields: renewed(fields) }] : []
     })
 
+  /** A file counts in seconds. */
+  const timeOf = (at: number) => (at < 1e11 ? at * 1000 : at)
+  const earlierIn = ({ deleted: _, ...item }: Item = {}) =>
+    Object.entries(item).flatMap(([field, all]) => {
+      const writes = left(all)
+      const others = writes.filter(([, , value], at) => at && value !== null && !equal(value, writes[at - 1]![2]))
+      return others.map(([at, , value]) => ({ field, value, at: timeOf(at) }))
+    }).sort((one, other) => other.at - one.at)
+
   const memoryOf = async ({ memory }: Kept, own: Bytes): Promise<Memory> =>
     ({ used: {}, choices: CHOICES, made: [], ...(memory && JSON.parse(new TextDecoder().decode(await unlockKey(memory, own)))) })
   const rememberWith = (work: (memory: Memory) => Partial<Memory>) =>
@@ -278,14 +287,12 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
     keepMade: (value: string) => rememberWith(({ made }) => ({ made: [{ value, at: Date.now() }, ...made].slice(0, REMEMBERED) })),
 
     /** What the fields of an item held before, the newest first, also those that were taken away. */
-    earlier: async (id: string) => {
-      const { deleted: _, ...item } = (await opened(await store.read())).items[id] ?? {}
-      const before = Object.entries(item).flatMap(([field, all]) => {
-        const writes = left(all)
-        const others = writes.filter(([, , value], at) => at && value !== null && !equal(value, writes[at - 1]![2]))
-        return others.map(([at, , value]) => ({ field, value, at: at < 1e11 ? at * 1000 : at }))
-      })
-      return before.sort((one, other) => other.at - one.at)
+    earlier: async (id: string) => earlierIn((await opened(await store.read())).items[id]),
+    /** When it was made and last changed, and how many values it held before. */
+    dates: async (id: string) => {
+      const item = (await opened(await store.read())).items[id] ?? {}
+      const all = Object.values(item).flat().map(([at]) => timeOf(at))
+      return { created: Math.min(...all), edited: Math.max(...all), before: earlierIn(item).length }
     },
     /**
      * `fields` are those that the person changed: a whole form would turn back what came in from another device meanwhile. The caller makes the id of a new

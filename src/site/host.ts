@@ -1,4 +1,4 @@
-import type { Draft, Host, Settings } from '../screens/host'
+import { type Draft, type Host, type Settings, SETTINGS } from '../screens/host'
 import type { Kept, Store } from '../vault/device'
 import { alone, store } from '../vault/disk'
 import { equal } from '../vault/items'
@@ -32,7 +32,7 @@ const told: Store = {
 
 const vault = startVault(told, alone, reach)
 
-const read = (): Settings => ({ icon: false, offers: false, never: [], ...JSON.parse(localStorage.getItem('settings') ?? '{}') })
+const read = (): Settings => ({ ...SETTINGS, ...JSON.parse(localStorage.getItem('settings') ?? '{}') })
 
 let used = Date.now()
 const lockLater = () => {

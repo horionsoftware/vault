@@ -1,150 +1,283 @@
+import { ChevronDown, Copy, EllipsisVertical, ExternalLink, FolderClosed, List as Lines, Plus, Search, SlidersHorizontal, X } from 'lucide-preact'
+import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 
-import { newId } from '../vault/login'
-import { useFill } from './fill'
-import { type Item, plain, useHere } from './here'
-import { Copy, Icon } from './parts'
+import { newId, toEntry } from '../vault/entry'
+import type { Fields } from '../vault/items'
+import { hostOf } from '../vault/tidy'
+import { useConfirm, useCopyOf, useDelete, useFill } from './fill'
+import { FolderName } from './folders'
+import { type Item, order, plain, useHere } from './here'
+import { copiesOf, Face, TYPES, typeOf, websiteOf } from './kinds'
+import { Choice, Corner, Menu, Press, Title, useAct } from './parts'
 import { Line } from './sync'
 
 /** More than any screen shows. The next ones come when somebody scrolls that far. All 3,000 at once would hold up a letter in the search for 0.2 s. */
-export const ROWS = 100
+const ROWS = 100
 
-const GROUPS = ['here', 'near', 'other'] as const
+/** Opens the form of a new item, or goes on with one that was left unfinished here. */
+export const useAdd = () => {
+  const { host: { page }, items, draft, keep, go } = useHere()
+  return async (type: string, from?: Fields) => {
+    const origin = page && new URL(page.href).origin
+    const left = draft.findLast((one) => !from && one.after.type === type && one.origin === origin && !items.some(({ id }) => id === one.id))
+    const id = left?.id ?? newId()
+    if (!left) {
+      const entry = toEntry({ type, ...from })
+      const start = from || type !== 'login' ? entry : { ...entry, name: page && hostOf(page.href), sites: [{ address: origin ?? '' }] }
+      await keep(id, { id, before: start, after: start, origin })
+    }
+    go(`edit/${id}`)
+  }
+}
 
-export const List = () => {
-  const { host: { page }, items, list, draft, go } = useHere()
-  const { group, fits, fill } = useFill()
-  const [{ query, rows }, show] = useState(list.current)
-  const [said, say] = useState<string>()
+export const List = ({ isAway }: { isAway: boolean }) => {
+  const { host: { page }, items, folders, settings, choose, ask, go } = useHere()
+  const { group, canFill } = useFill()
+  const confirm = useConfirm()
+  const add = useAdd()
+  const [query, setQuery] = useState('')
+  const [folder, setFolder] = useState<string>()
+  const [type, setType] = useState<string>()
+  const [hasChips, setChips] = useState(true)
+  const [rows, setRows] = useState(ROWS)
   const search = useRef<HTMLInputElement>(null)
-  const main = useRef<HTMLElement>(null)
-  const change = (to: Partial<typeof list.current>) => show((list.current = { ...list.current, ...to }))
+  const body = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
-    main.current!.scrollTop = list.current.top
     // on a phone that would put a keyboard over half of the list
-    if (!matchMedia('(hover: hover)').matches) return
+    if (isAway || !matchMedia('(hover: hover)').matches) return
     search.current!.focus()
     search.current!.select()
-  }, [])
+  }, [isAway])
+  useLayoutEffect(() => {
+    body.current!.scrollTop = 0
+    setRows(ROWS)
+  }, [query, folder, type])
 
-  const all = useMemo(() => items.filter(({ deleted }) => !deleted).map((item) => ({ item, group: group(item.login) })), [items])
-  const start = plain(query)
-  const words = start.split(/\s+/)
-  const found = all.filter(({ item }) => words.every((word) => item.text.includes(word)))
-  // a name that begins like that is meant more often than one with it in the middle
-  const sorted = GROUPS.flatMap((one) =>
-    [true, false].flatMap((first) => found.filter(({ item, group }) => group === one && item.text.startsWith(start) === first)),
-  )
-  const shown = sorted.slice(0, rows)
-  /** What Enter takes from the search: nothing of another address, and nothing that nobody asked for. */
-  const chosen = shown[0]?.group === 'here' || (query && shown[0]?.group === 'other') ? shown[0].item : undefined
+  const { cards, identities, closed } = settings
+  const all = useMemo(() => items.filter(({ deleted }) => !deleted), [items])
+  const words = plain(query).trim().split(/\s+/)
+  const isFiltered = folder !== undefined || type !== undefined
+  const found = all.filter(({ entry, text }) =>
+    (folder === undefined || (entry.folder ?? '') === folder) && (type === undefined || entry.type === type) && words.every((word) => text.includes(word)))
 
-  const press = async ({ id, login, fields }: Item) => {
-    if (!fits(login)) go(`login/${id}`)
-    else if (!(await fill(id, login, fields))) say('Not filled')
-  }
-
-  /** Goes on with a new login that was left unfinished here. */
-  const add = () => {
-    const left = draft.findLast(({ id, origin }) => origin === page?.origin && !items.some((item) => item.id === id))
-    go(`edit/${left?.id ?? newId()}`)
-  }
+  const suggested = useMemo(() => {
+    const isWanted = ({ entry }: Item) => canFill(entry) && (entry.type === 'card' ? cards : entry.type === 'identity' ? identities : group(entry) !== 'other')
+    // first the exact address, then what was used last
+    const place = ({ entry }: Item) => ['here', 'near'].indexOf(group(entry))
+    return all.filter(isWanted).sort((one, other) => place(one) - place(other) || other.used - one.used || order(one.name, other.name))
+  }, [all, page, settings])
+  const suggestions = suggested.filter((item) => found.includes(item))
+  const favourites = found.filter((item) => item.entry.favourite && !suggestions.includes(item))
+  /** What Enter in the search opens. */
+  const chosen = query ? found[0] : undefined
+  const open = async ({ id, entry }: Item) => (await confirm(entry)) && go(`item/${id}`)
 
   /** The arrows move through the rows, and what somebody types always goes to the search. */
   const walk = (event: KeyboardEvent) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
-    if (event.isComposing) return
+    if (event.isComposing || (event.target as Element).closest('[popover], select')) return
     if (step) {
       event.preventDefault()
-      const lines = [...main.current!.querySelectorAll('li')]
-      const at = lines.findIndex((line) => line.contains(document.activeElement))
+      const lines = [...body.current!.querySelectorAll<HTMLElement>('li > .row')].filter((line) => line.checkVisibility())
+      const at = lines.findIndex((line) => line.parentElement!.contains(document.activeElement))
       const next = at < 0 && chosen && step > 0 ? 1 : at + step
-      ;(next < 0 ? search.current : lines[next]?.querySelector('button'))?.focus()
+      ;(next < 0 ? search.current : lines[next])?.focus()
     } else if (event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey) search.current!.focus()
   }
 
-  const titles = { here: page && new URL(page.origin).host, near: 'Other addresses', other: page && 'All' }
+  const section = (key: string, name: string, inside: Item[]) => inside.length > 0 && (
+    <details
+      class="group"
+      open={!closed.includes(key)}
+      onToggle={({ currentTarget: { open } }) => {
+        if (open === closed.includes(key)) void choose({ closed: open ? closed.filter((other) => other !== key) : [...closed, key] })
+      }}
+    >
+      <summary><h2>{name}</h2><span>{inside.length}</span><ChevronDown aria-hidden /></summary>
+      <Rows items={inside.slice(0, rows)} chosen={chosen} open={open} />
+    </details>
+  )
+
   return (
-    <>
-      <header onKeyDown={walk}>
-        <h1 class="unseen">Vault</h1>
+    <section class="screen" inert={isAway} onKeyDown={walk}>
+      <header>
+        <Title text="Vault" />
+        <Menu label="Add" kind="main" face={<><Plus aria-hidden />Add</>}>
+          {Object.entries(TYPES).map(([type, { name, icon }]) => <Choice key={type} icon={icon} act={() => void add(type)}>{name}</Choice>)}
+          <hr />
+          <Choice icon={FolderClosed} act={() => void ask((close) => <FolderName close={close} />)}>Folder</Choice>
+        </Menu>
+        <Corner />
+      </header>
+      <div class="find">
         <form
           role="search"
           onSubmit={(event) => {
             event.preventDefault()
-            if (chosen) press(chosen)
+            if (chosen) void open(chosen)
           }}
         >
-          <input
-            type="search"
-            ref={search}
-            aria-label="Search"
-            aria-describedby="chosen"
-            placeholder="Search"
-            autocomplete="off"
-            value={query}
-            onInput={({ currentTarget }) => {
-              main.current!.scrollTop = 0
-              change({ query: currentTarget.value, rows: ROWS })
-            }}
-          />
+          <div class="box">
+            <Search aria-hidden />
+            <input
+              type="search"
+              ref={search}
+              aria-label="Search"
+              aria-describedby="chosen"
+              placeholder="Search"
+              autocomplete="off"
+              value={query}
+              onInput={({ currentTarget }) => setQuery(currentTarget.value)}
+            />
+            {query && (
+              <Press
+                icon={X}
+                label="Clear"
+                onClick={() => {
+                  setQuery('')
+                  search.current!.focus()
+                }}
+              />
+            )}
+          </div>
           {/* the row that is lit, for those who only hear it */}
-          <span id="chosen" class="unseen" aria-live="polite">
-            {chosen ? [chosen.name, chosen.login.username].join(' ') : query && !found.length && 'Nothing found'}
-          </span>
+          <span id="chosen" class="unseen" aria-live="polite">{chosen ? `${chosen.name} ${chosen.detail}` : query && 'Nothing found'}</span>
         </form>
-        <button type="button" class="icon" aria-label="New login" onClick={add}><Icon of="plus" /></button>
-        <button type="button" class="icon" aria-label="Settings" onClick={() => go('settings')}><Icon of="settings" /></button>
-      </header>
-      <main
-        ref={main}
-        onKeyDown={walk}
+        <Press icon={SlidersHorizontal} label="Filters" aria-expanded={hasChips} class={!hasChips && isFiltered ? 'icon dot' : 'icon'} onClick={() => setChips(!hasChips)} />
+        {hasChips && (
+          <div class="chips">
+            <Chip name="Folder" icon={<FolderClosed aria-hidden />} value={folder === '' ? 'No folder' : folder} clear={() => setFolder(undefined)}>
+              {folders.map((name) => (
+                <Choice key={name} icon={FolderClosed} act={() => setFolder(name)}>
+                  <span style={{ paddingLeft: `${name.split('/').length - 1}em` }}>{name.split('/').at(-1)}</span>
+                </Choice>
+              ))}
+              <Choice icon={FolderClosed} act={() => setFolder('')}>No folder</Choice>
+            </Chip>
+            <Chip name="Type" icon={<Lines aria-hidden />} value={type && typeOf(type).name} clear={() => setType(undefined)}>
+              {[...new Set([...Object.keys(TYPES), ...all.map(({ entry }) => entry.type)])].map((type) => (
+                <Choice key={type} icon={typeOf(type).icon} act={() => setType(type)}>{typeOf(type).name}</Choice>
+              ))}
+            </Chip>
+          </div>
+        )}
+      </div>
+      <div
+        class="body list"
+        ref={body}
         onScroll={({ currentTarget: { scrollTop, scrollHeight, clientHeight } }) => {
-          list.current.top = scrollTop
-          if (rows < found.length && scrollHeight - scrollTop < 3 * clientHeight) change({ rows: rows + ROWS })
+          if (rows < found.length && scrollHeight - scrollTop < 3 * clientHeight) setRows(rows + ROWS)
         }}
       >
-        {GROUPS.map((one) => {
-          const inside = shown.filter(({ group }) => group === one)
-          return inside.length > 0 && (
-            <section key={one}>
-              {titles[one] && <h2>{titles[one]}</h2>}
-              <ul>
-                {inside.map(({ item }) => (
-                  <Row key={item.id} item={item} chosen={item === chosen} near={one === 'near'} press={() => press(item)} />
-                ))}
-              </ul>
-            </section>
-          )
-        })}
+        <Line />
+        {query ? section('all', 'Search results', found) : (
+          <>
+            {suggestions.length > 0 && (
+              <div class="group">
+                <div class="heading"><h2>Autofill suggestions</h2><span>{suggestions.length}</span></div>
+                {[['login', ''], ['card', 'Cards'], ['identity', 'Identities']].map(([type, name]) => {
+                  const inside = suggestions.filter(({ entry }) => entry.type === type)
+                  return inside.length > 0 && (
+                    <>
+                      {name && inside.length < suggestions.length && <h3>{name}</h3>}
+                      <Rows items={inside} fills open={open} />
+                    </>
+                  )
+                })}
+              </div>
+            )}
+            {section('favourites', 'Favorites', favourites)}
+            {section('all', isFiltered ? 'Items' : 'All items', found)}
+          </>
+        )}
         {!all.length && (
           <div class="stack none">
-            <p>No logins yet</p>
-            <button type="button" onClick={() => go('import')}>Import</button>
+            <p>Your vault is empty</p>
+            <button type="button" onClick={() => void add('login')}>New login</button>
+            <button type="button" class="quiet" onClick={() => go('import')}>Import</button>
           </div>
         )}
         {all.length > 0 && !found.length && <p class="none">Nothing found</p>}
-      </main>
-      <Line said={said} />
-    </>
+      </div>
+    </section>
   )
 }
 
-const Row = ({ item: { id, name, login }, chosen, near, press }: { item: Item, chosen: boolean, near: boolean, press: () => void }) => {
-  const { host: { page }, go } = useHere()
-  const host = near && URL.parse(login.sites.find(page!.isNear)!)?.host
+/** Shows what is chosen, and then a press takes it back. */
+const Chip = ({ name, icon, value, clear, children }: { name: string, icon: ComponentChildren, value?: string, clear: () => void, children: ComponentChildren }) =>
+  value === undefined ?
+    <div><Menu label={name} kind="chip" face={<>{icon}<span>{name}</span><ChevronDown aria-hidden /></>}>{children}</Menu></div> :
+    <button type="button" class="chip" aria-pressed="true" aria-label={`${name}: ${value}`} onClick={clear}>{icon}<span>{value}</span><X aria-hidden /></button>
+
+/** Where `fills` a press fills in, and elsewhere it opens. */
+const Rows = ({ items, chosen, fills = false, open }: { items: Item[], chosen?: Item, fills?: boolean, open: (item: Item) => void }) => {
+  const { host: { vault } } = useHere()
+  const { fill } = useFill()
   return (
-    <li class={chosen ? 'chosen' : undefined}>
-      <button type="button" class="row" onClick={press}>
-        <b>{name}</b>
-        <span>{[host, login.username].filter(Boolean).join(', ')}</span>
-      </button>
-      {login.password && <Copy text={login.password} of={name} />}
-      {/* where a press fills, this is the way to see the login */}
-      {!!page?.kinds.length && (
-        <button type="button" class="icon" aria-label={`Show ${name}`} onClick={() => go(`login/${id}`)}><Icon of="next" /></button>
-      )}
-    </li>
+    <ul class="rows">
+      {items.map((item) => {
+        const website = websiteOf(item.entry)
+        return (
+          <li key={item.id} class={item === chosen ? 'chosen' : undefined}>
+            <button type="button" class="row" title={fills ? 'Autofill' : undefined} onClick={() => void (fills ? fill(item) : open(item))}>
+              <Face item={item} />
+              <span><b>{item.name}</b>{item.detail && <small>{item.detail}</small>}</span>
+            </button>
+            {fills && <button type="button" class="quiet fills" tabIndex={-1} aria-hidden onClick={() => void fill(item)}>Fill</button>}
+            {!fills && website && (
+              <a class="icon" href={website} target="_blank" rel="noreferrer" title="Open website" aria-label={`Open website, ${item.name}`} onClick={() => void vault.use(item.id)}>
+                <ExternalLink aria-hidden />
+              </a>
+            )}
+            <Copies item={item} />
+            <More item={item} fills={fills} open={open} />
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+const Copies = ({ item: { entry, name } }: { item: Item }) => {
+  const copy = useCopyOf()
+  const [first, ...others] = copiesOf(entry)
+  if (!first) return null
+  if (!others.length) return <Press icon={Copy} label={`Copy ${first.what.toLowerCase()}`} of={name} onClick={() => void copy(entry, first)} />
+  return (
+    <Menu label={`Copy, ${name}`} face={<Copy aria-hidden />}>
+      {[first, ...others].map((value) => <Choice key={value.what} act={() => void copy(entry, value)}>Copy {value.what.toLowerCase()}</Choice>)}
+    </Menu>
+  )
+}
+
+const More = ({ item, fills, open }: { item: Item, fills: boolean, open: (item: Item) => void }) => {
+  const { host: { vault }, refresh, go } = useHere()
+  const { canFill, fill } = useFill()
+  const act = useAct()
+  const confirm = useConfirm()
+  const remove = useDelete()
+  const add = useAdd()
+  const { id, name, entry } = item
+  const favour = () => act(async () => {
+    await vault.set(id, { favourite: entry.favourite ? null : true })
+    await refresh()
+  })
+  const clone = async () => {
+    if (!(await confirm(entry))) return
+    const fields = (await vault.list()).find((one) => one.id === id)!.fields
+    // a passkey belongs to one login alone
+    const kept = Object.entries(fields).filter(([field]) => !/^(passkey |favourite$)/.test(field))
+    await add(entry.type, { ...Object.fromEntries(kept), name: `${name} - Clone` })
+  }
+  return (
+    <Menu label={`More, ${name}`} face={<EllipsisVertical aria-hidden />}>
+      {fills ? <Choice act={() => open(item)}>View</Choice> : canFill(entry) && <Choice act={() => void fill(item)}>Autofill</Choice>}
+      <Choice act={() => void favour()}>{entry.favourite ? 'Unfavorite' : 'Favorite'}</Choice>
+      <Choice act={async () => (await confirm(entry)) && go(`edit/${id}`)}>Edit</Choice>
+      <Choice act={() => void clone()}>Clone</Choice>
+      <Choice act={() => void remove(item)} danger>Delete</Choice>
+    </Menu>
   )
 }

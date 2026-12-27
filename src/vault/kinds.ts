@@ -1,3 +1,5 @@
+import type { Entry } from './entry'
+
 /** What an item can be beside a login and a note, with its parts in the order of their form. They have the names that Bitwarden's files have for them. */
 export const KINDS: Record<string, string[]> = {
   card: ['cardholderName', 'number', 'brand', 'expMonth', 'expYear', 'code'],
@@ -28,3 +30,16 @@ const LABELS: Record<string, string> = {
 /** `firstName` becomes `First name`. */
 export const labelOf = (part: string) =>
   LABELS[part] ?? part.replace(/[A-Z]|\d+/g, (found) => ` ${found.toLowerCase()}`).replace(/^./, (letter) => letter.toUpperCase())
+
+type Parts = Entry['parts']
+export const wholeName = ({ title, firstName, middleName, lastName }: Parts) => [title, firstName, middleName, lastName].filter(Boolean).join(' ')
+/** As it stands on a letter. */
+export const wholeAddress = ({ address1, address2, address3, city, state, postalCode, country }: Parts) =>
+  [address1, address2, address3, [city, state, postalCode].filter(Boolean).join(', '), country].filter(Boolean).join('\n')
+
+/** What a list says of an item under its name. */
+export const detailOf = ({ type, username, parts: { brand, number, firstName, lastName, keyFingerprint } }: Entry) =>
+  type === 'card' ? [brand, number && `*${number.slice(-4)}`].filter(Boolean).join(', ')
+  : type === 'identity' ? [firstName, lastName].filter(Boolean).join(' ')
+  : type === 'sshKey' ? keyFingerprint
+  : username

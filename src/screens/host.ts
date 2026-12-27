@@ -1,41 +1,75 @@
-import type { Fields } from '../vault/items'
-import type { Login } from '../vault/login'
+import type { Entry, Rule } from '../vault/entry'
+import type { Place } from '../vault/site'
 import type { Vault } from '../vault/vault'
 
 /** The choices of this device. */
 export type Settings = {
+  /** Without one it is that of the system. */
+  theme?: 'light' | 'dark'
   /** Minutes without use until the vault locks. Without a number it stays open until the browser closes, on the website until the tab does. */
   lockAfter?: number
-  /** The icon in the fields of web pages, only in the extension. */
-  icon: boolean
-  /** The offers to save, only in the extension, and the sites that get none. */
+  /** Where an address counts that has no rule of its own. */
+  rule: Rule
+  /** The icons of websites. */
+  icons: boolean
+  /** The sections of the list that somebody closed. */
+  closed: string[]
+
+  // all others only in the extension
+
+  /** What a field of a web page shows as soon as it is chosen: the menu, only the icon that opens it, or nothing. */
+  menu: 'menu' | 'icon' | 'nothing'
+  /** Whether cards and identities are among the suggestions. */
+  cards: boolean
+  identities: boolean
+  /** How many suggestions there are, on the button of the extension. */
+  count: boolean
+  /** The entries in the menu of a right click. */
+  rightClick: boolean
+  /** Copies the one-time code after a login was filled in. */
+  copyCode: boolean
+  /** Seconds until something copied is gone again. */
+  clear?: number
+  /** Whether it asks to save a new login, and to update one. */
   offers: boolean
+  updates: boolean
+  /** The sites that get no such question. */
   never: string[]
+  /** The sites where nothing of the extension shows. */
+  blocked: string[]
+}
+
+export const SETTINGS: Settings = {
+  rule: 'domain',
+  icons: true,
+  closed: [],
+  menu: 'menu',
+  cards: true,
+  identities: true,
+  count: true,
+  rightClick: true,
+  copyCode: true,
+  offers: true,
+  updates: true,
+  never: [],
+  blocked: [],
 }
 
 /**
- * The edits that are not finished, one for each login and the last one at the end. A new login has an id that the vault does not know yet, from the moment
+ * The edits that are not finished, one for each item and the last one at the end. A new item has an id that the vault does not know yet, from the moment
  * its form opens. `before` is what the form began with, and `origin` the web page beside it.
  */
-export type Draft = { id: string, before: Login, after: Login, origin?: string }[]
+export type Draft = { id: string, before: Entry, after: Entry, origin?: string }[]
 
 /** The web page beside the popup. */
-export type Page = {
-  /** Such as `https://shop.example`, with the port if there is one. */
-  origin: string
-  /** What the fields of a sign-in there are for. Empty when it shows none. */
-  kinds: ('username' | 'password' | 'newPassword' | 'code')[]
-  /** Whether an address has the same registrable domain, by the browser's own list. */
-  isNear: (address: string) => boolean
+export type Page = Place & {
+  /** What the fields there are for. Empty when it shows none. */
+  kinds: string[]
   /**
-   * Fills it and closes the popup. Answers `false` when that page is gone, and then nothing was filled.
-   * `before` is the password from before an edit, for a page that asks for the old one and the new one. It is empty for a new login.
+   * Fills it and closes the popup. Answers `false` when nothing was filled, since the page is gone or has no field for it. Somewhere else than where the
+   * item belongs it fills only when the person is `sure`. `before` is the password from before an edit, for a page that asks for the old one and the new one.
    */
-  fill: (fields: Fields, before?: string) => Promise<boolean>
-  /** What somebody typed there that the vault does not have. `id` is the login it belongs to, or one that the vault does not know yet. */
-  offer?: { id: string, fields: Fields }
-  /** Drops the offer, for now or for this site for ever. */
-  decline: (never: boolean) => Promise<void>
+  fill: (id: string, entry: Entry, given?: { sure?: boolean, before?: string }) => Promise<boolean>
 }
 
 /** What differs between the places where the screens show: the website, the extension's tab and its popup. */
@@ -49,12 +83,18 @@ export type Host = {
   settings: { read: () => Promise<Settings>, write: (change: Partial<Settings>) => Promise<void> }
   /** Keeps the edits while a popup is closed. The extension gives them back only while the vault is open. */
   draft: { read: () => Promise<Draft | undefined>, write: (draft?: Draft) => Promise<void> }
+  /** The address of the icon of a website, where the browser has one. */
+  iconOf?: (address: string) => string
   /** Only on the website, in a browser that deletes what a site keeps after a week without a visit. */
   erases?: boolean
   /** Only in the popup. */
   page?: Page
   /** Only in the popup, which closes when a file or a passkey is asked for: goes on in the extension's tab, at a place such as `#settings`. */
   openTab?: (place: string) => Promise<void>
+  /** Only in the popup: goes on in a window that stays, at a place such as `#generator`. */
+  popOut?: (place: string) => Promise<void>
+  /** Only in the extension: how the keyboard fills in a login, and where the browser changes that. */
+  shortcut?: { read: () => Promise<string | undefined>, change?: () => Promise<void> }
   /** Only in the extension's tab: what is still to do in this browser after installing, in its own words. A step without `start` is the person's. */
   steps?: () => Promise<{ name: string, start?: () => Promise<void> }[]>
 }

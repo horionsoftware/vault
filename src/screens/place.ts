@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from 'preact/hooks'
 
-import { newId } from '../vault/login'
+import { newId } from '../vault/entry'
 
 /**
  * Where the entries of the browser's history lead, such as `login/<id>`. A browser writes its addresses and their states to the disk, and the id of an
