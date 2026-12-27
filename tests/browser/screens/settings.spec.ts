@@ -93,6 +93,33 @@ test('the theme is that of the person, and else that of the system', async ({ pa
   await expect.poll(ground).toBe(light)
 })
 
+test('websites can be left out, by their address in any form', async ({ page }) => {
+  await stand(page, '/?tab', {})
+  for (const [name, key, kept] of [['Autofill', 'blocked', ['bank.example', 'shop.example']], ['Notifications', 'never', ['https://bank.example', 'http://shop.example']]] as const) {
+    await open(page, 'Settings', name)
+    const sites = page.locator('.part').getByRole('listitem')
+    for (const wrong of ['', 'no website']) {
+      await fill(page, 'Website', wrong)
+      await press(page, 'Add')
+      await expect(page.getByRole('alert')).toHaveText('Not a website')
+    }
+    for (const typed of ['bank.example', 'https://bank.example/login', 'http://shop.example/']) {
+      await fill(page, 'Website', typed)
+      await field(page, 'Website').press('Enter')
+      await expect(field(page, 'Website'), 'ready for the next one').toHaveValue('')
+    }
+    await expect(sites).toHaveText(['bank.example', 'shop.example'])
+    expect((await written(page))[key]).toEqual(kept)
+    await press(page, `Remove, ${kept[0]}`)
+    await expect(sites).toHaveText(['shop.example'])
+    await expect.poll(async () => (await written(page))[key]).toEqual(kept.slice(1))
+    await page.reload()
+    await press(page, name)
+    await expect(sites).toHaveText(['shop.example'])
+    await press(page, 'Back')
+  }
+})
+
 test('the shortcut is changed in the browser', async ({ page }) => {
   await stand(page, '/?tab', {})
   await open(page, 'Settings', 'Autofill')

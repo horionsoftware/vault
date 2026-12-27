@@ -9,6 +9,7 @@ import type { Bytes } from '../vault/file'
 import { readExport } from '../vault/import'
 import type { Fields } from '../vault/items'
 import type { Item } from '../vault/shown'
+import { addressOf, hostOf } from '../vault/tidy'
 import { RULE_NAMES } from './edit'
 import { useConfirm, useDelete } from './fill'
 import { FILE_WORDS, number, useHere, whyOf } from './here'
@@ -115,9 +116,10 @@ const Sites = ({ name, of }: { name: string, of: 'never' | 'blocked' }) => {
   const { settings, choose } = useHere()
   const [site, setSite] = useState('')
   const add = async () => {
-    const url = URL.parse(site.includes('://') ? site : `https://${site}`)
-    if (!url) return 'Not a website'
-    await choose({ [of]: [...new Set([...settings[of], of === 'never' ? url.origin : url.hostname])] })
+    const address = addressOf(site.trim())
+    if (!hostOf(address)) return 'Not a website'
+    const { origin, hostname } = new URL(address)
+    await choose({ [of]: [...new Set([...settings[of], of === 'never' ? origin : hostname])] })
     setSite('')
   }
   return (
