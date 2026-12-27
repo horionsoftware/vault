@@ -208,10 +208,13 @@ export const List = ({ isAway }: { isAway: boolean }) => {
 }
 
 /** Shows what is chosen, and then a press takes it back. */
-const Chip = ({ name, icon, value, clear, children }: { name: string, icon: ComponentChildren, value?: string, clear: () => void, children: ComponentChildren }) =>
-  value === undefined ?
-    <div><Menu label={name} kind="chip" face={<>{icon}<span>{name}</span><ChevronDown aria-hidden /></>}>{children}</Menu></div> :
-    <button type="button" class="chip" aria-pressed="true" aria-label={`${name}: ${value}`} onClick={clear}>{icon}<span>{value}</span><X aria-hidden /></button>
+const Chip = ({ name, icon, value, clear, children }: { name: string, icon: ComponentChildren, value?: string, clear: () => void, children: ComponentChildren }) => (
+  <div>
+    {value === undefined ?
+      <Menu label={name} kind="chip" face={<>{icon}<span>{name}</span><ChevronDown aria-hidden /></>}>{children}</Menu> :
+      <Menu label={`${name}: ${value}`} kind="chip" face={<>{icon}<span>{value}</span><X aria-hidden /></>} clear={clear}>{children}</Menu>}
+  </div>
+)
 
 /** Where `fills` a press fills in, and elsewhere it opens. */
 const Rows = ({ items, chosen, fills = false, open }: { items: Item[], chosen?: Item, fills?: boolean, open: (item: Item) => void }) => {

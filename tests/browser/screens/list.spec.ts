@@ -277,6 +277,38 @@ const FOLDERS = {
   wifi: LOGINS.wifi!,
 }
 
+test('the filters leave what has both the folder and the type', async ({ page }) => {
+  await stand(page, '/?tab', FOLDERS)
+  await page.setViewportSize(PHONE)
+  await press(page, 'Folder')
+  await expect(page.getByRole('menuitem')).toHaveText(['Money', 'Cards', 'No folder'])
+  await page.getByRole('menuitem', { name: 'Money' }).click()
+  await expect(namesIn(page, 'Favorites')).toHaveText(['Bank'])
+  await expect(namesIn(page, 'Items'), 'and not what is further inside').toHaveText(['Bank', 'Shop'])
+  await search(page).fill('sho')
+  await expect(names(page), 'the search stays inside').toHaveText(['Shop'])
+  await search(page).fill('')
+
+  await choose(page, 'Type', 'Card')
+  await expect(page.locator('.body.list')).toHaveText('Nothing found')
+  await press(page, 'Folder: Money')
+  await expect(names(page)).toHaveText(['Debit card'])
+  await choose(page, 'Folder', 'Cards')
+  await expect(page.getByRole('button', { name: 'Folder: Money/Cards' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(names(page)).toHaveText(['Debit card'])
+
+  const filters = page.getByRole('button', { name: 'Filters' })
+  await filters.click()
+  await expect(page.getByRole('button', { name: 'Type: Card' })).toBeHidden()
+  await expect(filters, 'a dot says that the list is not all').toHaveClass(/dot/)
+  await page.reload()
+  await expect(filters, 'it stays so').toHaveAttribute('aria-expanded', 'false')
+  await expect(filters).not.toHaveClass(/dot/)
+  await filters.click()
+  await choose(page, 'Folder', 'No folder')
+  await expect(names(page)).toHaveText(['Wi-Fi'])
+})
+
 test('a wide window has the filters at its side and the item beside the list', async ({ page }) => {
   await stand(page, '/?tab', FOLDERS)
   const side = page.getByRole('navigation').getByRole('button')

@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 
 import type { Left } from '../../../src/screens/host'
-import { choose, field, fill, lockWithPasskey, open, PASSWORD, press, search, stand, test, title, unlock } from '../hands'
+import { choose, field, fill, lockWithPasskey, names, open, PASSWORD, press, search, stand, test, title, unlock } from '../hands'
 import { LOGINS } from '../logins'
 import { again, calls, kept, section, toast } from './rows'
 
@@ -23,6 +23,27 @@ test('a page that is gone or has no field for it is not filled, and the popup sa
   await press(page, 'Autofill')
   await expect(toast(page)).toHaveText('No field for it on this page')
   await expect(title(page), 'the person can copy it instead').toHaveText('View login')
+})
+
+test('it goes on where it was left', async ({ page }) => {
+  await stand(page, '/?popup', { ...LOGINS, bank: { ...LOGINS.bank, folder: 'Money', reprompt: true } })
+  await search(page).fill('ban')
+  await choose(page, 'Folder', 'Money')
+  await page.goto('/?popup')
+  await expect(search(page)).toHaveValue('ban')
+  await expect(page.getByRole('button', { name: 'Folder: Money' })).toBeVisible()
+  await press(page, 'Folder: Money')
+  await search(page).fill('cin')
+  await search(page).press('Enter')
+  await expect(title(page)).toHaveText('View login')
+  await page.goto('/?popup')
+  await expect(page.locator('.head')).toContainText('Cinema')
+  await press(page, 'Back')
+  await expect(names(page)).toHaveText(['Cinema'])
+  await open(page, 'Settings', 'Vault', 'Folders')
+  await isLeftAt(page, 'folders')
+  await page.goto('/?popup')
+  await expect(title(page)).toHaveText('Folders')
 })
 
 test('an item that asks for the main password asks again after the popup was closed', async ({ page }) => {

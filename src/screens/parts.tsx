@@ -65,8 +65,11 @@ export const Front = ({ title = 'Vault', children }: { title?: string, children:
   </main>
 )
 
-/** A list of things to do, under the button that opens it. What is in it is made only then, since every row of the list has two. */
-export const Menu = ({ label, face, kind = 'icon', children }: { label: string, face: ComponentChildren, kind?: string, children: ComponentChildren }) => {
+/**
+ * A list of things to do, under the button that opens it. What is in it is made only then, since every row of the list has two. Once something is chosen
+ * from a filter, a press on its button is `clear`.
+ */
+export const Menu = ({ label, face, kind = 'icon', clear, children }: { label: string, face: ComponentChildren, kind?: string, clear?: () => void, children: ComponentChildren }) => {
   const id = useId()
   const list = useRef<HTMLDivElement>(null)
   const [isOpen, setOpen] = useState(false)
@@ -74,6 +77,11 @@ export const Menu = ({ label, face, kind = 'icon', children }: { label: string, 
   useLayoutEffect(() => {
     if (isOpen) all()[0]?.focus()
   }, [isOpen])
+  // the button opens the menu again by then, and this very press would do so
+  const take = (event: Event) => {
+    event.preventDefault()
+    clear!()
+  }
   const walk = (event: KeyboardEvent) => {
     const to = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity }[event.key]
     if (!to) return
@@ -84,7 +92,15 @@ export const Menu = ({ label, face, kind = 'icon', children }: { label: string, 
   }
   return (
     <>
-      <button type="button" class={kind} title={kind === 'icon' ? label : undefined} aria-label={label} aria-haspopup="menu" aria-expanded={isOpen} popovertarget={id}>{face}</button>
+      <button
+        type="button"
+        class={kind}
+        title={kind === 'icon' ? label : undefined}
+        aria-label={label}
+        {...(clear ? { 'aria-pressed': true, onClick: take } : { 'aria-haspopup': 'menu', 'aria-expanded': isOpen, popovertarget: id })}
+      >
+        {face}
+      </button>
       <div
         id={id}
         ref={list}
