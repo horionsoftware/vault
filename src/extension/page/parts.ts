@@ -26,9 +26,10 @@ const CARD_WORDS: [part: string, says: RegExp][] = [
   ['code', /\bcv[cv2]|\bcsc\b|security.?code|card.?(verif|code)/i],
   ['cardholderName', /(card|\bcc).?(holder|owner|name)|name.?on.?card/i],
   ['brand', /card.?(type|brand)/i],
-  ['expMonth', /exp\w*.{0,8}(month|\bmm\b)|(card|\bcc).?month/i],
-  ['expYear', /exp\w*.{0,8}(year|\byy)|(card|\bcc).?year/i],
-  ['expiry', /\bexp(iry|iration|ires|\b)|mm ?\/ ?yy/i],
+  // `MM/YY` is one field for both
+  ['expMonth', /exp\w*.{0,8}(month|\bmm\b(?! ?[/-] ?[a-z]))|(card|\bcc).?month/i],
+  ['expYear', /exp\w*.{0,8}(year|(?<!mm ?[/-] ?)\byy)|(card|\bcc).?year/i],
+  ['expiry', /\bexp(iry|iration|ires|\b)|mm ?[/-] ?[a-z]{2}/i],
   ['number', /(card|\bcc).?(num|no\b|nr\b)|credit.?card|^card$/i],
 ]
 const PERSON_WORDS: [part: string, says: RegExp][] = [
@@ -127,11 +128,12 @@ const textFor = (control: Control, part: string, parts: Entry['parts']) => {
   if (part === 'address') return [address1, address2, address3].filter(Boolean).join(control instanceof HTMLTextAreaElement ? '\n' : ', ')
   if (part === 'number') return number?.replace(/[\s-]/g, '')
   if (part === 'expMonth') return expMonth && expMonth.padStart(2, '0')
-  if (part === 'expYear') return control instanceof HTMLInputElement && control.maxLength === 2 ? expYear.slice(-2) : expYear
+  if (part === 'expYear') return control instanceof HTMLInputElement && (control.maxLength === 2 || /^yy$/i.test(control.placeholder)) ? expYear.slice(-2) : expYear
   if (part === 'expiry') {
     if (!expMonth || !expYear) return undefined
     if (control.type === 'month') return `${expYear}-${expMonth.padStart(2, '0')}`
-    const isLong = /y{4}/i.test(words(control)) || (control as HTMLInputElement).maxLength === 7
+    const [, year] = /mm ?[/-] ?([a-z]+)/i.exec(words(control)) ?? []
+    const isLong = year ? year.length > 2 : (control as HTMLInputElement).maxLength === 7
     return `${expMonth.padStart(2, '0')}/${isLong ? expYear : expYear.slice(-2)}`
   }
   return parts[part]
