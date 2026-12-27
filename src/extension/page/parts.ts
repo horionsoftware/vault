@@ -50,7 +50,8 @@ const PERSON_WORDS: [part: string, says: RegExp][] = [
   ['fullName', /full.?name|your.?name|\bname\b/i],
 ]
 
-const labelsOf = (control: Control) => Array.from(control.labels ?? [], (label) => label.textContent.trim())
+/** A list can stand in its label, with all that it has to choose from. */
+const labelsOf = (control: Control) => Array.from(control.labels ?? [], (label) => label.textContent.replace(control.textContent, '').trim())
 const ownNames = (control: Control) => ['name', 'id', 'aria-label', 'placeholder', 'data-recurly', 'data-stripe'].flatMap((name) => control.getAttribute(name)?.trim() || [])
 /** `userId` and `user_id` are two words. */
 const words = (control: Control) => [...ownNames(control), ...labelsOf(control)].join(' ').replace(/([a-z])(?=[A-Z])|_/g, '$1 ')

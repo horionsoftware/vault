@@ -166,7 +166,7 @@ inBoth((rig) => {
     const page = rig()
     await page.open(`<form>
       <input name="email"><input type="password"><input name="memberNo"><input aria-label="Log in as"><input name="note">
-      <select aria-label="Branch"><option value="1">North</option><option value="2">South</option></select>
+      <label>Branch <select><option value="1">North</option><option value="2">South</option></select></label>
       <label><input type="checkbox"> Keep me signed in</label><label><input type="checkbox" checked> News</label>
     </form>`)
     const lines = [['memberno', '4711'], ['Log in as', 'username', 'linked'], ['Branch', 'South'], ['Keep me signed in', 'true', 'checkbox'], ['News', 'false', 'checkbox'], ['Nowhere', 'lost']] as const
