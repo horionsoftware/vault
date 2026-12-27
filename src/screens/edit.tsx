@@ -124,8 +124,9 @@ export const Edit = ({ id, item }: { id: string, item?: Item }) => {
     }
     // a field that somebody took away while the form was open is an empty one
     await vault.set(id, item ? changes(before, entry) : toFields(entry))
-    await keep(id)
     await refresh()
+    // not before the item is known, or the list would show for a moment
+    await keep(id)
     say(item ? 'Saved' : `${typeOf(type).name} added`)
     // a page that waits for the login that was just made, which has no password from before
     if (login && !item && page?.kinds.some((kind) => /assword/.test(kind)) && group(entry) !== 'other' && (await fill({ id, entry }, ''))) return

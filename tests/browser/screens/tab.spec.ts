@@ -328,6 +328,32 @@ test('a slow look at the vault never hides a newer one', async ({ page }) => {
   await expect(names(page).first()).toHaveText('Another shop')
 })
 
+test('a new login shows at once after it was saved', async ({ page }) => {
+  await stand(page, '/?tab')
+  await choose(page, 'Add', 'Login')
+  await page.keyboard.type('Bakery')
+  await page.evaluate(() => {
+    // whoever saves looks at the vault, and so does every window once the disk was written. The second look takes longer
+    const { list } = standIn.vault
+    standIn.vault.list = async () => {
+      standIn.vault.list = () => new Promise((done) => setTimeout(() => done(list()), 300))
+      standIn.tell()
+      return list()
+    }
+    const titles = new Set<string>()
+    const look = () => {
+      titles.add([...document.querySelectorAll('h1')].at(-1)!.textContent!)
+      document.body.dataset.titles = [...titles].join()
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  await press(page, 'Save')
+  await expect(title(page)).toHaveText('View login')
+  await expect(page.locator('body')).toHaveAttribute('data-titles', /View login/)
+  await expect(page.locator('body'), 'not the list in between').not.toHaveAttribute('data-titles', /Vault/)
+})
+
 test('an edit that was left goes on, whatever else is edited meanwhile', async ({ page }) => {
   const bank = page.getByRole('button', { name: 'Bank 40291177', exact: true })
   await stand(page, '/?tab')

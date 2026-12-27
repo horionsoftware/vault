@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test'
 
 import { choose, field, names, open, PASSWORD, press, search, stand, test, title } from '../hands'
 import { LOGINS } from '../logins'
-import { dialog, section, tick, toast } from './rows'
+import { dialog, kept, pick, section, tick, toast } from './rows'
 
 test.use({ baseURL: 'http://localhost:4570', viewport: { width: 390, height: 844 } })
 
@@ -147,6 +147,56 @@ test('after something went from the list the keyboard is still in it', async ({ 
   await expect(names(page)).toHaveText(['Cinema', 'Shop'])
   await page.keyboard.type('sh')
   await expect(search(page)).toHaveValue('sh')
+})
+
+test('a whole new login by keys alone', async ({ page }) => {
+  await stand(page, '/?tab', ITEMS)
+  await expect(search(page)).toBeFocused()
+  await openMenu(page, 'Add')
+  await page.keyboard.press('Enter')
+  await expect(field(page, 'Item name')).toBeFocused()
+  await page.keyboard.type('Bakery')
+  await page.keyboard.press('Shift+Tab')
+  await expect(button(page, 'Favorite')).toBeFocused()
+  await page.keyboard.press('Space')
+  await to(page, pick(page, 'Folder'))
+  await page.keyboard.type('M')
+  await to(page, field(page, 'Username'))
+  await page.keyboard.type('ada')
+  await enter(page, button(page, 'Generate, Password'))
+  await expect(title(page)).toHaveText('Password generator')
+  await enter(page, button(page, 'Use this password'))
+  await expect(title(page)).toHaveText('New login')
+  await to(page, field(page, 'Website'))
+  await page.keyboard.type('bakery.example')
+  await enter(page, button(page, 'Match detection, bakery.example'))
+  await to(page, field(page, 'Match detection'))
+  await page.keyboard.type('H')
+  await enter(page, button(page, 'Add website'))
+  await expect(field(page, 'Website 2')).toBeFocused()
+  await page.keyboard.type('rye.example')
+  await to(page, field(page, 'Ask for the main password'))
+  await page.keyboard.press('Space')
+  await enter(page, button(page, 'Add field'))
+  await expect(field(page, 'Field label')).toBeFocused()
+  await page.keyboard.type('Member')
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.type('C')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(field(page, 'Member'), 'the new field has it').toBeFocused()
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Shift+Tab')
+  await enter(page, button(page, 'Save'))
+  await expect(title(page)).toHaveText('View login')
+  await expect(title(page), 'whoever hears it knows where they are').toBeFocused()
+  const { bank: _, cinema: __, shop: ___, ...made } = await kept(page)
+  const [{ password, ...login }] = Object.values(made) as [Record<string, unknown>]
+  expect(password).toHaveLength(20)
+  expect(login).toEqual({
+    type: 'login', name: 'Bakery', folder: 'Money', favourite: true, username: 'ada', reprompt: true, 'site https://bakery.example': 'host', 'site https://rye.example': true,
+    [Object.keys(login).find((name) => name.startsWith('line '))!]: { name: 'Member', value: 'true', hidden: false, type: 'checkbox' },
+  })
 })
 
 test('a locked vault is opened, and an item seen, copied and left by keys alone', async ({ page }) => {
