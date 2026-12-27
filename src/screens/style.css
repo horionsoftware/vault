@@ -237,6 +237,7 @@ option { background: var(--raised); color: var(--ink) }
   background: var(--ink);
   color: var(--bg);
   font-weight: 500;
+  pointer-events: none; /* it lies over what one may want to press next */
 }
 .toast:empty { display: none }
 

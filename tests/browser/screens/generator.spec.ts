@@ -147,7 +147,8 @@ test('what was copied is in the history, the last one on top, until somebody cle
   await press(page, 'Back')
   const taken: string[] = []
   for (const name of ['Password', 'Passphrase']) {
-    await kind(page, name).check()
+    // for five seconds what the screen says about the one before lies over it, and is in nobody's way
+    await kind(page, name).check({ timeout: 3000 })
     await expect(made(page)).not.toHaveText(taken[0] ?? '')
     taken.unshift((await made(page).textContent())!)
     await press(page, 'Copy')
