@@ -6,6 +6,7 @@ test('one-time codes as RFC 6238 has them', async () => {
   const secret = (size: number) => 'GEZDGNBVGY3TQOJQ'.repeat(8).slice(0, Math.ceil((size * 8) / 5))
   for (const [algorithm, size, seconds, expected] of [
     ['SHA1', 20, 59, '94287082'],
+    ['SHA1', 20, 1111111109, '07081804'],
     ['SHA256', 32, 1111111109, '68084774'],
     ['SHA512', 64, 20000000000, '47863826'],
   ] as const) {

@@ -21,6 +21,7 @@ test('a login belongs on the host and port it was saved for', () => {
     ['androidapp://shop.example', 'https://shop.example', 'near'],
   ] as const) expect(groupOf(at(site), page(href)), `${site} on ${href}`).toBe(group)
   expect(groupOf([...at('https://bank.example'), ...at('https://shop.example')], page('https://shop.example')), 'any of its addresses counts').toBe('here')
+  expect(groupOf([...at('https://www.shop.example'), ...at('https://shop.example')], page('https://shop.example')), 'and the nearest of them').toBe('here')
   expect(groupOf(at('no address'), { href: 'https://shop.example', isNear: () => false })).toBe('other')
   expect(groupOf([], page('https://shop.example'))).toBe('other')
 })

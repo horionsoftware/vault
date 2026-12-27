@@ -168,6 +168,11 @@ test('everything in a file of Bitwarden comes in', async () => {
   expect(all.folders, 'and a folder without an item').toEqual({ kind: 'folders', 'folder Work/Mail': true, 'folder Empty': true })
 })
 
+test('a regular expression stays as somebody typed it', async () => {
+  const [shop] = await logins(JSON.stringify({ items: [item(1, { login: { uris: [{ match: 4, uri: '^shop\\.' }] } })] }))
+  expect(shop).toMatchObject({ sites: [at('^shop\\.', 'pattern')] })
+})
+
 test('a kind that Vault does not know comes in whole, and goes back out', async () => {
   const pass = item(6, { type: 8, name: 'Passport', passport: { surname: 'Person', passportNumber: 'X1' } })
   const all = await found(JSON.stringify({ items: [pass] }))

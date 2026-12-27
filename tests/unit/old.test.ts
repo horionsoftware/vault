@@ -87,6 +87,18 @@ test('so does the same file once more, without taking a rule away', async () => 
   expect((await read()).login!.sites).toContainEqual({ address: 'https://www.shop.example', rule: 'host' })
 })
 
+test('what somebody typed in place of a checkbox stays, and a linked line comes beside one of its name', async () => {
+  const one = computer().window()
+  await one.create('correct horse battery staple')
+  const fields = [{ name: 'Newsletter', type: 2 }, { name: 'Customer', type: 3, linkedId: 101 }]
+  await one.add({ shop: { 'line 00 Newsletter': line('Newsletter', 'on Fridays'), 'line 00 Customer': line('Customer', '1234'), bitwarden: { fields } } })
+  expect(toEntry((await one.list())[0]!.fields).lines).toEqual([
+    { id: '00 Customer', ...line('Customer', '1234') },
+    { id: '00 Newsletter', ...line('Newsletter', 'on Fridays') },
+    { id: '01 Customer', ...line('Customer', 'password'), type: 'linked' },
+  ])
+})
+
 test('a card that somebody made a login of stays one, and nothing of it is lost on the way out', async () => {
   const { one, read } = await start()
   await one.set('card', { password: 'secret' })

@@ -220,9 +220,9 @@ test('a password that the website did not take is not offered, but a new one alw
 
 test('the card saves a new login, or the password of one that is there', async () => {
   const { storage, told, type, ask, inside } = browser
-  const card = async (typed: object) => {
+  const card = async (typed: object, origin?: string) => {
     told.length = 0
-    type(typed)
+    type(typed, origin)
     await expect.poll(() => told, { timeout: 4000 }).toContainEqual({ card: expect.any(String) })
     return (told[0] as { card: string }).card
   }
@@ -236,10 +236,11 @@ test('the card saves a new login, or the password of one that is there', async (
   await new Promise((done) => setTimeout(done, 1200))
   expect(told, 'it says that it saved it, and goes by itself').not.toContainEqual({ card: null })
 
-  const next = await card({ username: 'ada', password: 'another' })
+  const next = await card({ ...SIGN_IN, newPassword: 'another' }, 'http://shop.example')
   expect(await inside(next, 'look')).toMatchObject({ card: { login: undefined, updates: [{ id, name: 'shop.example' }] } })
   await inside(next, 'save', { id })
   expect(await list()).toMatchObject([{ id, fields: { username: 'ada', password: 'another' } }])
+  expect((await list())[0]!.fields, 'and is not filled on http from now on').not.toHaveProperty(['site http://shop.example'])
 
   storage.local.kept.updates = false
   told.length = 0

@@ -231,6 +231,7 @@ test('what was used and made here stays here, and nobody reads it on the disk', 
   expect(await used()).toBeUndefined()
   const file = disk.kept.file
   await device.use('bank')
+  await device.use('another one')
   await device.keepMade('made here')
   await device.keepMade('and later')
   await device.remember({ choices: { ...(await device.memory()).choices, kind: 'words' } })
@@ -263,6 +264,25 @@ test('it remembers the last 200, and goes with its vault', async () => {
   expect((await device.memory()).made).toEqual([])
   await device.forget()
   expect(disk.kept).toEqual({})
+})
+
+test('a sync takes nothing of it to another device, and nothing away here', async () => {
+  const { mine, laptop, phone } = await pair()
+  await phone.keepMade('made on the phone')
+  await laptop.set('bank', { password: 'second' })
+  await settle(mine.fkn, laptop, phone)
+  expect((await phone.memory()).made).toHaveLength(1)
+  expect((await laptop.memory()).made).toEqual([])
+})
+
+test('a window that still has the vault before remembers nothing in the new one', async () => {
+  const { window } = computer()
+  const [tab, popup] = [window(), window()]
+  await tab.create(PASSWORD)
+  await popup.forget()
+  await popup.create('another one')
+  await expect(tab.use('bank')).rejects.toThrow(refused('password'))
+  expect(await popup.memory()).toMatchObject({ used: {}, made: [] })
 })
 
 // two devices
