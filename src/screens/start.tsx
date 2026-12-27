@@ -10,8 +10,8 @@ import { back } from './place'
 /** Chrome's store wants this said in the extension itself, with a yes to it, before it handles anything. */
 export const Agree = ({ agree }: { agree: () => void }) => (
   <Front>
-    <p>Vault looks for login fields on the pages you visit, to fill them in and to offer to save what you type.</p>
-    <p>Your logins stay in a locked file on this device, and in your FKN account when you sync.</p>
+    <p>Vault looks for fields for logins, cards and addresses on the pages you visit, to fill them in and to offer to save what you type.</p>
+    <p>What you save stays in a locked file on this device, and in your FKN account when you sync.</p>
     <button type="button" class="main" onClick={agree}>Agree</button>
     <a class="quiet" href="https://vault.fkn.app/privacy/" target="_blank" rel="noreferrer">Privacy</a>
   </Front>
