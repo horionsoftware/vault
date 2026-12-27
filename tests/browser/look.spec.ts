@@ -2,7 +2,7 @@
 import { type BrowserContextOptions, expect, type Page, test } from '@playwright/test'
 import axe from 'axe-core'
 
-import { changed, choose, field, fill, lockWithPasskey, noDisk, open, PASSWORD, press, search, stand, title, unlock } from './hands'
+import { changed, choose, field, fill, lockWithPasskey, names, noDisk, open, PASSWORD, press, search, stand, title, unlock } from './hands'
 import { LOGINS, OTHERS } from './logins'
 import { again, answer, chooseIn, pick, section, tick, toast } from './screens/rows'
 
@@ -96,6 +96,44 @@ const goHome = async (page: Page, tab: string) => {
   while (!(await tabs.isVisible())) await press(page, 'Back')
   await tabs.getByRole('button', { name: tab, exact: true }).click()
 }
+
+walk('the list and its menus', ['popup', 'phone', 'wide'], async (page, look, format, address) => {
+  await stand(page, address, ITEMS)
+  await expect(names(page).first()).toBeVisible()
+  await look('list')
+  if (format !== 'wide') {
+    await scrollDown(page)
+    await look('list-end')
+  }
+  for (const [menu, screen] of [['Add', 'add'], ['Copy, Me', 'copy'], ['More, Me', 'more'], ...(format === 'wide' ? [] : [['Folder', 'folder'], ['Type', 'type']])] as const) {
+    await (format === 'popup' && /Me/.test(menu) ? section(page, 'All items').getByRole('button', { name: menu, exact: true }) : page.getByRole('button', { name: menu, exact: true })).click()
+    await expect(page.getByRole('menuitem').first()).toBeFocused()
+    await look(`list-menu-${screen}`)
+    await page.keyboard.press('Escape')
+  }
+  if (format === 'wide') await open(page, 'Money')
+  else await choose(page, 'Folder', 'Money')
+  await expect(section(page, 'Items')).toContainText('Bank')
+  await look('list-folder')
+  if (format !== 'wide') {
+    await press(page, 'Filters')
+    await look('list-filters-hidden')
+    await press(page, 'Filters')
+    await press(page, 'Folder: Money')
+  } else await open(page, 'Vault')
+  await page.getByRole('heading', { name: 'All items' }).click()
+  await look('list-closed')
+  await page.getByRole('heading', { name: 'All items' }).click()
+  await search(page).fill('mail')
+  await look('search')
+  await page.keyboard.press('ArrowDown')
+  await look('search-arrow')
+  await choose(page, 'Copy, Mail', 'Copy password')
+  await expect(toast(page)).toHaveText('Password copied')
+  await look('list-copied')
+  await search(page).fill('zebra')
+  await look('search-nothing')
+})
 
 walk('what an item asks', ['popup', 'phone', 'wide'], async (page, look, format, address) => {
   await stand(page, address, { ...ITEMS, cinema: { ...LOGINS.cinema, reprompt: true } })

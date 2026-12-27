@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 
-import { field, PASSWORD, press, search, stand, test, title } from '../hands'
+import { choose, field, names, open, PASSWORD, press, search, stand, test, title } from '../hands'
 import { LOGINS } from '../logins'
-import { section, toast } from './rows'
+import { dialog, section, tick, toast } from './rows'
 
 test.use({ baseURL: 'http://localhost:4570', viewport: { width: 390, height: 844 } })
 
@@ -24,6 +24,118 @@ const enter = async (page: Page, one: Locator) => {
   await to(page, one)
   await page.keyboard.press('Enter')
 }
+/** Opens a menu, and goes on once its first entry has the keyboard. */
+const openMenu = async (page: Page, name: string) => {
+  await enter(page, button(page, name))
+  await expect(page.getByRole('menuitem').first(), name).toBeFocused()
+}
+
+test('every menu opens, turns and closes by keys, and then the keyboard is at its button', async ({ page }) => {
+  await stand(page, '/?tab', ITEMS)
+  const entries = page.getByRole('menuitem')
+  for (const menu of ['Add', 'Folder', 'Type', 'Copy, Bank', 'More, Bank']) {
+    await openMenu(page, menu)
+    await page.keyboard.press('ArrowUp')
+    await expect(entries.last(), menu).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(entries.first(), menu).toBeFocused()
+    await page.keyboard.press('End')
+    await expect(entries.last(), menu).toBeFocused()
+    await page.keyboard.press('Home')
+    await expect(entries.first(), menu).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(button(page, menu)).toBeFocused()
+
+    await page.keyboard.press('Enter')
+    await expect(entries.first(), menu).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('menu'), 'no menu stays open behind the keyboard').toHaveCount(0)
+  }
+  await openMenu(page, 'Copy, Bank')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(toast(page)).toHaveText('Password copied')
+  await expect(button(page, 'Copy, Bank'), 'ready for the next value').toBeFocused()
+})
+
+/** Where each dialog is, what opens it, and what has the keyboard as soon as it is there. */
+const DIALOGS: Record<string, [before: (page: Page) => Promise<unknown>, by: string[], inside: string]> = {
+  'to delete an item': [async () => {}, ['More, Bank', 'Delete'], 'Cancel'],
+  'for a new folder': [async () => {}, ['Add', 'Folder'], 'Name'],
+  'for the main password': [async () => {}, ['More, Cinema', 'Edit'], 'Main password'],
+  'for a new folder, in a form': [(page) => choose(page, 'More, Bank', 'Edit'), ['New folder'], 'Name'],
+  'for a new field': [(page) => choose(page, 'More, Shop', 'Edit'), ['Add field'], 'Field label'],
+  'for the name of a field': [(page) => choose(page, 'More, Bank', 'Edit'), ['Edit field, PIN'], 'Field label'],
+  'to delete an item, in its form': [(page) => choose(page, 'More, Bank', 'Edit'), ['Delete'], 'Cancel'],
+  'for another name of a folder': [(page) => open(page, 'Settings', 'Vault', 'Folders'), ['Edit, Money'], 'Name'],
+  'to delete a folder': [(page) => open(page, 'Settings', 'Vault', 'Folders'), ['Delete, Money'], 'Cancel'],
+  'to remove the vault': [(page) => open(page, 'Settings', 'Account security'), ['Remove from this device'], 'Cancel'],
+  'to delete an item forever': [(page) => open(page, 'Settings', 'Vault', 'Trash (1)'), ['Delete, Phone'], 'Cancel'],
+  'to empty the trash': [(page) => open(page, 'Settings', 'Vault', 'Trash (1)'), ['Empty the trash'], 'Cancel'],
+}
+for (const [name, [before, [first, entry], inside]] of Object.entries(DIALOGS)) {
+  test(`the dialog ${name} takes the keyboard, and Escape gives it back`, async ({ page }) => {
+    await stand(page, '/?tab', { ...ITEMS, cinema: { ...cinema, reprompt: true }, phone: LOGINS.phone! })
+    await page.evaluate(async () => {
+      await standIn.vault.remove('phone')
+      standIn.tell()
+    })
+    await before(page)
+    for (const way of ['Escape', 'Cancel']) {
+      await enter(page, button(page, first!))
+      if (entry) {
+        await expect(page.getByRole('menuitem').first()).toBeFocused()
+        for (const all = await page.getByRole('menuitem').allTextContents(); all[0] !== entry; all.shift()) await page.keyboard.press('ArrowDown')
+        await page.keyboard.press('Enter')
+      }
+      const asks = dialog(page).getByRole('button', { name: inside }).or(dialog(page).getByLabel(inside, { exact: true }))
+      await expect(asks).toBeFocused()
+      if (way === 'Escape') await page.keyboard.press('Escape')
+      // a form has no such button, and there a press beside it is the other way out
+      else if (inside === 'Cancel') await page.keyboard.press('Enter')
+      else await page.mouse.click(5, 5)
+      await expect(dialog(page)).toHaveCount(0)
+      await expect(button(page, first!)).toBeFocused()
+    }
+  })
+}
+
+test('a tick for the PIN gets the keyboard back from its dialog', async ({ page }) => {
+  await stand(page, '/?tab', {})
+  await open(page, 'Settings', 'Account security')
+  const pin = tick(page, 'Unlock with a PIN')
+  await to(page, pin)
+  await page.keyboard.press('Space')
+  await expect(field(page, 'PIN')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(pin).toBeFocused()
+  await page.keyboard.press('Space')
+  await page.keyboard.type('2468')
+  await page.keyboard.press('Enter')
+  await expect(pin).toBeChecked()
+  await expect(pin).toBeFocused()
+})
+
+test('a filter is chosen and taken back by keys, and the search is next to it', async ({ page }) => {
+  await stand(page, '/?tab', ITEMS)
+  await openMenu(page, 'Folder')
+  await page.keyboard.press('Enter')
+  await expect(names(page)).toHaveText(['Bank'])
+  const chosen = button(page, 'Folder: Money')
+  await expect(chosen).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(names(page)).toHaveCount(3)
+  await expect(page.getByRole('menu'), 'the same press does not open it again').toHaveCount(0)
+  await expect(button(page, 'Folder')).toBeFocused()
+  await openMenu(page, 'Type')
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await expect(names(page)).toHaveCount(0)
+  await page.keyboard.type('ci')
+  await expect(search(page), 'typing goes to the search from anywhere').toHaveValue('ci')
+})
+
 test('a locked vault is opened, and an item seen, copied and left by keys alone', async ({ page }) => {
   await stand(page, '/?tab', ITEMS)
   await page.evaluate(() => {

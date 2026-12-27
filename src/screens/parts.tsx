@@ -74,9 +74,6 @@ export const Menu = ({ label, face, kind = 'icon', clear, children }: { label: s
   const list = useRef<HTMLDivElement>(null)
   const [isOpen, setOpen] = useState(false)
   const all = () => [...list.current!.querySelectorAll('button')]
-  useLayoutEffect(() => {
-    if (isOpen) all()[0]?.focus()
-  }, [isOpen])
   // the button opens the menu again by then, and this very press would do so
   const take = (event: Event) => {
     event.preventDefault()
@@ -84,6 +81,8 @@ export const Menu = ({ label, face, kind = 'icon', clear, children }: { label: s
   }
   const walk = (event: KeyboardEvent) => {
     const to = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity }[event.key]
+    // the keyboard goes on from the button, and no menu stays open behind it
+    if (event.key === 'Tab') list.current!.hidePopover()
     if (!to) return
     event.preventDefault()
     event.stopPropagation()
@@ -108,8 +107,11 @@ export const Menu = ({ label, face, kind = 'icon', clear, children }: { label: s
         aria-label={label}
         popover="auto"
         onKeyDown={walk}
-        onBeforeToggle={({ newState }) => setOpen(newState === 'open')}
-        onClick={() => list.current!.hidePopover()}
+        onBeforeToggle={({ newState }) => newState === 'open' && setOpen(true)}
+        // not before: what does not show yet takes no keyboard, and only from what is still there the browser gives it back to the button
+        onToggle={({ newState }) => (newState === 'open' ? all()[0]?.focus() : setOpen(false))}
+        // before the entry acts, so that a dialog gives it back to the button, too
+        onClickCapture={() => list.current!.hidePopover()}
       >
         {isOpen && children}
       </div>
