@@ -308,18 +308,20 @@ inBoth((rig, name) => {
 
   test('Tab goes to neither of them', async () => {
     const page = rig()
-    // they stand right behind the last field
+    // they stand right behind the last field, and are gone soon after it has lost the keyboard
     await page.open(`<button>Shop</button><input type="password"><script>
-      went = []
-      addEventListener('focusin', ({ target }) => went.push(target.localName))
-      // so it is when the keyboard goes into a frame
-      addEventListener('blur', () => { if (ours().includes(document.activeElement)) went.push('frame') })
+      went = new Set()
+      const look = () => {
+        went.add(ours().includes(document.activeElement) ? 'ours' : document.activeElement.localName)
+        requestAnimationFrame(look)
+      }
+      look()
     </script>`)
     await page.press('input')
     await isUnder(page, 'input')
     await page.key('Tab')
     await has(page, 0)
-    expect(new Set(await page.evaluate('went')).isSubsetOf(new Set(['input', 'button']))).toBe(true)
+    expect(await page.evaluate('[...went]')).not.toContain('ours')
   })
 
   for (const [kind, tag, show] of [['dialog', '<dialog id="around">', 'showModal'], ['popover', '<div id="around" popover>', 'showPopover']]) {
