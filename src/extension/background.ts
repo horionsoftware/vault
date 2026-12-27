@@ -101,8 +101,9 @@ const asked = {
   beside: fills.beside,
   fill: fills.fill,
   copied,
-  /** The person did something, so the time until the vault locks begins again. */
-  use: async () => {
+  /** The person did something, so the time until the vault locks begins again. An item with this `id` counts as used last. */
+  use: async (id?: string) => {
+    if (id) await vault.use(id)
     const { lockAfter } = await settings.read()
     await (typeof lockAfter === 'number' && lockAfter ? chrome.alarms.create('lock', { delayInMinutes: lockAfter }) : chrome.alarms.clear('lock'))
   },

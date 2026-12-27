@@ -62,8 +62,8 @@ inBoth((rig) => {
     expect(await page.text(), 'and the form is not sent').not.toContain('Welcome')
   })
 
-  test('what was used last stands first', async () => {
-    const { visit } = rig()
+  test('what was used last stands first, whether it was filled in or its website was opened', async () => {
+    const { own, visit } = rig()
     for (const id of ['One', 'Three', 'Two']) await saveFor(id)
     const names = async () => {
       const page = await visit(form)
@@ -76,6 +76,8 @@ inBoth((rig) => {
     await page.frame.press('Two')
     await expect.poll(page.values).toEqual(['Two@mail.example', 'of Two'])
     expect((await names())[1]).toEqual(['Two', 'One', 'Three'])
+    await own.press('Open website, Three')
+    await expect.poll(async () => (await names())[1]).toEqual(['Three', 'Two', 'One'])
   })
 
   test('an item that asks for the main password goes on in the popup, and is filled in after it', async () => {
