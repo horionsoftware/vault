@@ -149,8 +149,16 @@ const firefox = async (isAllowed: boolean): Promise<Browser> => {
 
   const key = await inWindow(`${KEYS}.addVirtualAuthenticator('ctap2_1', 'usb', true, true, true, true)`)
 
-  type Context = { context: string, url: string }
+  type Context = { context: string, url: string, children: Context[] }
   const search = async (url: string) => ((await send('browsingContext.getTree')).contexts as Context[]).findLast((tab) => tab.url.startsWith(url))?.context
+  /** The document in which a person is, maybe that of a frame. The driver gives keys to the one that it is told. */
+  const withKeyboard = async (root: string): Promise<string> => {
+    const [{ children }] = (await send('browsingContext.getTree', { root })).contexts as [Context]
+    for (const { context } of children) {
+      if (await evaluateIn(context, 'document.hasFocus() && document.activeElement !== document.body').catch(() => false)) return withKeyboard(context)
+    }
+    return root
+  }
   return {
     // another one than before the second install, so a tab that was left from there is not taken for a new one
     home: await inWindow(`${EXTENSION}.getURL('')`),
@@ -158,13 +166,13 @@ const firefox = async (isAllowed: boolean): Promise<Browser> => {
     find: async (url) => {
       await expect.poll(() => search(url)).toBeTruthy()
       const context = (await search(url))!
-      const act = (type: string, actions: object[]) => send('input.performActions', { context, actions: [{ type, id: type, actions }] })
+      const act = (type: string, actions: object[], where = context) => send('input.performActions', { context: where, actions: [{ type, id: type, actions }] })
       return {
         evaluate: (expression) => evaluateIn(context, expression),
         documents: () => documents(context),
         go: (url) => send('browsingContext.navigate', { context, url, wait: 'complete' }),
         press: (x, y) => act('pointer', [{ type: 'pointerMove', x: Math.round(x), y: Math.round(y) }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }]),
-        type: (text) => act('key', [...text].flatMap((value) => [{ type: 'keyDown', value }, { type: 'keyUp', value }])),
+        type: async (text) => act('key', [...text].flatMap((value) => [{ type: 'keyDown', value }, { type: 'keyUp', value }]), await withKeyboard(context)),
         picture: async () => Buffer.from((await send('browsingContext.captureScreenshot', { context })).data, 'base64'),
       }
     },

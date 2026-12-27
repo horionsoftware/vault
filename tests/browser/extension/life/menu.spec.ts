@@ -253,11 +253,11 @@ inBoth((rig) => {
       await pressIn({ identities: true, blocked: ['shop.example'] }),
     ]
     const icon = await pressIn({ blocked: [], menu: 'icon' })
-    const last = await pressIn({ menu: 'menu' })
-    await expect.poll(() => namesIn(last)).toEqual(['One'])
-    expect([await Promise.all(nothing.map((page) => page.came())), await icon.came(), await last.came()]).toEqual([[0, 0, 0, 0], 1, 2])
-    await icon.show()
+    await expect.poll(icon.came).toBe(1)
     await icon.pressIcon()
     await expect.poll(() => namesIn(icon)).toEqual(['One'])
+    const last = await pressIn({ menu: 'menu' })
+    await expect.poll(() => namesIn(last)).toEqual(['One'])
+    expect([await Promise.all(nothing.map((page) => page.came())), await last.came()]).toEqual([[0, 0, 0, 0], 2])
   })
 })
