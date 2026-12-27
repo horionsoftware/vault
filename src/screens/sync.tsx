@@ -1,7 +1,8 @@
 import { LockKeyhole, ShieldCheck, Trash2 } from 'lucide-preact'
 import { useEffect, useState } from 'preact/hooks'
 
-import { type Item, number, toItem, useHere, whyOf, WORDS } from './here'
+import { type Item, toItem } from '../vault/shown'
+import { number, useHere, whyOf, WORDS } from './here'
 import { lineOf } from './line'
 import { Ask, Field, Form, Screen, useWork } from './parts'
 import { back } from './place'

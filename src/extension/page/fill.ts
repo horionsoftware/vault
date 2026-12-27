@@ -1,34 +1,36 @@
-import { forms, isCode, type Kind, kinds } from './fields'
+import { forms, isCode, isField, type Kind } from './fields'
+import { type Asked, type Control, controlFor, type Custom, fillCustom, fillParts, isControl, read, type Slot } from './parts'
 
-export type Values = { username?: string, password?: string, before?: string, code?: string }
+export type Values = { username?: string, password?: string, before?: string, code?: string, custom?: Custom[] }
 
-const rootOf = (field: HTMLInputElement) => field.getRootNode() as Document | ShadowRoot
+const rootOf = (field: Control) => field.getRootNode() as Document | ShadowRoot
 /** Not by `:focus`, which says no while the popup is open. No test here can tell: in their browsers every page has the keyboard. */
-const hasKeyboard = (field: HTMLInputElement) => rootOf(field).activeElement === field
+const hasKeyboard = (field: Control) => rootOf(field).activeElement === field
 
-const middleOf = (field: HTMLInputElement) => {
+const middleOf = (field: Control) => {
   const { left, top, width, height } = field.getBoundingClientRect()
   return [left + width / 2, top + height / 2] as const
 }
-const isInView = (field: HTMLInputElement) => rootOf(field).elementsFromPoint(...middleOf(field)).includes(field)
+const isInView = (field: Control) => rootOf(field).elementsFromPoint(...middleOf(field)).includes(field)
 
 const isOpaque = (element: Element) => element.checkVisibility({ opacityProperty: true })
 
 /** A page hides fields to catch programs, or to get more than somebody meant to give. */
-const isSeen = (field: HTMLInputElement) => {
+const isSeen = (field: Control) => {
   const { width, height } = field.getBoundingClientRect()
   if (width < 10 || height < 10 || !field.checkVisibility({ visibilityProperty: true })) return false
   // some are transparent, and show a label or the boxes of a code in their place
-  if (![field, ...(field.labels ?? [])].some(isOpaque) && !isCode(field)) return false
+  if (![field, ...(field.labels ?? [])].some(isOpaque) && !(isField(field) && isCode(field))) return false
   const [x, y] = middleOf(field)
   // the size of the window without its scrollbars, under which nothing of a page is found
   const isScrolledAway = x < 0 || y < 0 || x >= visualViewport!.width || y >= visualViewport!.height
   return isScrolledAway ? x + scrollX > 0 && y + scrollY > 0 : isInView(field)
 }
 
-const signIns = () => forms().map((form) => kinds(form.filter(isSeen))).filter((found) => found.size)
+/** What the page asks for, form by form. */
+const all = () => forms(isControl).map((form) => read(form.filter(isSeen))).filter(({ signIn, rest }) => signIn.size || rest.size)
 
-const type = (field: HTMLInputElement, value: string) => {
+const type = (field: HTMLInputElement | HTMLTextAreaElement, value: string) => {
   field.scrollIntoView({ block: 'nearest', behavior: 'instant' })
   if (!isInView(field)) return false
   field.focus()
@@ -43,17 +45,29 @@ const type = (field: HTMLInputElement, value: string) => {
   return !!field.value
 }
 
-const look = () => ({ origin: self.origin, kinds: [...new Set(signIns().flatMap((found) => [...found.values()]))] })
+const look = () => {
+  const kinds = all().flatMap(({ signIn, rest }): Asked[] => [...signIn.values(), ...Array.from(rest.values(), ({ of }) => of)])
+  // a frame without an address of its own has the origin of the page that made it
+  return { origin: self.origin, href: location.origin === self.origin ? location.href : self.origin, isUsed: navigator.userActivation.hasBeenActive, kinds: [...new Set(kinds)] }
+}
 
-const fill = (address: string, { username, password, before = password, code }: Values): Kind[] => {
-  // 'null' stands for a frame that belongs to no site, and for every address that is none of the web, such as one of an app
-  if (self.origin === 'null' || self.origin !== new URL(address).origin) return []
-  const all = signIns()
+// 'null' stands for a frame that belongs to no site, and for every address that is none of the web, such as one of an app
+const isAt = (address: string) => self.origin !== 'null' && self.origin === new URL(address).origin
+
+const fill = (address: string, { username, password, before = password, code, custom = [] }: Values): string[] => {
+  if (!isAt(address)) return []
+  // first the fields that somebody named themselves, and the rest is guessed
+  const seen = forms(isControl).flat().filter(isSeen)
+  const own = new Map(custom.flatMap((one) => {
+    const control = controlFor(seen, one)
+    return control && fillCustom(control, one, type) ? [[control, one.name] as const] : []
+  }))
+  const signIns = all().map(({ signIn }) => new Map([...signIn].filter(([control]) => !own.has(control)))).filter(({ size }) => size)
   const wanted =
-    all.find((found) => [...found.keys()].some(hasKeyboard)) ??
-    all.find((found) => [...found.values()].some((kind) => (kind === 'password' && password) || (kind === 'code' && code))) ??
-    all[0]
-  if (!wanted) return []
+    signIns.find((found) => [...found.keys()].some(hasKeyboard)) ??
+    signIns.find((found) => [...found.values()].some((kind) => (kind === 'password' && password) || (kind === 'code' && code))) ??
+    signIns[0]
+  if (!wanted) return [...own.values()]
   const fieldsOf = Map.groupBy(wanted.keys(), (field) => wanted.get(field)!)
   const given: Record<Kind, string | undefined> = {
     username,
@@ -72,13 +86,21 @@ const fill = (address: string, { username, password, before = password, code }: 
         // a code can have a box for each digit
         kind === 'code' && fields.length === value.length ? value[at] :
         value
-      if (part && type(field, part)) filled.add(kind)
+      if (part && type(field as HTMLInputElement, part)) filled.add(kind)
     })
   }
-  return [...filled]
+  return [...filled, ...own.values()]
+}
+
+/** Puts a card or an identity into the form with the keyboard, or into the first one that asks for it. */
+const fillOther = (address: string, of: Slot['of'], parts: Record<string, string>): string[] => {
+  if (!isAt(address)) return []
+  const asking = all().map(({ rest }) => rest).filter((form) => [...form.values()].some((slot) => slot.of === of))
+  const wanted = asking.find((form) => [...form.keys()].some(hasKeyboard)) ?? asking[0]
+  return wanted ? fillParts(wanted, of, parts, type) : []
 }
 
 declare global {
-  var vault: { look: typeof look, fill: typeof fill }
+  var vault: { look: typeof look, fill: typeof fill, fillOther: typeof fillOther }
 }
-globalThis.vault = { look, fill }
+globalThis.vault = { look, fill, fillOther }

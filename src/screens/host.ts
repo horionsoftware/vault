@@ -61,15 +61,24 @@ export const SETTINGS: Settings = {
  */
 export type Draft = { id: string, before: Entry, after: Entry, origin?: string }[]
 
+/** Where somebody left the popup, which goes on there for two minutes. */
+export type Left = { place?: string, query?: string, folder?: string, type?: string }
+
+/**
+ * What a person agreed to: that a login goes into a site it was not saved for, or a card into this `frame` of another site. `before` is the password from
+ * before an edit, for a page that asks for the old one and the new one.
+ */
+export type Given = { sure?: boolean, frame?: string, before?: string }
+
 /** The web page beside the popup. */
 export type Page = Place & {
   /** What the fields there are for. Empty when it shows none. */
   kinds: string[]
   /**
-   * Fills it and closes the popup. Answers `false` when nothing was filled, since the page is gone or has no field for it. Somewhere else than where the
-   * item belongs it fills only when the person is `sure`. `before` is the password from before an edit, for a page that asks for the old one and the new one.
+   * Fills it and closes the popup. Answers `false` when nothing was filled, since the page is gone or has no field for it, and the site of a frame that
+   * the person has to agree to first.
    */
-  fill: (id: string, entry: Entry, given?: { sure?: boolean, before?: string }) => Promise<boolean>
+  fill: (id: string, given?: Given) => Promise<boolean | string>
 }
 
 /** What differs between the places where the screens show: the website, the extension's tab and its popup. */
@@ -83,6 +92,8 @@ export type Host = {
   settings: { read: () => Promise<Settings>, write: (change: Partial<Settings>) => Promise<void> }
   /** Keeps the edits while a popup is closed. The extension gives them back only while the vault is open. */
   draft: { read: () => Promise<Draft | undefined>, write: (draft?: Draft) => Promise<void> }
+  /** Somebody copied this, and it does not stay in the clipboard for ever. */
+  copied?: (text: string) => void
   /** The address of the icon of a website, where the browser has one. */
   iconOf?: (address: string) => string
   /** Only on the website, in a browser that deletes what a site keeps after a week without a visit. */
@@ -91,8 +102,11 @@ export type Host = {
   page?: Page
   /** Only in the popup, which closes when a file or a passkey is asked for: goes on in the extension's tab, at a place such as `#settings`. */
   openTab?: (place: string) => Promise<void>
-  /** Only in the popup: goes on in a window that stays, at a place such as `#generator`. */
-  popOut?: (place: string) => Promise<void>
+  /** Only in the popup: goes on in a window that stays. */
+  popOut?: () => Promise<void>
+  /** Only in the popup: where it was left, and how it says so. */
+  left?: Left
+  leave?: (change: Left) => void
   /** Only in the extension: how the keyboard fills in a login, and where the browser changes that. */
   shortcut?: { read: () => Promise<string | undefined>, change?: () => Promise<void> }
   /** Only in the extension's tab: what is still to do in this browser after installing, in its own words. A step without `start` is the person's. */

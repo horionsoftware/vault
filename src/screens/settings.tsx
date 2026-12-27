@@ -8,9 +8,10 @@ import { type Rule, RULES } from '../vault/entry'
 import type { Bytes } from '../vault/file'
 import { readExport } from '../vault/import'
 import type { Fields } from '../vault/items'
+import type { Item } from '../vault/shown'
 import { RULE_NAMES } from './edit'
 import { useDelete } from './fill'
-import { FILE_WORDS, type Item, number, useHere, whyOf } from './here'
+import { FILE_WORDS, number, useHere, whyOf } from './here'
 import type { Host, Settings as Choices } from './host'
 import { Face } from './kinds'
 import { Ask, Check, Choose, Corner, download, Field, Form, Pick, Press, Refusal, Screen, useAct, useWork } from './parts'
@@ -29,7 +30,7 @@ export const Go = ({ icon: Icon, to, children }: { icon?: LucideIcon, to: string
 export const Settings = () => {
   const { host: { shortcut } } = useHere()
   return (
-    <Screen title="Settings" beside={<Corner place="settings" />}>
+    <Screen title="Settings" beside={<Corner />}>
       <ul class="lines">
         <Go icon={ShieldCheck} to="settings/security">Account security</Go>
         <Go icon={TextCursorInput} to="settings/autofill">Autofill</Go>

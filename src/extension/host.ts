@@ -1,6 +1,7 @@
 import type { Draft, Host } from '../screens/host'
 import type { Background } from './background'
 import { far } from './bridge'
+import { iconOf } from './icons'
 import { settings } from './settings'
 
 export const background = far<Background>()
@@ -29,6 +30,15 @@ export const host: Host = {
       return typeof draft === 'object' ? draft : undefined
     },
     write: (draft) => (draft ? chrome.storage.session.set({ draft }) : chrome.storage.session.remove('draft')),
+  },
+  copied: (text) => void background.copied(text),
+  iconOf,
+  shortcut: {
+    read: async () => (await chrome.commands.getAll()).find(({ name }) => name === 'login')?.shortcut,
+    change: async () => {
+      if (import.meta.env.MODE === 'firefox') await (chrome.commands as unknown as { openShortcutSettings: () => Promise<void> }).openShortcutSettings()
+      else await chrome.tabs.create({ url: 'chrome://extensions/shortcuts' })
+    },
   },
 }
 

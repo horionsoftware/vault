@@ -2,7 +2,8 @@ import { CreditCard, FileText, Globe, IdCard, KeyRound, type LucideIcon, StickyN
 
 import type { Entry } from '../vault/entry'
 import { isSecret, labelOf, wholeAddress } from '../vault/kinds'
-import { type Item, useHere } from './here'
+import type { Item } from '../vault/shown'
+import { useHere } from './here'
 
 /** What somebody can make, in the order of the menus. */
 export const TYPES: Record<string, { name: string, icon: LucideIcon }> = {

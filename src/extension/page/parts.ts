@@ -1,0 +1,165 @@
+import type { Entry } from '../../vault/entry'
+import { isField, type Kind, kinds } from './fields'
+
+/** Whatever a card or an address can go into. */
+export type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+export type Slot = { of: 'card' | 'identity', part: string }
+/** What a page can ask for. */
+export type Asked = Kind | Slot['of']
+
+const TYPES = ['text', 'email', 'tel', 'number', 'password', 'month', 'checkbox']
+export const isControl = (node: unknown): node is Control =>
+  node instanceof HTMLSelectElement || node instanceof HTMLTextAreaElement || (node instanceof HTMLInputElement && TYPES.includes(node.type))
+
+/** The words of the standard, which many pages use, whatever their language. */
+const CARD: Record<string, string> = {
+  'cc-name': 'cardholderName', 'cc-number': 'number', 'cc-exp': 'expiry', 'cc-exp-month': 'expMonth', 'cc-exp-year': 'expYear', 'cc-csc': 'code', 'cc-type': 'brand',
+}
+const PERSON: Record<string, string> = {
+  'honorific-prefix': 'title', name: 'fullName', 'given-name': 'firstName', 'additional-name': 'middleName', 'family-name': 'lastName', username: 'username',
+  organization: 'company', email: 'email', tel: 'phone', 'tel-national': 'phone', 'street-address': 'address', 'address-line1': 'address1',
+  'address-line2': 'address2', 'address-line3': 'address3', 'address-level2': 'city', 'address-level1': 'state', 'postal-code': 'postalCode',
+  country: 'country', 'country-name': 'country',
+}
+/** How a page without them calls its fields. The first one that fits counts. */
+const CARD_WORDS: [part: string, says: RegExp][] = [
+  ['code', /\bcv[cv2]|\bcsc\b|security.?code|card.?(verif|code)/i],
+  ['cardholderName', /(card|\bcc).?(holder|owner|name)|name.?on.?card/i],
+  ['brand', /card.?(type|brand)/i],
+  ['expMonth', /exp\w*.{0,8}(month|\bmm\b)|(card|\bcc).?month/i],
+  ['expYear', /exp\w*.{0,8}(year|\byy)|(card|\bcc).?year/i],
+  ['expiry', /\bexp(iry|iration|ires|\b)|mm ?\/ ?yy/i],
+  ['number', /(card|\bcc).?(num|no\b|nr\b)|credit.?card|^card$/i],
+]
+const PERSON_WORDS: [part: string, says: RegExp][] = [
+  ['title', /salutation|honorific/i],
+  ['firstName', /(first|given|fore).?name|\bfname\b/i],
+  ['middleName', /middle.?(name|initial)|\bmname\b/i],
+  ['lastName', /(last|family|sur).?name|\blname\b/i],
+  ['company', /company|organi[sz]ation/i],
+  ['email', /e.?mail/i],
+  ['phone', /phone|mobile|\btel\b/i],
+  ['postalCode', /\bzip|post(al)?.?code/i],
+  ['country', /country/i],
+  ['state', /\bstate|province|region|county/i],
+  ['city', /\bcity|\btown|locality/i],
+  ['address3', /address.?(line)?.?3/i],
+  ['address2', /address.?(line)?.?2|apartment|\bapt\b|\bsuite\b/i],
+  ['address1', /address|street/i],
+  ['fullName', /full.?name|your.?name|\bname\b/i],
+]
+
+const labelsOf = (control: Control) => Array.from(control.labels ?? [], (label) => label.textContent.trim())
+const ownNames = (control: Control) => ['name', 'id', 'aria-label', 'placeholder', 'data-recurly', 'data-stripe'].flatMap((name) => control.getAttribute(name)?.trim() || [])
+/** `userId` and `user_id` are two words. */
+const words = (control: Control) => [...ownNames(control), ...labelsOf(control)].join(' ').replace(/([a-z])(?=[A-Z])|_/g, '$1 ')
+
+const partIn = (control: Control, standard: Record<string, string>, own: [string, RegExp][]) => {
+  const token = control.getAttribute('autocomplete')?.trim().split(/\s+/).at(-1) ?? ''
+  return standard[token] ?? (token && token !== 'on' && token !== 'off' ? undefined : own.find(([, says]) => says.test(words(control)))?.[0])
+}
+
+const isStandard = (control: Control) => /\bcc-/.test(control.getAttribute('autocomplete') ?? '')
+
+/** Two parts of an address make one. A card has a number, or says in the words of the standard that it is one: each part can have a frame of its own. */
+const slots = (all: Control[]): Map<Control, Slot> => {
+  const texts = all.filter(({ type }) => type !== 'checkbox')
+  const cards = texts.flatMap((control) => {
+    const part = partIn(control, CARD, CARD_WORDS)
+    return part ? [[control, { of: 'card', part } as Slot] as const] : []
+  })
+  const hasCard = cards.some(([control, { part }]) => part === 'number' || isStandard(control))
+  const taken = new Map(hasCard ? cards : [])
+  // beside the number of a card, these need no further word
+  if (hasCard) {
+    for (const control of texts) {
+      const part = taken.has(control) ? undefined : /\bmonth\b|\bmm\b/i.test(words(control)) ? 'expMonth' : /\byear\b|\byy/i.test(words(control)) ? 'expYear' : undefined
+      if (part) taken.set(control, { of: 'card', part })
+    }
+  }
+  const persons = texts.flatMap((control) => {
+    const part = taken.has(control) || (control as HTMLInputElement).type === 'password' ? undefined : partIn(control, PERSON, PERSON_WORDS)
+    return part ? [[control, { of: 'identity', part } as Slot] as const] : []
+  })
+  return new Map([...taken, ...(new Set(persons.map(([, { part }]) => part)).size > 1 ? persons : [])])
+}
+
+/** What every control of a form is for: first those of a sign-in, and a card or an address in the rest. `isNew`: it makes an account, or a password. */
+export const read = (all: Control[]) => {
+  const signIn: Map<Control, Kind> = kinds(all.filter(isField))
+  const has = (kind: Kind) => [...signIn.values()].includes(kind)
+  const isNew = has('newPassword') && !has('password')
+  const rest = slots(all.filter((control) => !signIn.has(control)))
+  // whoever makes an account may also want to give an address of theirs
+  if (isNew) for (const [control, kind] of signIn) if (kind === 'username') rest.set(control, { of: 'identity', part: /mail/i.test(`${control.type} ${words(control)}`) ? 'email' : 'username' })
+  return { signIn, rest, isNew }
+}
+
+const plain = (text: string) => text.normalize('NFKD').replace(/[\p{M}\s.]/gu, '').toLowerCase()
+/** Such as `GB`, `United Kingdom` and what the language of the page says. */
+const countryNames = (country: string) =>
+  /^[a-z]{2}$/i.test(country) ? [country, ...['en', document.documentElement.lang || 'en'].flatMap((language) => {
+    try {
+      return new Intl.DisplayNames([language], { type: 'region' }).of(country.toUpperCase()) ?? []
+    } catch {
+      return [] // a page can have any text for its language
+    }
+  })] : [country]
+const monthNames = (month: string) => {
+  const name = (style: 'long' | 'short', language: string) => new Date(2000, Number(month) - 1).toLocaleDateString(language, { month: style })
+  return [month, month.padStart(2, '0'), name('long', 'en'), name('short', 'en')]
+}
+
+/** The option of a list that says the same. */
+const optionFor = ({ options }: HTMLSelectElement, part: string, value: string) => {
+  const names = part === 'country' ? countryNames(value) : part === 'expMonth' ? monthNames(value) : part === 'expYear' ? [value, value.slice(-2)] : [value]
+  const wanted = names.map(plain)
+  const says = ({ value, text }: HTMLOptionElement) => [value, text, ...(part === 'country' ? countryNames(value) : [])].map(plain)
+  return Array.from(options).find((option) => says(option).some((one) => one && wanted.includes(one))) ??
+    // such as `04 - April`
+    Array.from(options).find(({ text }) => part === 'expMonth' && Number.parseInt(text) === Number(value))
+}
+
+/** What goes into a control, in the form that it asks for. */
+const textFor = (control: Control, part: string, parts: Entry['parts']) => {
+  const { firstName, middleName, lastName, expMonth = '', expYear = '', number, address1, address2, address3 } = parts
+  if (part === 'fullName') return [firstName, middleName, lastName].filter(Boolean).join(' ')
+  if (part === 'address') return [address1, address2, address3].filter(Boolean).join(control instanceof HTMLTextAreaElement ? '\n' : ', ')
+  if (part === 'number') return number?.replace(/[\s-]/g, '')
+  if (part === 'expMonth') return expMonth && expMonth.padStart(2, '0')
+  if (part === 'expYear') return control instanceof HTMLInputElement && control.maxLength === 2 ? expYear.slice(-2) : expYear
+  if (part === 'expiry') {
+    if (!expMonth || !expYear) return undefined
+    if (control.type === 'month') return `${expYear}-${expMonth.padStart(2, '0')}`
+    const isLong = /y{4}/i.test(words(control)) || (control as HTMLInputElement).maxLength === 7
+    return `${expMonth.padStart(2, '0')}/${isLong ? expYear : expYear.slice(-2)}`
+  }
+  return parts[part]
+}
+
+const pick = (control: HTMLSelectElement, part: string, value: string) => {
+  const option = optionFor(control, part, value)
+  if (!option) return false
+  control.value = option.value
+  for (const name of ['input', 'change']) control.dispatchEvent(new Event(name, { bubbles: true }))
+  return true
+}
+
+/** Puts a card or an identity into the controls of a form. `type` types a text. Answers the parts that got one. */
+export const fillParts = (found: Map<Control, Slot>, of: Slot['of'], parts: Entry['parts'], type: (control: HTMLInputElement | HTMLTextAreaElement, text: string) => boolean) =>
+  [...found].flatMap(([control, slot]) => {
+    const text = slot.of === of ? textFor(control, slot.part, parts) : undefined
+    return text && (control instanceof HTMLSelectElement ? pick(control, slot.part, text) : type(control, text)) ? [slot.part] : []
+  })
+
+/** A field that a person named after one of the page. */
+export type Custom = { name: string, value: string, isCheckbox: boolean }
+/** The control that is called like it, by its own name or by its label. */
+export const controlFor = (all: Control[], { name }: Custom) =>
+  name ? all.find((control) => [...ownNames(control), ...labelsOf(control)].some((own) => plain(own) === plain(name))) : undefined
+export const fillCustom = (control: Control, { value, isCheckbox }: Custom, type: (control: HTMLInputElement | HTMLTextAreaElement, text: string) => boolean) => {
+  if (control instanceof HTMLSelectElement) return pick(control, '', value)
+  if (control.type !== 'checkbox') return type(control, value)
+  if ((control as HTMLInputElement).checked !== (value === 'true')) control.click()
+  return isCheckbox
+}

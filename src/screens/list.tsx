@@ -4,10 +4,11 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 
 import { newId, toEntry } from '../vault/entry'
 import type { Fields } from '../vault/items'
+import { type Item, plain, suggested } from '../vault/shown'
 import { hostOf } from '../vault/tidy'
 import { useConfirm, useCopyOf, useDelete, useFill } from './fill'
 import { FolderName } from './folders'
-import { type Item, order, plain, useHere } from './here'
+import { useHere } from './here'
 import { copiesOf, Face, TYPES, typeOf, websiteOf } from './kinds'
 import { Choice, Corner, Menu, Press, Title, useAct } from './parts'
 import { Line } from './sync'
@@ -32,13 +33,13 @@ export const useAdd = () => {
 }
 
 export const List = ({ isAway }: { isAway: boolean }) => {
-  const { host: { page }, items, folders, settings, choose, ask, go } = useHere()
-  const { group, canFill } = useFill()
+  const { host: { page, left, leave }, items, folders, settings, choose, ask, go } = useHere()
+  const { canFill } = useFill()
   const confirm = useConfirm()
   const add = useAdd()
-  const [query, setQuery] = useState('')
-  const [folder, setFolder] = useState<string>()
-  const [type, setType] = useState<string>()
+  const [query, setQuery] = useState(left?.query ?? '')
+  const [folder, setFolder] = useState(left?.folder)
+  const [type, setType] = useState(left?.type)
   const [hasChips, setChips] = useState(true)
   const [rows, setRows] = useState(ROWS)
   const search = useRef<HTMLInputElement>(null)
@@ -53,22 +54,21 @@ export const List = ({ isAway }: { isAway: boolean }) => {
   useLayoutEffect(() => {
     body.current!.scrollTop = 0
     setRows(ROWS)
+    leave?.({ query, folder, type })
   }, [query, folder, type])
 
-  const { cards, identities, closed } = settings
+  const { cards, identities, rule, closed } = settings
   const all = useMemo(() => items.filter(({ deleted }) => !deleted), [items])
   const words = plain(query).trim().split(/\s+/)
   const isFiltered = folder !== undefined || type !== undefined
   const found = all.filter(({ entry, text }) =>
     (folder === undefined || (entry.folder ?? '') === folder) && (type === undefined || entry.type === type) && words.every((word) => text.includes(word)))
 
-  const suggested = useMemo(() => {
-    const isWanted = ({ entry }: Item) => canFill(entry) && (entry.type === 'card' ? cards : entry.type === 'identity' ? identities : group(entry) !== 'other')
-    // first the exact address, then what was used last
-    const place = ({ entry }: Item) => ['here', 'near'].indexOf(group(entry))
-    return all.filter(isWanted).sort((one, other) => place(one) - place(other) || other.used - one.used || order(one.name, other.name))
+  const fitting = useMemo(() => {
+    const isWanted = ({ entry }: Item) => canFill(entry) && (entry.type === 'card' ? cards : entry.type === 'identity' ? identities : true)
+    return page ? suggested(all, page, rule).filter(isWanted) : []
   }, [all, page, settings])
-  const suggestions = suggested.filter((item) => found.includes(item))
+  const suggestions = fitting.filter((item) => found.includes(item))
   const favourites = found.filter((item) => item.entry.favourite && !suggestions.includes(item))
   /** What Enter in the search opens. */
   const chosen = query ? found[0] : undefined

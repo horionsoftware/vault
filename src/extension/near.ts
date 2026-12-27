@@ -1,3 +1,5 @@
+import type { Place } from '../vault/site'
+
 declare global {
   // Chrome's types know it only from 0.3 on, which do not go together with those of Firefox
   namespace chrome.publicSuffix {
@@ -19,3 +21,4 @@ export const isNear = (one: string, other: string) => {
   const domain = domainOf(one)
   return domain !== undefined && domain === domainOf(other)
 }
+export const placeOf = (href: string): Place => ({ href, isNear: (address) => isNear(address, href) })

@@ -15,8 +15,9 @@ const NEWS = /news|subscri/i
 
 export const isField = (node: unknown): node is HTMLInputElement => node instanceof HTMLInputElement && TYPES.includes(node.type)
 
-const fieldsIn = (root: ParentNode): HTMLInputElement[] =>
-  Array.from(root.querySelectorAll('*')).flatMap((element) => (isField(element) ? element : element.shadowRoot ? fieldsIn(element.shadowRoot) : []))
+type Is<One> = (node: unknown) => node is One
+const within = <One extends Element>(root: ParentNode, is: Is<One>): One[] =>
+  Array.from(root.querySelectorAll('*')).flatMap((element) => (is(element) ? element : element.shadowRoot ? within(element.shadowRoot, is) : []))
 
 /** Goes on outside of the shadow roots that an element is in. */
 export const closest = (element: Element, selector: string): Element | null => {
@@ -25,11 +26,11 @@ export const closest = (element: Element, selector: string): Element | null => {
 }
 
 /** The fields of a page in its order, form by form, those in open shadow roots included. The ones without a form count as one. */
-export const forms = () => [...Map.groupBy(fieldsIn(document), (field) => closest(field, 'form')).values()]
+export const forms = <One extends Element>(is: Is<One>) => [...Map.groupBy(within(document, is), (field) => closest(field, 'form')).values()]
 /** The same for one field. Only one without a form needs a look at the whole page, which takes Firefox 40 ms for 20,000 elements. */
-export const formWith = (field: HTMLInputElement) => {
+export const formWith = <One extends Element>(field: One, is: Is<One>) => {
   const form = closest(field, 'form')
-  return fieldsIn(form ?? document).filter((other) => closest(other, 'form') === form)
+  return within(form ?? document, is).filter((other) => closest(other, 'form') === form)
 }
 
 /** `userId` and `user_id` are two words. */

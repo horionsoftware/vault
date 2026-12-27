@@ -52,7 +52,7 @@ const extension = (browser: 'chrome' | 'firefox') => ({
       build: {
         emptyOutDir: true,
         rolldownOptions: {
-          input: ['popup.html', 'tab.html', 'background.ts'].map((file) => path(`src/extension/${file}`)),
+          input: ['popup.html', 'tab.html', 'inside.html', 'background.ts', ...(browser === 'chrome' ? ['clipboard.html'] : [])].map((file) => path(`src/extension/${file}`)),
           output: { entryFileNames: '[name].js', chunkFileNames: '[name]-[hash].js', assetFileNames: '[name][extname]' },
         },
       },

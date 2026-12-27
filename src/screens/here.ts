@@ -1,16 +1,11 @@
 import { type ComponentChild, createContext } from 'preact'
 import { useContext } from 'preact/hooks'
 
-import { type Entry, toEntry } from '../vault/entry'
-import type { Fields } from '../vault/items'
-import { detailOf } from '../vault/kinds'
-import { nameFrom } from '../vault/tidy'
+import { type Item, order, toItem } from '../vault/shown'
 import type { Vault } from '../vault/vault'
 import type { Draft, Host, Settings } from './host'
 
 export type Status = Awaited<ReturnType<Vault['status']>>
-/** `name` is never empty. `detail` stands under it, and `text` is what a search looks through. */
-export type Item = { id: string, deleted: boolean, used: number, entry: Entry, name: string, detail: string, text: string }
 
 /** What every screen gets from the app. */
 export type Here = {
@@ -38,19 +33,6 @@ export type Here = {
 
 export const Context = createContext<Here | undefined>(undefined)
 export const useHere = () => useContext(Context)!
-
-/** Without case and accents. */
-export const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
-
-export const order = new Intl.Collator(undefined, { numeric: true }).compare
-
-type Listed = { id: string, deleted: boolean, fields: Fields, used?: number }
-export const toItem = ({ id, deleted, fields, used = 0 }: Listed): Item => {
-  const entry = toEntry(fields)
-  const name = entry.name || nameFrom(entry) || 'No name'
-  const detail = detailOf(entry) ?? ''
-  return { id, deleted, used, entry, name, detail, text: plain([name, detail, ...entry.sites.map(({ address }) => address), entry.folder].join('\n')) }
-}
 
 export const number = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
 

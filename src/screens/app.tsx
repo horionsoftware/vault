@@ -4,15 +4,17 @@ import { RefreshCw, Settings as Wheel, Vault as Safe } from 'lucide-preact'
 import type { ComponentChild, FunctionComponent } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 
+import { type Item, suggested } from '../vault/shown'
 import { Edit } from './edit'
+import { useConfirm, useFill } from './fill'
 import { Folders } from './folders'
 import { GeneratorTab, Made } from './generator'
-import { Context, FILE_WORDS, look, type Seen } from './here'
+import { Context, FILE_WORDS, look, type Seen, useHere } from './here'
 import { type Draft, type Host, SETTINGS } from './host'
 import { Past, View } from './item'
 import { List } from './list'
-import { Front } from './parts'
-import { move, usePlace } from './place'
+import { Front, Logo } from './parts'
+import { back, move, usePlace } from './place'
 import { About, Appearance, Autofill, Export, Import, Kept, MainPassword, Notifications, Ready, Security, Settings, Trash } from './settings'
 import { Agree, Create, Damaged, Open, Start, Unlock } from './start'
 import { Account, Other, Sync, useSync } from './sync'
@@ -42,6 +44,20 @@ const PLACES: Record<string, FunctionComponent> = {
 /** A popup closes when the browser asks for a file, or shows a window of its own. */
 const IN_TAB = ['create', 'open', 'passkey', 'sync', 'other', 'import', 'export', 'ready']
 
+/** Goes on with what somebody chose in the web page, after the main password where the item wants it. The popup is closed once something is filled. */
+const Begin = ({ item, fills }: { item?: Item, fills: boolean }) => {
+  const { go } = useHere()
+  const { fill } = useFill()
+  const confirm = useConfirm()
+  const begin = async () => {
+    if (item && fills && (await fill(item))) return
+    if (item && !fills && (await confirm(item.entry))) go(`item/${item.id}`, true)
+    else back()
+  }
+  useEffect(() => void begin(), [])
+  return null
+}
+
 /** All screens, the same in the popup, the extension's tab and the website. `host` has what differs. */
 export const App = ({ host }: { host: Host }) => {
   const place = usePlace()
@@ -66,9 +82,6 @@ export const App = ({ host }: { host: Host }) => {
     if (next.status.open && !looks.current.wasOpen) {
       looks.current.wasOpen = true
       setDraft(begun)
-      // an edit goes on where the popup closed on it
-      const last = begun.findLast(({ origin }) => origin === (host.page && new URL(host.page.href).origin))
-      if (last && !place) move(`edit/${last.id}`)
     }
     // or the next vault on this device would show them
     if (!next.status.vault) {
@@ -108,25 +121,32 @@ export const App = ({ host }: { host: Host }) => {
   }, [])
   useEffect(() => {
     const wide = matchMedia('(min-width: 60rem)')
-    const turn = () => setWide(wide.matches && !host.popOut)
+    const turn = () => setWide(wide.matches && !host.openTab)
     turn()
     wide.addEventListener('change', turn)
     return () => wide.removeEventListener('change', turn)
   }, [])
   useEffect(() => void (document.documentElement.dataset.theme = settings.theme ?? ''), [settings.theme])
+  // what somebody began in a web page is not begun again, and an item that wants the main password wants it again
+  useEffect(() => host.leave?.({ place: /^(fill|back)/.test(place) ? '' : place.replace(/^item/, 'view') }), [place])
   useEffect(() => {
     const timer = said && setTimeout(setSaid, 3000)
     return () => clearTimeout(timer)
   }, [said])
   const { status, items = [], folders = [], why } = seen ?? {}
   const isOpen = !!status?.open
+  // somebody only wanted to unlock it, and goes on in the web page
+  useEffect(() => void (isOpen && place === 'back' && close()), [isOpen, place])
   const syncs = useSync(host.vault, isOpen && status.shared, refresh)
   const shape = host.popOut ? 'app popup' : host.openTab ? 'app popup window' : 'app'
   if (!status) return isStuck ? <div class={shape}><Front><p>Vault cannot use this browser's storage</p></Front></div> : null
 
   const name = place.split('/')[0]!
   const id = place.slice(name.length + 1)
-  const item = items.find((item) => item.id === id)
+  const { page } = host
+  const item = items.find((item) => item.id === id) ??
+    // the keyboard asks for a type of item, and gets what was used last
+    (name === 'fill' && page ? suggested(items, page, settings.rule).find(({ entry }) => entry.type === id) : undefined)
   const Place = PLACES[place]
   const front =
     why === 'newer' ? <Front><p>{FILE_WORDS.newer}</p></Front>
@@ -134,7 +154,8 @@ export const App = ({ host }: { host: Host }) => {
     : !status.vault ? (!agreed ? <Agree agree={() => setAgreed(true)} /> : name === 'create' ? <Create /> : name === 'open' ? <Open /> : <Start />)
     : !isOpen && <Unlock />
   const inner =
-    name === 'item' && item ? <View key={id} item={item} />
+    name === 'fill' || name === 'view' ? <Begin key={place} item={item} fills={name === 'fill'} />
+    : name === 'item' && item ? <View key={id} item={item} />
     : name === 'past' && item ? <Past key={id} item={item} />
     : name === 'edit' && ((item && !item.deleted) || draft.some((one) => one.id === id)) ? <Edit key={id} id={id} item={item} />
     : Place && <Place />
@@ -151,6 +172,7 @@ export const App = ({ host }: { host: Host }) => {
               {inner}
             </main>
             <nav aria-label="Vault">
+              <p><Logo />Vault</p>
               {TABS.map(([to, label, Icon]) => (
                 <button key={to} type="button" aria-current={tab === to ? 'page' : undefined} onClick={() => go(to)}><Icon aria-hidden />{label}</button>
               ))}

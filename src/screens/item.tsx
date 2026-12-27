@@ -5,9 +5,10 @@ import { useEffect, useState } from 'preact/hooks'
 import { code } from '../vault/code'
 import { type Line, several } from '../vault/entry'
 import { isSecret, KINDS, labelOf, wholeAddress, wholeName } from '../vault/kinds'
+import type { Item } from '../vault/shown'
 import type { Vault } from '../vault/vault'
 import { useDelete, useFill } from './fill'
-import { type Item, timeOf, useHere } from './here'
+import { timeOf, useHere } from './here'
 import { Face, titleOf, typeOf } from './kinds'
 import { Coloured, Press, Screen, useAct, useCopy } from './parts'
 import { back } from './place'
@@ -110,7 +111,7 @@ export const View = ({ item }: { item: Item }) => {
     <Screen
       title={titleOf('View', type)}
       back={() => back(deleted ? 'trash' : '')}
-      beside={popOut && <Press icon={PictureInPicture2} label="Open in a window" onClick={() => void popOut(`item/${id}`)} />}
+      beside={popOut && <Press icon={PictureInPicture2} label="Open in a window" onClick={() => void popOut()} />}
       foot={(
         <>
           {deleted ?

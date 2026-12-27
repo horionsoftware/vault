@@ -1,0 +1,25 @@
+/* the menu and the card in a web page, each alone in its frame */
+.inside { border: 1px solid var(--edge); border-radius: 12px; background: var(--raised); font-size: .875rem; overflow: hidden }
+html { height: 100%; overflow-y: auto; border-radius: 12px; background: var(--raised) }
+.inside > .rows { gap: 0 }
+.inside > .rows > li { min-height: 3.25rem; border: 0; border-radius: 0 }
+.inside > .rows > li + li { border-top: 1px solid var(--line) }
+.inside .row > :is(span:last-child, b) { min-width: 0 }
+.nothing { padding-inline: .75rem; color: var(--dim) }
+.clock { width: 1.75rem; height: 1.75rem; margin-inline: -.125rem; fill: none; stroke: currentColor; stroke-width: 1.5; rotate: -90deg }
+.clock > text { rotate: 90deg; transform-origin: center; fill: currentColor; stroke: none; font-size: .56rem; text-anchor: middle; dominant-baseline: central }
+
+.offer > header { height: 3.25rem; padding-inline: .875rem .5rem }
+.offer > header > .logo { flex: none; width: 1.5rem; height: 1.5rem }
+.offer > header > h1 { font-size: 1.143em; font-weight: 600 }
+.offer > .rows { max-height: 15rem; padding: .75rem .75rem 0; overflow-y: auto; background: var(--fill) }
+.offer > .rows > li { background: var(--raised) }
+.offer > .rows > li > button:not(.icon) { min-height: 2rem; padding-inline: .75rem; margin-right: .375rem }
+.offer > .rows:last-child { padding-bottom: .75rem }
+.offer > footer { justify-content: space-between; border: 0; background: var(--fill) }
+.offer > footer > div { min-width: 0; max-width: 12rem }
+.offer > footer label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.offer > footer .box { margin: 0; background: var(--raised) }
+.done { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .75rem .875rem; background: var(--fill) }
+.done > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.offer > .refusal { padding: 0 .875rem .75rem; background: var(--fill) }

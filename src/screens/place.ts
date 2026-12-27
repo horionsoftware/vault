@@ -7,14 +7,14 @@ import { newId } from '../vault/entry'
  * imported login can be guessed from its site and username. So neither has an id in it, and after a reload the list shows.
  */
 const places = new Map<string, string>()
-const now = () => places.get(history.state?.key) ?? location.hash.slice(1)
+export const placeNow = () => places.get(history.state?.key) ?? location.hash.slice(1)
 
 /** Where the person is. The browser's own way back works. */
 export const usePlace = () => {
-  const [place, setPlace] = useState(now)
+  const [place, setPlace] = useState(placeNow)
   // at once: a plain effect runs later, and a move before that would be lost
   useLayoutEffect(() => {
-    const moved = () => setPlace(now())
+    const moved = () => setPlace(placeNow())
     addEventListener('popstate', moved)
     return () => removeEventListener('popstate', moved)
   }, [])

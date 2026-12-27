@@ -1,14 +1,22 @@
 import { alone, store } from '../vault/disk'
 import { encode, lockKey, unlockKey } from '../vault/file'
 import { startVault } from '../vault/vault'
+import { startBadge } from './badge'
 import { answer, type Call } from './bridge'
+import { clear, copied } from './clipboard'
+import { startFills } from './fills'
 import { reach, signIn } from './fkn'
-import { openPopup, startOffers } from './offer'
-import type { Message } from './page/page'
+import { openPopup } from './left'
+import { startMenu } from './menu'
+import { startOffers } from './offer'
+import type { Message, Order } from './page/page'
+import { showEntries, startPresses } from './presses'
 import { settings } from './settings'
 
 /** Every open page of the extension looks again. There may be none. */
-const tell = () => chrome.runtime.sendMessage({ changed: true }).catch(() => {})
+const tell = async () => {
+  await Promise.all([chrome.runtime.sendMessage({ changed: true }).catch(() => {}), count()])
+}
 
 const { key, ...vault } = startVault(
   {
@@ -53,6 +61,8 @@ const ready = (async () => {
 const lock = async () => {
   vault.lock()
   await keep()
+  await chrome.storage.session.remove('left')
+  await clear()
 }
 /** An alarm can come late: in Firefox it stands still while the computer sleeps. */
 const lockIfLate = async () => {
@@ -60,7 +70,12 @@ const lockIfLate = async () => {
   if (alarm && alarm.scheduledTime < Date.now()) await lock()
 }
 
-const offers = startOffers({ key, ...vault })
+const all = { key, ...vault }
+const fills = startFills(all)
+const count = startBadge(fills)
+const menu = startMenu(all, fills)
+const offers = startOffers(all, fills)
+const presses = startPresses(all, fills, lock)
 
 /** What the extension's own pages can ask. The key is not among it. */
 const asked = {
@@ -71,8 +86,9 @@ const asked = {
     await chrome.storage.session.clear()
     await settings.write({ never: [] })
   },
-  offer: offers.offer,
-  decline: offers.decline,
+  beside: fills.beside,
+  fill: fills.fill,
+  copied,
   /** The person did something, so the time until the vault locks begins again. */
   use: async () => {
     const { lockAfter } = await settings.read()
@@ -101,21 +117,79 @@ const asked = {
 }
 export type Background = typeof asked
 
-chrome.runtime.onMessage.addListener((message: Call | Message, { origin, tab, documentId }) => {
-  // a page of the extension. Whoever else sends something runs in a website, and gets no answer
+/** What a frame of the extension in a web page can ask, and nothing else: the menu at a field, or the card that offers to save. `token` says which one. */
+const inside = (tab: chrome.tabs.Tab, token: string) => {
+  const tabId = tab.id!
+  const field = () => menu.read(tabId, token)
+  // every frame of the tab hears it, and one knows the token
+  const say = (order: Order) => chrome.tabs.sendMessage(tabId, order).catch(() => {})
+  return {
+    look: async () => {
+      const { theme, icons } = await settings.read()
+      const at = await field()
+      if (at) return { theme, icons, menu: await menu.show(at) }
+      const card = (await offers.waiting(tabId, token)) && (await offers.show(tabId))
+      return card && { theme, icons, card }
+    },
+    size: (height: number) => say({ token, height }),
+    end: (to: 'field' | 'away') => say({ token, end: to }),
+    view: (id: string) => openPopup(tab, `view/${id}`),
+    unlock: () => openPopup(tab, 'back'),
+
+    pick: async (id: string) => {
+      const at = await field()
+      if (at) await menu.pick(tab, at, id)
+    },
+    take: async (password: string) => {
+      const at = await field()
+      if (at) await menu.take(at, password)
+    },
+    add: async () => {
+      const at = await field()
+      if (at) await menu.add(tab, at)
+    },
+
+    save: (given: { id?: string, folder?: string }) => offers.save(tabId, given),
+    edit: () => offers.edit(tab),
+    decline: () => offers.drop(tabId),
+  }
+}
+export type Inside = ReturnType<typeof inside>
+
+chrome.runtime.onMessage.addListener((message: Call | Message, { origin, tab, frameId, documentId, url }) => {
+  // a page of the extension. Whoever else sends something runs in a website
   if (origin === location.origin) {
     if (!('call' in message)) return undefined
-    return ready.then(lockIfLate).then(() => answer(() => (asked[message.call as keyof Background] as (...given: unknown[]) => unknown)(...message.given))).finally(keep)
+    const table = (frameId ? inside(tab!, message.token!) : asked) as Record<string, (...given: unknown[]) => unknown>
+    return ready.then(lockIfLate).then(() => answer(() => table[message.call]!(...message.given))).finally(keep)
   }
+  // a frame that its page has locked in has no address of its own, so nothing can be filled in or saved there
+  if (!origin?.startsWith('http')) return undefined
+  const where = { tabId: tab!.id!, documentId: documentId!, origin }
   if ('open' in message) void openPopup(tab!).catch(() => {})
-  // a frame that its page has locked in has no address of its own, so nothing can be saved for it. And nothing is kept of a private window
-  if ('typed' in message && origin?.startsWith('http') && !tab!.incognito) void ready.then(lockIfLate).then(() => offers.hear(message.typed, origin, tab!.id!, documentId!)).catch(() => {})
+  if ('field' in message) {
+    return ready.then(lockIfLate).then(() => menu.hear({ kind: message.field, isNew: message.isNew }, { ...where, href: url!.startsWith(origin) ? url! : origin })).catch(() => undefined)
+  }
+  // nothing is kept of a private window
+  if ('typed' in message && !tab!.incognito) void ready.then(lockIfLate).then(() => offers.hear(message.typed, origin, where.tabId, where.documentId)).catch(() => {})
   return undefined
+})
+
+chrome.commands.onCommand.addListener((command, tab) => void ready.then(lockIfLate).then(() => presses.key(command, tab)).catch(() => {}))
+chrome.contextMenus.onClicked.addListener(({ menuItemId }, tab) => void ready.then(lockIfLate).then(() => presses.click(String(menuItemId), tab)).catch(() => {}))
+chrome.tabs.onActivated.addListener(() => void ready.then(count))
+chrome.tabs.onUpdated.addListener((_, { url, status }) => {
+  if (url || status === 'complete') void ready.then(count)
+})
+chrome.storage.local.onChanged.addListener((change) => {
+  if ('rightClick' in change) void showEntries()
+  void ready.then(count)
 })
 
 chrome.alarms.onAlarm.addListener(async ({ name }) => {
   await ready
   if (name === 'lock') await lock()
+  else if (name === 'copied') await clear()
   else if (name !== 'sync') await chrome.storage.session.remove(name)
   else {
     const { shared, unsent } = await vault.status()
@@ -144,6 +218,7 @@ chrome.idle?.onStateChanged.addListener(async (state) => {
 chrome.runtime.onUpdateAvailable.addListener(() => {})
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  void showEntries()
   if (reason === 'install') await chrome.tabs.create({ url: 'tab.html' })
   // Firefox puts the script into tabs that are older than the extension by itself. A tab that has it already is none the worse for a second one
   if (import.meta.env.MODE === 'firefox') return

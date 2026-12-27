@@ -1,12 +1,15 @@
-import type { Page } from '../screens/host'
-import { newId, toLogin } from '../vault/login'
+import { newId } from '../vault/entry'
+import type { Fields } from '../vault/items'
+import type { Item } from '../vault/shown'
 import { groupOf } from '../vault/site'
 import { hostOf } from '../vault/tidy'
 import type { Vault } from '../vault/vault'
-import { isNear } from './near'
-import type { Kind } from './page/fields'
-import type { Typed } from './page/page'
-import { isTyping, look } from './page/tab'
+import type { Fills } from './fills'
+import { openForm } from './left'
+import { type Row, toRow } from './menu'
+import { isNear, placeOf } from './near'
+import type { Order, Typed } from './page/page'
+import { look } from './page/tab'
 import { settings } from './settings'
 
 /**
@@ -15,80 +18,80 @@ import { settings } from './settings'
  */
 type Waiting = Typed & { id: string, site: string, turn: string, alone?: string }
 
-const isSame = (one: unknown, other: string) => typeof one === 'string' && one.trim().toLowerCase() === other.trim().toLowerCase()
+const isSame = (one: string | undefined, other: string) => one?.trim().toLowerCase() === other.trim().toLowerCase()
 
-/** What the vault does not have of a sign-in, a new account or a new password. An update is the password and nothing else. */
-export const compare = (typed: Omit<Waiting, 'turn'>, logins: Awaited<ReturnType<Vault['list']>>): Page['offer'] => {
-  const { id, site, username, password, newPassword } = typed
+/** What the vault does not have of a sign-in, a new account or a new password: a new login, or the password of one of those in `updates`. */
+export const compare = ({ site, username, password, newPassword }: Omit<Waiting, 'turn' | 'id'>, items: Item[]): { fields: Fields, updates: Item[] } | undefined => {
   const now = newPassword ?? password
-  const page = { origin: site, isNear: (address: string) => isNear(address, site) }
-  const meant = logins.filter(({ deleted, fields }) =>
-    !deleted && toLogin(fields).sites.some(page.isNear) && (!username || !fields.username || isSame(fields.username, username)))
-  if (meant.some(({ fields }) => fields.password === now)) return undefined
-  const [known] = [
+  const page = placeOf(site)
+  const meant = items.filter(({ deleted, entry }) =>
+    !deleted && entry.sites.some(({ address }) => page.isNear(address)) && (!username || !entry.username || isSame(entry.username, username)))
+  if (meant.some(({ entry }) => entry.password === now)) return undefined
+  const updates = [
     // only at this very address, since two services of one company can know somebody by the same name
-    meant.filter(({ fields }) => username && fields.username && groupOf(toLogin(fields).sites, page) === 'here'),
-    // a new password is for the login with the one before, or for the only one there
-    meant.filter(({ fields }) => newPassword && password && fields.password === password),
-    meant.filter(() => newPassword && !username && meant.length === 1),
-  ].flat()
-  return known ? { id: known.id, fields: { password: now } } : { id, fields: { name: hostOf(site), username, password: now, [`site ${site}`]: true } }
+    meant.filter(({ entry }) => username && entry.username && groupOf(entry.sites, page) === 'here'),
+    // a new password is for the login with the one before
+    meant.filter(({ entry }) => newPassword && password && entry.password === password),
+    // the page did not say whose it is
+    meant.filter(() => !username),
+  ].find(({ length }) => length)
+  return { fields: { name: hostOf(site), username, password: now, [`site ${site}`]: true }, updates: updates ?? [] }
 }
 
-/** A badge without a word. An ordinary space would leave a thin line of it in Firefox. */
-const DOT = '\u00a0'
+/** What the card in a page shows: a login that can be saved, or those that can get the new password. Nothing but the way to unlock while the vault is locked. */
+export type Card = { isShut: true } | { isShut: false, login?: Row, folders: string[], updates: Row[] }
+
 const nameOf = (tabId: number) => `typed ${tabId}`
 const read = async (tabId: number) => (await chrome.storage.session.get<Record<string, Waiting | undefined>>(nameOf(tabId)))[nameOf(tabId)]
 const drop = (tabId: number) => chrome.storage.session.remove(nameOf(tabId))
 
-/** A window that a website opened for itself has no button of ours, so there the popup is a window as well. */
-export const openPopup = async ({ id, windowId }: chrome.tabs.Tab) => {
-  const { type } = await chrome.windows.get(windowId)
-  await (type === 'normal' ? chrome.action.openPopup({ windowId }) : chrome.windows.create({ type: 'popup', url: `popup.html?${id}`, width: 380, height: 600 }))
-}
-
 /** What somebody typed to sign in waits in memory for five minutes, one sign-in for each tab. */
-export const startOffers = (vault: Pick<Vault, 'key' | 'list' | 'status'>) => {
-  // Firefox would make it red, and nothing is wrong
-  void chrome.action.setBadgeBackgroundColor({ color: '#2a5cab' })
-
-  /** Nothing while the vault is locked, and what it has already does not wait any longer. `kinds` are the fields that the page shows now. */
-  const offer = async (tabId: number, kinds: Kind[] = []) => {
+export const startOffers = (vault: Pick<Vault, 'key' | 'status' | 'set' | 'folders'>, fills: Pick<Fills, 'items'>) => {
+  /** Nothing while the vault is locked, and what it has already does not wait any longer. */
+  const offer = async (tabId: number) => {
     const typed = await read(tabId)
     if (!vault.key() || !(typed?.password || typed?.newPassword)) return undefined
-    const found = compare(typed, await vault.list())
-    if (!found) await drop(tabId)
-    // a page that still asks did not take the password, or not yet, and the person came to fill
-    return typed.newPassword || !kinds.length ? found : undefined
+    const { offers, updates } = await settings.read()
+    const found = compare(typed, await fills.items())
+    if (found && (found.updates.length ? updates : offers)) return { ...found, id: typed.id, site: typed.site }
+    await drop(tabId)
+    return undefined
   }
 
-  /** Keeps a dot on the button, and opens the popup once page and person have been calm for a second. After the vault was locked there is only the dot. */
+  const tell = (tabId: number, order: Order) => chrome.tabs.sendMessage(tabId, order, { frameId: 0 }).catch(() => {}) // it goes on to another page
+  /** Its card says so, and then closes by itself. */
+  let saved: string | undefined
+
+  /** Shows the card once the page has taken what was typed, on every page that follows. */
   const watch = async (tabId: number, { site, turn, newPassword }: Waiting, documentId: string) => {
-    let opens = true
     for (let calm = 0; (await read(tabId))?.turn === turn; await new Promise((done) => setTimeout(done, 1000))) {
-      // again each time, since a browser takes it away when the tab goes on to another page. Either call can be the first to say that the tab is gone
-      const tab = await chrome.action.setBadgeText({ tabId, text: DOT }).then(() => chrome.tabs.get(tabId)).catch(() => undefined)
+      const tab = await chrome.tabs.get(tabId).catch(() => undefined)
       if (!tab) return drop(tabId)
       const seen = await look(tabId)
       // another page of this website that wants the password again: it did not take this one
       const asksAgain = seen.some(({ origin, documentId: other, kinds }) =>
         other !== documentId && isNear(origin, site) && kinds.includes('password') && !kinds.includes('newPassword'))
       if (asksAgain && !newPassword) await drop(tabId)
-      opens &&= !!vault.key()
-      calm = opens && tab.active && tab.url?.startsWith('http') && !seen.length && !(await isTyping(tabId)) ? calm + 1 : 0
-      if (calm > 1) opens = await openPopup(tab).then(() => false, () => true)
+      // a page that still asks did not take the password, or not yet. One for a new password often stays as it is
+      calm = tab.url?.startsWith('http') && (newPassword || !seen.length) ? calm + 1 : 0
+      // while the vault is locked nobody can tell whether a sign-in is new
+      if (calm > 1 && (vault.key() ? await offer(tabId) : newPassword)) await tell(tabId, { card: turn })
     }
-    // a sign-in that came after this one sets its own again
-    await chrome.action.setBadgeText({ tabId, text: '' })
+    if (saved !== turn) await tell(tabId, { card: null })
+  }
+
+  /** What waits in a tab, when the card in it is the one with this `turn`. */
+  const waiting = async (tabId: number, turn: string) => {
+    const typed = await read(tabId)
+    return typed?.turn === turn ? typed : undefined
   }
 
   return {
-    offer,
     /** Takes in what a document says. */
     hear: async (typed: Typed, site: string, tabId: number, documentId: string) => {
       const heard = await navigator.locks.request('typed', async () => {
-        const { offers, never } = await settings.read()
-        if (!offers || never.includes(site) || !(await vault.status()).vault) return undefined
+        const { offers, updates, never } = await settings.read()
+        if (!(offers || updates) || never.includes(site) || !(await vault.status()).vault) return undefined
         const before = await read(tabId)
         const turn = newId()
         const isWhole = typed.password || typed.newPassword
@@ -103,10 +106,29 @@ export const startOffers = (vault: Pick<Vault, 'key' | 'list' | 'status'>) => {
       })
       if (heard && (!vault.key() || (await offer(tabId)))) await watch(tabId, heard, documentId)
     },
-    decline: async (tabId: number, never: boolean) => {
-      const typed = await read(tabId)
-      await drop(tabId)
-      if (typed && never) await settings.write({ never: [...(await settings.read()).never, typed.site] })
+    waiting,
+    show: async (tabId: number): Promise<Card | undefined> => {
+      if (!vault.key()) return { isShut: true }
+      const found = await offer(tabId)
+      if (!found) return undefined
+      const { fields: { name, username }, id, site, updates } = found
+      const login = { id, type: 'login', name: name as string, detail: (username as string) ?? '', website: site }
+      return { isShut: false, login: updates.length ? undefined : login, folders: await vault.folders(), updates: updates.map(toRow) }
     },
+    /** Saves it as a new login, in a `folder`, or as the password of the login with this id. Answers the id of the one that has it now. */
+    save: async (tabId: number, { id, folder }: { id?: string, folder?: string }) => {
+      const found = await offer(tabId)
+      if (!found) return undefined
+      await (id ? vault.set(id, { password: found.fields.password }) : vault.set(found.id, { ...found.fields, ...(folder && { folder }) }))
+      saved = (await read(tabId))?.turn
+      await drop(tabId)
+      return id ?? found.id
+    },
+    /** Goes on in the form, where everything can be changed before it is saved. */
+    edit: async (tab: chrome.tabs.Tab) => {
+      const found = await offer(tab.id!)
+      if (found) await openForm(tab, found.id, found.fields, found.site)
+    },
+    drop,
   }
 }

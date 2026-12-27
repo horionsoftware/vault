@@ -5,6 +5,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { Bytes } from '../vault/file'
 import { useHere, WORDS, wordsFor } from './here'
 import { lineOf } from './line'
+import { MARK } from './mark'
 
 /** A button that is only a picture. `label` is for those who hear it, and shows under the mouse. */
 export const Press = ({ icon: Icon, label, of, ...others }: { icon: LucideIcon, label: string, of?: string } & ComponentProps<'button'>) => (
@@ -40,31 +41,25 @@ export const Screen = ({ title, back, beside, foot, children }: {
 )
 
 /** The end of the bar on the first screen of each tab. */
-export const Corner = ({ place = '' }: { place?: string }) => {
+export const Corner = () => {
   const { host: { popOut, erases }, status, go } = useHere()
   const { text, button } = lineOf(status, false, erases)
   return (
     <>
-      {popOut && <Press icon={PictureInPicture2} label="Open in a window" onClick={() => popOut(`#${place}`)} />}
+      {popOut && <Press icon={PictureInPicture2} label="Open in a window" onClick={() => void popOut()} />}
       <Press icon={CircleUserRound} label="Account" of={text} class={button ? 'icon dot' : 'icon'} onClick={() => go('account')} />
     </>
   )
 }
 
+export const Logo = () => (
+  <svg viewBox="0 0 512 512" aria-hidden="true" class="logo">{MARK.map(([d, fill]) => <path key={d} d={d} fill={fill} fill-rule="evenodd" />)}</svg>
+)
+
 /** The screens before the vault is open. */
 export const Front = ({ children }: { children: ComponentChildren }) => (
   <main class="front">
-    <svg viewBox="0 0 512 512" aria-hidden="true" class="logo">
-      <path d="M88 440h88v40a16 16 0 0 1-16 16h-56a16 16 0 0 1-16-16zm248 0h88v40a16 16 0 0 1-16 16h-56a16 16 0 0 1-16-16z" fill="#15181c" />
-      <rect x="16" y="16" width="480" height="440" rx="84" fill="#15181c" />
-      <path d="M36 134h44v68H36zm0 136h44v68H36z" fill="#eceef1" />
-      <rect x="66" y="64" width="382" height="344" rx="44" fill="none" stroke="#eceef1" stroke-width="28" />
-      <g transform="translate(105 100) scale(.66)">
-        <path d="M198.4,0.1L365,288.6H162.3l-31.8,55l331.4-0.2L263.6,0L198.4,0.1z" fill="#f9aa40" />
-        <path d="M198.3,0L0,343.6l32.6,56.5l165.1-285.9l100.7,174.4h66.5L198.3,0z" fill="#4572b5" />
-        <path d="M197.7,114.2l32.6,56.5l-99.8,172.9h331.4l-32.6,56.5H32.6L197.7,114.2z" fill="#51bb8d" />
-      </g>
-    </svg>
+    <Logo />
     <Title text="Vault" />
     {children}
   </main>
@@ -149,8 +144,12 @@ export const useAct = () => {
 
 /** Copies, and says so. */
 export const useCopy = () => {
-  const { say } = useHere()
-  return (text: string, what: string) => navigator.clipboard.writeText(text).then(() => say(`${what} copied`), () => say('Not copied'))
+  const { host: { copied }, say } = useHere()
+  return (text: string, what: string) =>
+    navigator.clipboard.writeText(text).then(() => {
+      copied?.(text)
+      say(`${what} copied`)
+    }, () => say('Not copied'))
 }
 
 /** Keeps its place while it is empty, so that nothing moves when it speaks. */

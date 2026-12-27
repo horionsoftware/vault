@@ -1,34 +1,37 @@
 import { render } from 'preact'
 
 import { App } from '../screens/app'
-import type { Page } from '../screens/host'
+import type { Left } from '../screens/host'
+import { move, placeNow } from '../screens/place'
 import { beside } from './beside'
-import { background, host } from './host'
+import { host } from './host'
+import { left, openWindow } from './left'
 
-/** The tab's address says which page the popup is beside, as that of a popup in a window of its own does. */
+// first of all, since the background may lock the vault while this waits
+const was = await left.read()
+if (was.place) move(was.place, true)
+const leave = (change: Left) => void left.write(Object.assign(was, change))
+for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => leave({}), true)
+
+/** A popup in a window of its own says in its address which tab it is for, and whether it `stays` there after a fill. */
+const [asked, stays] = location.search.slice(1).split('&')
+const tab = asked ? await chrome.tabs.get(Number(asked)).catch(() => undefined) : (await chrome.tabs.query({ active: true, currentWindow: true }))[0]
+
+/** The tab's address says which page the popup is beside. */
 const openTab = async (place: string) => {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
-  const { windowId } = await chrome.tabs.create({ url: `tab.html${location.search || `?${tab?.id}`}${place}` })
+  // after a passkey it goes on here
+  await left.write({ ...was, place: placeNow() })
+  const { windowId } = await chrome.tabs.create({ url: `tab.html?${asked || tab?.id}${place}` })
   // not in front yet when this popup is a window of its own, and Firefox lets only the tab in front ask for a passkey
   await chrome.windows.update(windowId, { focused: true })
   close()
 }
-/** The key has it start again, since an offer comes first. */
-const show = (page?: Page) => render(<App key={page?.offer?.id ?? ''} host={{ ...host, openTab, page }} />, document.getElementById('app')!)
-
-const page = await beside()
-show(page)
-/** While the vault is locked nobody can tell whether what was typed is new. Later the person is busy with something else here. */
-const offerOnceOpen = async () => {
-  if (!page || page.offer || (await background.status()).open) return
-  const stop = host.listen(async () => {
-    if (!(await background.status()).open) return
-    stop()
-    const { offer } = (await beside()) ?? {}
-    if (offer) show({ ...page, offer })
-  })
+const popOut = async () => {
+  await openWindow(tab?.id, true)
+  close()
 }
-void offerOnceOpen()
+
+render(<App host={{ ...host, openTab, popOut: asked === '' ? popOut : undefined, left: was, leave, page: await beside(tab, !!stays) }} />, document.getElementById('app')!)
 
 // Firefox does not always hand the keyboard to a popup that was opened by a script. Asked again it does: 18 times of 18, against 10
 if (import.meta.env.MODE === 'firefox') {

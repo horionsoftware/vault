@@ -3,7 +3,8 @@ import { Unreached } from '../vault/vault'
 
 // How the extension's own pages call functions that only the background has. An error would lose its class on the way, so its reason travels alone
 type Answer = { value: unknown } | { refused: Refused['why'], since?: number } | { unreached: Unreached['why'] } | { error: string }
-export type Call = { call: string, given: unknown[] }
+/** `token` comes from a frame in a web page, and says which one it is. */
+export type Call = { call: string, given: unknown[], token?: string }
 
 /** The background's half. */
 export const answer = async (work: () => unknown): Promise<Answer> => {
@@ -16,8 +17,8 @@ export const answer = async (work: () => unknown): Promise<Answer> => {
   }
 }
 
-const ask = async (call: string, given: unknown[]) => {
-  const answer: Answer = await chrome.runtime.sendMessage<Call>({ call, given })
+const ask = async (message: Call) => {
+  const answer: Answer = await chrome.runtime.sendMessage<Call>(message)
   if ('refused' in answer) throw new Refused(answer.refused, answer.since)
   if ('unreached' in answer) throw new Unreached(answer.unreached)
   if ('error' in answer) throw new Error(answer.error)
@@ -29,5 +30,5 @@ type Far<Functions> = {
 }
 
 /** The page's half: every function goes by its name to the background. */
-export const far = <Functions>() =>
-  new Proxy({} as Far<Functions>, { get: (_, name) => (...given: unknown[]) => ask(String(name), given) })
+export const far = <Functions>(more: Pick<Call, 'token'> = {}) =>
+  new Proxy({} as Far<Functions>, { get: (_, name) => (...given: unknown[]) => ask({ call: String(name), given, ...more }) })

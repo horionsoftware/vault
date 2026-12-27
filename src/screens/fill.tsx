@@ -2,8 +2,9 @@ import { useState } from 'preact/hooks'
 
 import { code } from '../vault/code'
 import type { Entry } from '../vault/entry'
+import type { Item } from '../vault/shown'
 import { groupOf } from '../vault/site'
-import { type Item, useHere } from './here'
+import { useHere } from './here'
 import { websiteOf } from './kinds'
 import { Ask, Dialog, Field, Form, useAct, useCopy } from './parts'
 
@@ -56,29 +57,34 @@ export const useFill = () => {
   /** What is no login has no address, and belongs anywhere. */
   const group = ({ type, sites }: Entry) => (!isOpen ? 'other' : type === 'login' ? groupOf(sites, page, rule) : 'here')
 
-  /** Somewhere else than where the login belongs, the person decides. */
-  const doubt = async (entry: Entry) => {
-    let answer: 'once' | 'always' | undefined
-    await ask((close) => {
-      const say = (word: typeof answer) => () => {
-        answer = word
-        close()
-      }
-      const hostOf = (address?: string) => address && URL.parse(address)?.origin.replace('https://', '')
-      return (
-        <Dialog title="Another website" close={close}>
-          <dl class="stack">
-            <div><dt class="label">Saved</dt><dd class="code">{hostOf(websiteOf(entry)) ?? 'None'}</dd></div>
-            <div><dt class="label">This page</dt><dd class="code">{hostOf(page!.href)}</dd></div>
-          </dl>
-          <div class="stack">
-            <button type="button" class="main" onClick={say('always')}>Autofill and save this website</button>
-            <button type="button" onClick={say('once')}>Autofill only</button>
-            <button type="button" class="quiet" autofocus onClick={close}>Cancel</button>
-          </div>
-        </Dialog>
-      )
-    })
+  /** Somewhere else than where the item belongs, the person decides. `sites` are those that they compare. */
+  const doubt = async (sites: [string, string | undefined][], buttons: string[]) => {
+    let answer: string | undefined
+    await ask((close) => (
+      <Dialog title="Another website" close={close}>
+        <dl class="stack">
+          {sites.map(([name, address]) => (
+            <div key={name}><dt class="label">{name}</dt><dd class="code">{(address && URL.parse(address)?.origin.replace('https://', '')) ?? 'None'}</dd></div>
+          ))}
+        </dl>
+        <div class="stack">
+          {buttons.map((name, at) => (
+            <button
+              key={name}
+              type="button"
+              class={at ? undefined : 'main'}
+              onClick={() => {
+                answer = name
+                close()
+              }}
+            >
+              {name}
+            </button>
+          ))}
+          <button type="button" class="quiet" autofocus onClick={close}>Cancel</button>
+        </div>
+      </Dialog>
+    ))
     return answer
   }
 
@@ -88,12 +94,17 @@ export const useFill = () => {
     /** `before` is the password from before an edit. Answers whether it was filled, and then the popup is closed. */
     fill: async ({ id, entry }: Pick<Item, 'id' | 'entry'>, before?: string) => {
       if (!(await confirm(entry))) return false
-      const answer = group(entry) === 'other' ? await doubt(entry) : 'here'
-      if (!answer) return false
-      if (answer === 'always') await act(() => vault.set(id, { [`site ${new URL(page!.href).origin}`]: true }))
-      const isFilled = await page!.fill(id, entry, { sure: answer !== 'here', before }).catch(() => false)
-      if (!isFilled) say('No field for it on this page')
-      return isFilled
+      const [once, always] = ['Autofill', 'Autofill and save this website']
+      const isOther = group(entry) === 'other'
+      const answer = isOther && (await doubt([['Saved', websiteOf(entry)], ['This page', page!.href]], [always, once]))
+      if (isOther && !answer) return false
+      if (answer === always) await act(() => vault.set(id, { [`site ${new URL(page!.href).origin}`]: true }))
+      const given = { sure: isOther, before }
+      const first = await page!.fill(id, given).catch(() => false)
+      // the form for a card can be a frame of another site, and any frame can ask for one
+      const isFilled = typeof first !== 'string' ? first : !!(await doubt([['This page', page!.href], ['Its form', first]], [once])) && (await page!.fill(id, { ...given, frame: first }).catch(() => false))
+      if (!isFilled && typeof first !== 'string') say('No field for it on this page')
+      return isFilled === true
     },
   }
 }

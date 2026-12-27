@@ -1,16 +1,23 @@
 import { formWith, isField, kinds } from './fields'
-import { showIcon } from './icon'
+import { attend, hear, typed as typedInto } from './layer'
+import { type Asked, isControl, read } from './parts'
 
-/** What a page tells the background: to wake up, a press on the icon, or what somebody typed to sign in. The site is `sender.origin`. */
-export type Message = { wake: true } | { open: true } | { typed: Typed }
+/** What a page tells the background: a field that somebody is in, that they want the popup, or what they typed to sign in. The site is `sender.origin`. */
+export type Message = { field: Asked, isNew: boolean } | { open: true } | { typed: Typed }
 export type Typed = { username?: string, password?: string, newPassword?: string }
+/** What may show at that field: the icon, and the menu, which `opens` by itself or after a press. `token` is for the frame with the menu. */
+export type Shows = { token: string, opens: boolean, isShut: boolean }
+/** What a page is told: how high one of its frames is, that one is over, or which card it shows. */
+export type Order = { token: string, height: number } | { token: string, end: 'field' | 'away' } | { card: string | null }
 
 const getReady = async (field: HTMLInputElement) => {
-  if (!kinds(formWith(field).filter((other) => other.checkVisibility({ visibilityProperty: true }))).has(field)) return
-  // a background that still sleeps hears nothing from a page that goes away
-  void chrome.runtime.sendMessage({ wake: true })
-  const { icon } = await chrome.storage.local.get({ icon: true })
-  if (icon) showIcon(field)
+  const { signIn, rest, isNew } = read(formWith(field, isControl).filter((other) => other.checkVisibility({ visibilityProperty: true })))
+  const kind = signIn.get(field) ?? rest.get(field)?.of
+  if (!kind) return
+  // a card and an address go into any site, and a page can move the keyboard by itself
+  if (!signIn.has(field) && !navigator.userActivation.hasBeenActive) return
+  const shows = await chrome.runtime.sendMessage<Message, Shows | undefined>({ field: kind, isNew })
+  if (shows) attend(field, shows)
 }
 
 const onFocus = (event: Event) => {
@@ -27,14 +34,14 @@ const fresh = new Set<HTMLInputElement>()
 const send = () => {
   const last = [...fresh].at(-1)
   if (!last) return
-  const found = [...kinds(formWith(last).filter((field) => field.value))]
+  const found = [...kinds(formWith(last, isField).filter((field) => field.value))]
   const said = found.filter(([field, kind]) => kind === 'username' || (kind !== 'code' && typed.has(field)))
   // a page that nobody has touched can type too, and press its own button
   if (navigator.userActivation.hasBeenActive && said.some(([field]) => fresh.has(field))) {
     const username = said.filter(([, kind]) => kind === 'username').map(([field]) => field.value).join(' ')
     // from the last to the first, so that the first new password stays: after it come its repetition or a PIN
     const all = said.toReversed().map(([field, kind]) => [kind, kind === 'username' ? username : field.value])
-    void chrome.runtime.sendMessage({ typed: Object.fromEntries(all) })
+    void chrome.runtime.sendMessage<Message>({ typed: Object.fromEntries(all) })
   }
   fresh.clear()
 }
@@ -46,7 +53,7 @@ window.addEventListener('input', (event) => {
   if (!event.isTrusted || !isField(field)) return
   typed.add(field)
   fresh.add(field)
-  if (!field.value) void getReady(field)
+  typedInto(field)
 }, true)
 window.addEventListener('click', (event) => {
   if (!isField(event.composedPath()[0])) send()
@@ -56,3 +63,4 @@ window.addEventListener('keydown', (event) => {
 }, true)
 window.addEventListener('submit', send, true)
 window.addEventListener('pagehide', send)
+chrome.runtime.onMessage.addListener((order: Order) => hear(order))

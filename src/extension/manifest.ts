@@ -13,8 +13,18 @@ export const manifest = (browser: 'chrome' | 'firefox') => ({
   // Firefox puts the button beside the address by itself when asked, Chrome leaves that to the person
   action: { default_popup: 'popup.html', default_icon: icons, ...(browser === 'firefox' && { default_area: 'navbar' }) },
   // Firefox on Linux opens its downloads with the first one, and Ctrl+Shift+U never gets out of a field there. On a Mac both take Ctrl for Command
-  commands: { _execute_action: { suggested_key: { default: 'Ctrl+Shift+Y', ...(browser === 'firefox' && { linux: 'Ctrl+Shift+L' }) } } },
-  permissions: ['storage', 'unlimitedStorage', 'alarms', 'scripting', 'publicSuffix', ...(browser === 'chrome' ? ['identity', 'idle'] : ['tabHide'])],
+  commands: {
+    _execute_action: { suggested_key: { default: 'Ctrl+Shift+Y', ...(browser === 'firefox' && { linux: 'Alt+Shift+Y' }) } },
+    login: { suggested_key: { default: 'Ctrl+Shift+L' }, description: 'Autofill the last used login' },
+    card: { description: 'Autofill the last used card' },
+    identity: { description: 'Autofill the last used identity' },
+    make: { suggested_key: { default: 'Ctrl+Shift+9' }, description: 'Generate and copy a password' },
+    lock: { description: 'Lock Vault' },
+  },
+  permissions: [
+    'storage', 'unlimitedStorage', 'alarms', 'scripting', 'publicSuffix', 'contextMenus', 'clipboardWrite', 'clipboardRead',
+    ...(browser === 'chrome' ? ['identity', 'idle', 'favicon', 'offscreen'] : ['tabHide']),
+  ],
   optional_permissions: ['privacy'],
   host_permissions: everywhere,
   background: {
@@ -26,9 +36,10 @@ export const manifest = (browser: 'chrome' | 'firefox') => ({
     // FKN's library does not work in the world that Firefox gives the scripts of an extension
     { matches: ['https://vault.fkn.app/carry/*'], js: ['carry.js'], run_at: 'document_start', ...(browser === 'firefox' && { world: 'MAIN' }) },
   ],
+  // the menu and the card in a web page. Chrome gives it another address each time, so that no website finds out who has Vault
+  web_accessible_resources: [{ resources: ['inside.html'], matches: everywhere, ...(browser === 'chrome' && { use_dynamic_url: true }) }],
   content_security_policy: {
-    extension_pages:
-      "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
+    extension_pages: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'",
   },
   // both have the browser's list of domains (publicSuffix) from these versions on
   ...(browser === 'chrome' ?

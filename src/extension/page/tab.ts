@@ -1,8 +1,13 @@
-import type { Kind } from './fields'
+import { code as codeOf } from '../../vault/code'
+import type { Entry } from '../../vault/entry'
 import type { Values } from './fill'
+import type { Asked } from './parts'
 
-/** A document of a tab, and what its fields are for. */
-export type Seen = { tabId: number, documentId: string, origin: string, kinds: Kind[] }
+export type Where = { tabId: number, documentId: string, origin: string }
+/** A document of a tab, and what it asks for. `isUsed`: somebody pressed or typed something in it. */
+export type Seen = Where & { href: string, isUsed: boolean, kinds: Asked[] }
+
+export const isSignIn = (kind: Asked) => kind !== 'card' && kind !== 'identity'
 
 /** Puts the script there first, since a tab can be older than the extension. */
 const run = async <Args extends unknown[], Result>(target: chrome.scripting.InjectionTarget, func: (...args: Args) => Result, args: Args) => {
@@ -10,27 +15,39 @@ const run = async <Args extends unknown[], Result>(target: chrome.scripting.Inje
   return chrome.scripting.executeScript({ target, func, args, injectImmediately: true })
 }
 
-/** The documents of a tab that show fields of a sign-in: the page itself, or its frames when it has none. */
-export const look = async (tabId: number): Promise<Seen[]> => {
+/** The documents of a tab that ask for something: the page itself, or its frames when it does not. */
+export const look = async (tabId: number, isWanted: (kind: Asked) => boolean = isSignIn): Promise<Seen[]> => {
   const lookAt = async (frames: { frameIds: number[] } | { allFrames: true }) => {
     const answers = await run({ tabId, ...frames }, () => vault.look(), []).catch(() => [])
-    return answers.flatMap(({ documentId, result }) => (result?.kinds.length ? { tabId, documentId, ...result } : []))
+    return answers.flatMap(({ documentId, result }) => (result?.kinds.some(isWanted) ? { tabId, documentId, ...result } : []))
   }
   // both at once, and one frame that is busy, such as an advert, does not hold up the page
   const [page, all] = [lookAt({ frameIds: [0] }), lookAt({ allFrames: true })]
   return (await page).length ? page : all
 }
 
-/** Whether somebody types in a tab, or did in the last five seconds. */
-export const isTyping = async (tabId: number) => {
-  // a page stays active for that long after a key, and also after a press, which leaves the keyboard in one of these
-  const func = () => navigator.userActivation.isActive && !document.activeElement?.matches('body, a, button')
-  const [answer] = await chrome.scripting.executeScript({ target: { tabId }, func, injectImmediately: true }).catch(() => [])
-  return !!answer?.result
-}
+/** What a sign-in gets of a login. `before` is the password from before an edit. */
+export const valuesOf = async ({ username, password, code, lines }: Entry, before?: string): Promise<Values> => ({
+  username,
+  password,
+  before,
+  code: code && (await codeOf(code).catch(() => undefined))?.code,
+  custom: lines.map(({ name, value, type }) => ({
+    name,
+    value: type !== 'linked' ? value : (value === 'password' ? password : username) ?? '',
+    isCheckbox: type === 'checkbox',
+  })),
+})
 
-/** Fills one document, and only while it has the address that the login belongs to. Answers what it filled. */
-export const fill = async ({ tabId, documentId }: Seen, address: string, values: Values): Promise<Kind[]> => {
-  const [answer] = await run({ tabId, documentIds: [documentId] }, (...given: [string, Values]) => vault.fill(...given), [address, values])
+/** Fills one document, and only while it still has this origin. Answers what was filled. */
+export const type = async ({ tabId, documentId, origin }: Where, values: Values): Promise<string[]> => {
+  const [answer] = await run({ tabId, documentIds: [documentId] }, (...given: [string, Values]) => vault.fill(...given), [origin, values])
+  return answer?.result ?? []
+}
+export const typeItem = async (where: Where, entry: Entry, before?: string): Promise<string[]> => {
+  const { type: of, parts } = entry
+  if (of !== 'card' && of !== 'identity') return type(where, await valuesOf(entry, before))
+  const target = { tabId: where.tabId, documentIds: [where.documentId] }
+  const [answer] = await run(target, (...given: Parameters<typeof vault.fillOther>) => vault.fillOther(...given), [where.origin, of, parts])
   return answer?.result ?? []
 }

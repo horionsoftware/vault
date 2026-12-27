@@ -3,11 +3,12 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 
 import { changes, type Entry, type Line, newLineId, RULES, type Rule, several, type Site, toEntry, toFields } from '../vault/entry'
 import { isSecret, KINDS, labelOf } from '../vault/kinds'
+import type { Item } from '../vault/shown'
 import { addressOf, hostOf } from '../vault/tidy'
 import { useDelete, useFill } from './fill'
 import { FolderName } from './folders'
 import { Generator } from './generator'
-import { type Item, timeOf, useHere } from './here'
+import { timeOf, useHere } from './here'
 import type { Draft } from './host'
 import { Part } from './item'
 import { titleOf, typeOf } from './kinds'
@@ -169,7 +170,7 @@ export const Edit = ({ id, item }: { id: string, item?: Item }) => {
     <Screen
       title={titleOf(item ? 'Edit' : 'New', type)}
       back={() => void cancel()}
-      beside={popOut && <Press icon={PictureInPicture2} label="Open in a window" onClick={() => void popOut(`edit/${id}`)} />}
+      beside={popOut && <Press icon={PictureInPicture2} label="Open in a window" onClick={() => void popOut()} />}
       foot={(
         <>
           <button class="main" form="edit" aria-disabled={busy}>Save</button>

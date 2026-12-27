@@ -81,7 +81,7 @@ export const Generator = ({ kinds = ['password', 'words', 'username'], take, lea
     <Screen
       title={title}
       back={leave}
-      beside={take ? popOut && <Press icon={PictureInPicture2} label="Open in a window" onClick={() => void popOut('')} /> : <Corner place="generator" />}
+      beside={take ? popOut && <Press icon={PictureInPicture2} label="Open in a window" onClick={() => void popOut()} /> : <Corner />}
       foot={take && <button type="button" class="main" aria-disabled={!made} onClick={() => made && void use()}>Use this {kind === 'words' ? 'passphrase' : kind}</button>}
     >
       <div class="stack">

@@ -1,0 +1,90 @@
+import { code } from '../vault/code'
+import { newId } from '../vault/entry'
+import { make } from '../vault/maker'
+import type { Item } from '../vault/shown'
+import { hostOf } from '../vault/tidy'
+import type { Vault } from '../vault/vault'
+import type { Fills } from './fills'
+import { openForm, openPopup } from './left'
+import type { Order, Shows } from './page/page'
+import type { Asked } from './page/parts'
+import { look, type, type Where } from './page/tab'
+import { settings } from './settings'
+
+/** A field with the menu under it: what it is for, and where. `isNew`: its form makes an account, or a password. One for each tab. */
+type Field = Where & { token: string, href: string, kind: Asked, isNew: boolean }
+
+/** What a row of the menu shows. `code` is that of this moment, with the seconds that it has left. */
+export type Row = { id: string, type: string, name: string, detail: string, website?: string, code?: { code: string, left: number } }
+/** `made` is a password that is ready to be taken, and `makes` what a new item would be. */
+export type Menu = { isShut: boolean, rows: Row[], made?: string, makes?: 'login' | 'card' | 'identity' }
+
+const nameOf = (tabId: number) => `field ${tabId}`
+
+export const toRow = ({ id, name, detail, entry: { type, sites } }: Item): Row => ({ id, type, name, detail, website: sites.find(({ address, rule }) => rule !== 'pattern' && /^https?:/.test(address))?.address })
+
+/** The background's half of the menu in a page. The other one is a frame of the extension in there, and `token` says which field it belongs to. */
+export const startMenu = (vault: Pick<Vault, 'key' | 'status' | 'memory' | 'keepMade'>, fills: Fills) => {
+  const read = async (tabId: number, token: string) => {
+    const { [nameOf(tabId)]: field } = await chrome.storage.session.get<Record<string, Field>>(nameOf(tabId))
+    return field?.token === token ? field : undefined
+  }
+  const tell = ({ tabId, documentId }: Where, order: Order) => chrome.tabs.sendMessage(tabId, order, { documentId }).catch(() => {}) // the page is gone
+
+  /** Somebody is in a field. Answers what may show there. */
+  const hear = async ({ kind, isNew }: Pick<Field, 'kind' | 'isNew'>, where: Where & { href: string }): Promise<Shows | undefined> => {
+    const { menu, blocked, cards, identities } = await settings.read()
+    if (menu === 'nothing' || (kind === 'card' && !cards) || (kind === 'identity' && !identities)) return undefined
+    if (blocked.includes(new URL(where.href).hostname) || !(await vault.status()).vault) return undefined
+    const token = newId()
+    await chrome.storage.session.set({ [nameOf(where.tabId)]: { ...where, token, kind, isNew } })
+    return { token, opens: menu === 'menu', isShut: !vault.key() }
+  }
+
+  const show = async ({ kind, isNew, href }: Field): Promise<Menu> => {
+    const makes = kind === 'card' || kind === 'identity' ? kind : 'login'
+    if (!vault.key()) return { isShut: true, rows: [] }
+    if (kind === 'newPassword') {
+      const { choices } = await vault.memory()
+      return { isShut: false, rows: [], made: await make({ ...choices, kind: choices.kind === 'words' ? 'words' : 'password' }) }
+    }
+    const all = await fills.fitting(href)
+    const of = (type: string) => all.filter(({ entry }) => entry.type === type)
+    if (kind === 'code') {
+      const rows = of('login').map(async (item) => ({ ...toRow(item), code: item.entry.code ? await code(item.entry.code).catch(() => undefined) : undefined }))
+      return { isShut: false, rows: (await Promise.all(rows)).filter(({ code }) => code) }
+    }
+    const { identities } = await settings.read()
+    const items = makes !== 'login' ? of(makes) : [...(isNew && identities ? of('identity') : []), ...of('login')]
+    return { isShut: false, rows: items.map(toRow), makes: isNew || !items.length ? makes : undefined }
+  }
+
+  /** The keyboard goes back to the field first, so that its form is the one that gets it. */
+  const end = (field: Field) => tell(field, { token: field.token, end: 'field' })
+
+  return {
+    hear,
+    read,
+    tell,
+    show,
+    pick: async (tab: chrome.tabs.Tab, field: Field, id: string) => {
+      const item = (await fills.fitting(field.href)).find((item) => item.id === id)
+      if (!item) return
+      if (item.entry.reprompt) return openPopup(tab, `fill/${id}`)
+      await end(field)
+      // the parts of one card can each have a frame of their own
+      const all = field.kind === 'card' ? (await look(field.tabId, (kind) => kind === 'card')).filter(({ origin }) => origin === field.origin) : []
+      await fills.into(all.length ? all : [field], item)
+    },
+    /** Puts a new password into every field for one. The old one is nothing that this knows. */
+    take: async (field: Field, password: string) => {
+      await end(field)
+      await type(field, { password, before: '' })
+      await vault.keepMade(password)
+    },
+    add: (tab: chrome.tabs.Tab, { origin, kind }: Field) => {
+      const type = kind === 'card' || kind === 'identity' ? kind : 'login'
+      return openForm(tab, newId(), type === 'login' ? { name: hostOf(origin), [`site ${origin}`]: true } : { type }, origin)
+    },
+  }
+}
