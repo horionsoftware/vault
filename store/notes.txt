@@ -2,7 +2,7 @@ No account is needed for any of this.
 
 To try it
 1. Installing opens a tab. Press "Agree" and "Create a vault", type a main password of 12 or more characters twice, press "Create", then "Done".
-2. Sign in on any website. A card at the top right asks "Save this login?". Press "Save".
+2. Sign in on any website. A card at the top right says "Save login". Press "Save".
 3. Open that sign-in page again and press into its field. The menu under it shows the login. Press it, and Vault fills it in. The button of Vault in the toolbar has the same list.
 
 To try Sync as well, open "Settings", "Vault", "Sync" and sign in to https://fkn.app, where an account is free.
