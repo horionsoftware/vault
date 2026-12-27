@@ -95,6 +95,67 @@ const pages: Record<string, Page> = {
   'a payment': '<form><input name="cardnumber" autocomplete="cc-number"><input type="password" name="cvv" maxlength="3"></form><form><input name="owner"><input type="password" autocomplete="cc-csc"></form>',
 }
 
+/** One of each, with everything in it. */
+const items = {
+  card: { cardholderName: 'Ada Byron', number: '4111 1111 1111 1111', brand: 'Visa', expMonth: '5', expYear: '2031', code: '123' },
+  identity: {
+    title: 'Ms', firstName: 'Ada', middleName: 'King', lastName: 'Byron', username: 'ada', company: 'Engines', email: 'ada@mail.example', phone: '+44 20 7946 0123',
+    address1: '12 Dorset Street', address2: 'Flat 3', address3: 'Back yard', city: 'London', state: 'Greater London', postalCode: 'W1U 6QS', country: 'GB',
+  },
+}
+const field = (attributes: string, gets?: string) => `<input ${attributes}${gets === undefined ? '' : ` gets="${gets}"`}>`
+const select = (attributes: string, options: string, gets: string) => `<select ${attributes} gets="${gets}"><option value="">-</option>${options}</select>`
+const options = (...all: [value: string, text: string][]) => all.map(([value, text]) => `<option value="${value}">${text}</option>`).join('')
+const number = field('name="cardnumber"', '4111111111111111')
+const months = (language: string, valueOf: (month: number) => string) =>
+  options(...Array.from({ length: 12 }, (_, at): [string, string] => [valueOf(at + 1), new Date(2000, at).toLocaleDateString(language, { month: 'long' })]))
+
+/** Forms for a card or an identity. `gets` is the very text that a field has after it, or the value of the option that is chosen. `parts` are others than above. */
+const asking: Record<keyof typeof items, Record<string, string | { html: string, parts: Record<string, string> }>> = {
+  card: {
+    'by autocomplete': `<form>${field('autocomplete="cc-name"', 'Ada Byron')}${field('autocomplete="billing cc-number"', '4111111111111111')}${field('autocomplete="cc-exp"', '05/31')}${field('autocomplete="cc-csc"', '123')}${field('name="coupon"')}</form>`,
+    'by name': `<form>${field('name="card_holder_name"', 'Ada Byron')}${number}${field('name="cardExpiry"', '05/31')}${field('type="password" name="cvv"', '123')}</form>`,
+    'by label': `<form>${['Name on card', 'Card number', 'Expiration date', 'Security code'].map((label, at) => `<label>${label}${field('', ['Ada Byron', '4111111111111111', '05/31', '123'][at])}</label>`).join('')}</form>`,
+    'one field for the expiry with room for a long year': `<form>${number}${field('name="expiry" maxlength="7"', '05/2031')}</form>`,
+    'month and year apart': `<form>${number}${field('name="exp_month"', '05')}${field('name="exp_year"', '2031')}</form>`,
+    'month and year apart, with two digits': `<form>${number}${field('placeholder="MM" maxlength="2"', '05')}${field('name="exp_yy" maxlength="2"', '31')}</form>`,
+    'lists for month, year and brand': `<form>${select('name="cardType"', options(['MC', 'Mastercard'], ['VI', 'Visa']), 'VI')}${number}${select('name="expMonth"', months('en', (month) => String(month).padStart(2, '0')), '05')}${select('name="expYear"', options(['30', '2030'], ['31', '2031']), '31')}</form>`,
+    'a list of months that counts from nothing': `<form>${number}${select('name="expMonth"', months('en', (month) => String(month - 1)), '4')}</form>`,
+    'a list of months with their numbers in it': `<form>${number}${select('name="expMonth"', options(['a', '04 - April'], ['b', '05 - May']), 'b')}</form>`,
+    'one part of it, in the words of the standard': field('autocomplete="cc-csc"', '123'),
+  },
+  identity: {
+    'by autocomplete': `<form>${Object.entries({
+      'honorific-prefix': 'Ms', 'given-name': 'Ada', 'additional-name': 'King', 'family-name': 'Byron', organization: 'Engines', email: 'ada@mail.example', 'home tel': '+44 20 7946 0123', 'address-line1': '12 Dorset Street',
+      'address-line2': 'Flat 3', 'address-line3': 'Back yard', 'address-level2': 'London', 'address-level1': 'Greater London', 'shipping postal-code': 'W1U 6QS', 'country-name': 'GB', bday: undefined,
+    }).map(([token, gets]) => field(`autocomplete="${token}"`, gets)).join('')}</form>`,
+    'by name': `<form>${Object.entries({
+      firstName: 'Ada', middle_name: 'King', surname: 'Byron', companyName: 'Engines', emailAddress: 'ada@mail.example', mobile: '+44 20 7946 0123', address_line_1: '12 Dorset Street', address2: 'Flat 3',
+      addressLine3: 'Back yard', town: 'London', county: 'Greater London', zip: 'W1U 6QS', message: undefined,
+    }).map(([name, gets]) => field(`name="${name}"`, gets)).join('')}</form>`,
+    'the whole name, and the address on one line': `<form><label>Your name${field('', 'Ada King Byron')}</label>${field('autocomplete="street-address"', '12 Dorset Street, Flat 3, Back yard')}</form>`,
+    'the address in a box with lines': `<form>${field('name="city"', 'London')}<textarea autocomplete="street-address" gets="12 Dorset Street&#10;Flat 3&#10;Back yard"></textarea></form>`,
+    'a list of countries by their codes': `<form>${field('name="city"', 'London')}${select('name="country"', options(['GR', 'Greece'], ['GB', 'Great Britain']), 'GB')}</form>`,
+    'a list of countries by their codes, for one that somebody wrote out': {
+      html: `<form>${field('name="city"', 'London')}${select('name="country"', options(['GR', 'GR'], ['GB', 'GB']), 'GB')}</form>`,
+      parts: { country: 'United Kingdom' },
+    },
+    'a list of countries by their names': `<form>${field('name="city"', 'London')}${select('name="country"', options(['30', 'Greece'], ['44', 'United Kingdom']), '44')}</form>`,
+    'a list of countries in the language of the page': `<script>document.documentElement.lang = 'de'</script><form>${field('name="city"', 'London')}${select('name="country"', options(['30', 'Griechenland'], ['44', 'Vereinigtes Königreich']), '44')}</form>`,
+    'beside a card': `<form>${field('name="cardholderName"')}${field('name="cardnumber"')}${field('name="city"', 'London')}${field('name="postcode"', 'W1U 6QS')}</form>`,
+    'who makes an account under a name': `<form>${field('name="username"', 'ada')}${field('type="password"')}${field('type="password"')}</form>`,
+  },
+}
+
+/** What is none of the two, though it has a word of one. */
+const untouched: Record<string, string> = {
+  'a search field': '<form><input name="q" placeholder="Search by city"></form>',
+  'a newsletter': '<form><input type="email" name="email"><button>Subscribe</button></form>',
+  'one part of an address alone': '<form><input name="postcode"><button>Find a shop</button></form>',
+  'an expiry without a card': '<form><input name="expiry"><input name="note"></form>',
+  'a sign-in': '<form><input name="email"><input type="password"></form>',
+}
+
 inBoth((rig) => {
   for (const [name, page] of Object.entries(pages)) {
     test(name, async () => {
@@ -102,9 +163,10 @@ inBoth((rig) => {
       await rig().open(html, where)
       const wanted = await rig().evaluate('[...new Set(all("[gets]").map((field) => field.getAttribute("gets")))].sort()')
       const [seen] = await rig().look()
-      expect((seen?.kinds ?? []).toSorted()).toEqual(wanted)
+      // some of them ask for a card or an address as well
+      expect((seen?.kinds ?? []).filter((kind) => kind in values).toSorted()).toEqual(wanted)
       const given = wanted.includes('newPassword') ? { ...values, password: values.newPassword, before: values.password } : values
-      if (seen) expect((await rig().fill(seen, rig().address('', where), given)).toSorted()).toEqual(wanted)
+      if (seen) expect((await rig().fill(seen, given)).toSorted()).toEqual(wanted)
       const fields: Field[] = await rig().evaluate('all("input").map((field) => [field.getAttribute("gets"), field.value, field.defaultValue])')
       const codes = fields.filter(([gets]) => gets === 'code')
       const right = fields.map((field) => {
@@ -114,4 +176,46 @@ inBoth((rig) => {
       expect(fields.map(([, value]) => value)).toEqual(right)
     })
   }
+
+  for (const type of ['card', 'identity'] as const) {
+    for (const [name, page] of Object.entries(asking[type])) {
+      test(`${type}: ${name}`, async () => {
+        const { html, parts } = typeof page === 'string' ? { html: page } : page
+        await rig().open(html)
+        const [seen] = await rig().look(type)
+        expect(seen?.kinds).toContain(type)
+        const filled = await rig().fillItem(seen!, { type, parts: { ...items[type], ...parts } })
+        const fields: [value: string, gets: string | null][] = await rig().evaluate('all("input, select, textarea").map((field) => [field.value, field.getAttribute("gets")])')
+        expect(fields.map(([value]) => value)).toEqual(fields.map(([, gets]) => gets ?? ''))
+        expect(filled).toHaveLength(fields.filter(([, gets]) => gets).length)
+      })
+    }
+  }
+
+  test('neither a card nor an identity', async () => {
+    for (const [name, html] of Object.entries(untouched)) {
+      await rig().open(html)
+      expect([await rig().look('card'), await rig().look('identity')], name).toEqual([[], []])
+    }
+  })
+
+  test('tells what the field is for that somebody is in, and whether its form makes an account', async () => {
+    const page = rig()
+    const [email, password] = ['<input type="email">', '<input type="password">']
+    const forms: [html: string, field: string, isNew: boolean][] = [
+      [`<form>${email}${password}</form>`, 'username', false],
+      [`<form>${email}${password}${password}</form>`, 'username', true],
+      [`<form>${password}${password}${email}</form>`, 'newPassword', true],
+      [`<form>${password.repeat(3)}</form>`, 'password', false],
+      ['<form><input name="otp"></form>', 'code', false],
+      [`<form>${number}<input name="cvv"></form>`, 'card', false],
+      ['<form><input name="city"><input name="zip"></form>', 'identity', false],
+    ]
+    for (const [html, field, isNew] of forms) {
+      await page.inside('chrome.storage.session.clear()')
+      await page.open(html)
+      await page.press('input')
+      await expect.poll(() => page.heard('field'), html).toMatchObject([{ field, isNew }])
+    }
+  })
 })
