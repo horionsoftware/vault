@@ -1,5 +1,5 @@
 import { forms, isCode, isField, type Kind } from './fields'
-import { type Asked, type Control, controlFor, type Custom, fillCustom, fillParts, isControl, read, type Slot } from './parts'
+import { type Asked, asks, type Control, controlFor, type Custom, fillCustom, fillParts, isControl, read, type Slot } from './parts'
 
 export type Values = { username?: string, password?: string, before?: string, code?: string, custom?: Custom[] }
 
@@ -46,7 +46,7 @@ const type = (field: HTMLInputElement | HTMLTextAreaElement, value: string) => {
 }
 
 const look = () => {
-  const kinds = all().flatMap(({ signIn, rest }): Asked[] => [...signIn.values(), ...Array.from(rest.values(), ({ of }) => of)])
+  const kinds = all().flatMap((form): Asked[] => [...form.signIn.values(), ...(['card', 'identity'] as const).filter((of) => asks(form, of))])
   // a frame without an address of its own has the origin of the page that made it
   return { origin: self.origin, href: location.origin === self.origin ? location.href : self.origin, isUsed: navigator.userActivation.hasBeenActive, kinds: [...new Set(kinds)] }
 }
@@ -95,9 +95,9 @@ const fill = (address: string, { username, password, before = password, code, cu
 /** Puts a card or an identity into the form with the keyboard, or into the first one that asks for it. */
 const fillOther = (address: string, of: Slot['of'], parts: Record<string, string>): string[] => {
   if (!isAt(address)) return []
-  const asking = all().map(({ rest }) => rest).filter((form) => [...form.values()].some((slot) => slot.of === of))
-  const wanted = asking.find((form) => [...form.keys()].some(hasKeyboard)) ?? asking[0]
-  return wanted ? fillParts(wanted, of, parts, type) : []
+  const seen = all()
+  const wanted = seen.find(({ rest }) => [...rest].some(([control, slot]) => slot.of === of && hasKeyboard(control))) ?? seen.find((form) => asks(form, of))
+  return wanted ? fillParts(wanted.rest, of, parts, type) : []
 }
 
 declare global {

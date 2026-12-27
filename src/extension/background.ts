@@ -183,7 +183,7 @@ chrome.runtime.onMessage.addListener((message: Call | Message, { origin, tab, fr
   if ('open' in message) void openPopup(tab!).catch(() => {})
   if ('menu' in message) void menu.turn(where, message.menu, message.isOpen)
   if ('field' in message) {
-    return ready.then(lockIfLate).then(() => menu.hear({ kind: message.field, isNew: message.isNew }, { ...where, href: url!.startsWith(origin) ? url! : origin })).catch(() => undefined)
+    return ready.then(lockIfLate).then(() => menu.hear({ kind: message.field, isNew: message.isNew, part: message.part }, { ...where, href: url!.startsWith(origin) ? url! : origin })).catch(() => undefined)
   }
   // nothing is kept of a private window
   if ('typed' in message && !tab!.incognito) void ready.then(lockIfLate).then(() => offers.hear(message.typed, origin, where.tabId, where.documentId)).catch(() => {})

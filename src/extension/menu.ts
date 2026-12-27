@@ -1,5 +1,6 @@
 import { code } from '../vault/code'
 import { newId } from '../vault/entry'
+import { usernameOf } from '../vault/kinds'
 import { make } from '../vault/maker'
 import type { Item } from '../vault/shown'
 import { isBlocked } from '../vault/site'
@@ -12,8 +13,11 @@ import type { Asked } from './page/parts'
 import { look, type, type Where } from './page/tab'
 import { settings } from './settings'
 
-/** A field with the menu under it: what it is for, and where. `isNew`: its form makes an account, or a password. One for each tab. */
-type Field = Where & { token: string, href: string, kind: Asked, isNew: boolean }
+/**
+ * A field with the menu under it: what it is for, and where. `isNew`: its form makes an account, or a password. `part` is what would go into it of an identity.
+ * One for each tab.
+ */
+type Field = Where & { token: string, href: string, kind: Asked, isNew: boolean, part?: string }
 
 /** What a row of the menu shows. `code` is that of this moment, with the seconds that it has left. */
 export type Row = { id: string, type: string, name: string, detail: string, website?: string, code?: { code: string, left: number } }
@@ -40,17 +44,17 @@ export const startMenu = (vault: Pick<Vault, 'key' | 'status' | 'memory' | 'keep
   const tell = ({ tabId, documentId }: Where, order: Order) => chrome.tabs.sendMessage(tabId, order, { documentId }).catch(() => {}) // the page is gone
 
   /** Somebody is in a field. Answers what may show there. */
-  const hear = async ({ kind, isNew }: Pick<Field, 'kind' | 'isNew'>, where: Where & { href: string }): Promise<Shows | undefined> => {
+  const hear = async ({ kind, isNew, part }: Pick<Field, 'kind' | 'isNew' | 'part'>, where: Where & { href: string }): Promise<Shows | undefined> => {
     const { menu, blocked, cards, identities } = await settings.read()
     if (menu === 'nothing' || (kind === 'card' && !cards) || (kind === 'identity' && !identities)) return undefined
     if (isBlocked(blocked, where.href) || !(await vault.status()).vault) return undefined
     if (kind === 'code' && vault.key() && !(await fills.fitting(where.href)).some(({ entry }) => entry.code)) return undefined
     const token = newId()
-    await chrome.storage.session.set({ [nameOf(where.tabId)]: { ...where, token, kind, isNew } })
+    await chrome.storage.session.set({ [nameOf(where.tabId)]: { ...where, token, kind, isNew, part } })
     return { token, opens: menu === 'menu', isShut: !vault.key() }
   }
 
-  const show = async ({ kind, isNew, href }: Field): Promise<Menu> => {
+  const show = async ({ kind, isNew, part, href }: Field): Promise<Menu> => {
     const makes = kind === 'card' || kind === 'identity' ? kind : 'login'
     if (!vault.key()) return { isShut: true, rows: [] }
     if (kind === 'newPassword') {
@@ -63,9 +67,11 @@ export const startMenu = (vault: Pick<Vault, 'key' | 'status' | 'memory' | 'keep
       const rows = of('login').map(async (item) => ({ ...toRow(item), code: item.entry.code ? await code(item.entry.code).catch(() => undefined) : undefined }))
       return { isShut: false, rows: (await Promise.all(rows)).filter(({ code }) => code) }
     }
-    const { identities } = await settings.read()
-    const items = makes !== 'login' ? of(makes) : [...(isNew && identities ? of('identity') : []), ...of('login')]
-    return { isShut: false, rows: items.map(toRow), makes: isNew || !items.length ? makes : undefined }
+    const own = of(makes).map(toRow)
+    // where somebody has no login yet, they may sign in with an address of theirs
+    const isAddress = kind === 'username' && part && (isNew || !own.length) && (await settings.read()).identities
+    const addresses = isAddress ? of('identity').map((item) => ({ ...toRow(item), detail: usernameOf(item.entry.parts, part) ?? '' })).filter(({ detail }) => detail) : []
+    return { isShut: false, rows: [...addresses, ...own], makes: isNew || !own.length ? makes : undefined }
   }
 
   /** The keyboard goes back to the field first, so that its form is the one that gets it. */

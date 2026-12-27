@@ -5,10 +5,10 @@ import { attend, hear, typed as typedInto } from './layer'
 import { type Asked, isControl, read } from './parts'
 
 /**
- * What a page tells the background: a field that somebody is in, that the menu with a token opened or closed, that they want the popup, or what they typed
- * to sign in. The site is `sender.origin`.
+ * What a page tells the background: a field that somebody is in, with the `part` of an identity that can go into it, that the menu with a token opened or
+ * closed, that they want the popup, or what they typed to sign in. The site is `sender.origin`.
  */
-export type Message = { field: Asked, isNew: boolean } | { menu: string, isOpen: boolean } | { open: true } | { typed: Typed }
+export type Message = { field: Asked, isNew: boolean, part?: string } | { menu: string, isOpen: boolean } | { open: true } | { typed: Typed }
 export type Typed = { username?: string, password?: string, newPassword?: string }
 /** What may show at that field: the icon, and the menu, which `opens` by itself or after a press. `token` is for the frame with the menu. */
 export type Shows = { token: string, opens: boolean, isShut: boolean }
@@ -20,11 +20,12 @@ export type Order = { token: string, height: number } | { token: string, end: 'f
 
 const getReady = async (field: HTMLInputElement) => {
   const { signIn, rest, isNew } = read(formWith(field, isControl).filter((other) => other.checkVisibility({ visibilityProperty: true })))
-  const kind = signIn.get(field) ?? rest.get(field)?.of
+  const slot = rest.get(field)
+  const kind = signIn.get(field) ?? slot?.of
   if (!kind) return
   // a card and an address go into any site, and a page can move the keyboard by itself
   if (!signIn.has(field) && !navigator.userActivation.hasBeenActive) return
-  const shows = await chrome.runtime.sendMessage<Message, Shows | undefined>({ field: kind, isNew })
+  const shows = await chrome.runtime.sendMessage<Message, Shows | undefined>({ field: kind, isNew, part: slot?.part })
   if (shows) attend(field, shows)
 }
 

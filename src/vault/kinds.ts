@@ -33,6 +33,8 @@ export const labelOf = (part: string) =>
 
 type Parts = Entry['parts']
 export const wholeName = ({ title, firstName, middleName, lastName }: Parts) => [title, firstName, middleName, lastName].filter(Boolean).join(' ')
+/** What somebody signs in with where a page asks for this `part`. */
+export const usernameOf = ({ username, email }: Parts, part: string) => (part === 'username' && username) || email
 /** As it stands on a letter. */
 export const wholeAddress = ({ address1, address2, address3, city, state, postalCode, country }: Parts) =>
   [address1, address2, address3, [city, state, postalCode].filter(Boolean).join(', '), country].filter(Boolean).join('\n')

@@ -1,4 +1,5 @@
 import type { Entry } from '../../vault/entry'
+import { usernameOf } from '../../vault/kinds'
 import { isField, type Kind, kinds } from './fields'
 
 /** Whatever a card or an address can go into. */
@@ -96,10 +97,14 @@ export const read = (all: Control[]) => {
   const has = (kind: Kind) => [...signIn.values()].includes(kind)
   const isNew = has('newPassword') && !has('password')
   const rest = slots(all.filter((control) => !signIn.has(control)), isNew)
-  // whoever makes an account may also want to give an address of theirs
-  if (isNew) for (const [control, kind] of signIn) if (kind === 'username') rest.set(control, { of: 'identity', part: /mail/i.test(`${control.type} ${words(control)}`) ? 'email' : 'username' })
+  // what somebody signs in with can be an address of theirs, and most often is where they make an account
+  for (const [control, kind] of signIn) {
+    if (kind === 'username' && ['text', 'email'].includes(control.type)) rest.set(control, { of: 'identity', part: /mail/i.test(`${control.type} ${words(control)}`) ? 'email' : 'username' })
+  }
   return { signIn, rest, isNew }
 }
+/** Whether a form asks for a card or an identity. A sign-in does not, though the address of an identity can go into it. */
+export const asks = ({ signIn, rest, isNew }: ReturnType<typeof read>, of: Slot['of']) => [...rest].some(([control, slot]) => slot.of === of && (isNew || !signIn.has(control)))
 
 const plain = (text: string) => text.normalize('NFKD').replace(/[\p{M}\s.]/gu, '').toLowerCase()
 /** In English and in the language of the page, which can have any text for that. */
@@ -145,7 +150,7 @@ const textFor = (control: Control, part: string, parts: Entry['parts']) => {
     const isLong = year ? year.length > 2 : (control as HTMLInputElement).maxLength === 7
     return `${expMonth.padStart(2, '0')}/${isLong ? expYear : expYear.slice(-2)}`
   }
-  return parts[part]
+  return part === 'username' ? usernameOf(parts, part) : parts[part]
 }
 
 const pick = (control: HTMLSelectElement, part: string, value: string) => {

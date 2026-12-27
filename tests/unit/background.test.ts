@@ -3,6 +3,7 @@ import '../weak'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import type { Seen } from '../../src/extension/page/tab'
+import { toFields } from '../../src/vault/entry'
 import { type Reach, Unreached } from '../../src/vault/vault'
 import { account, computer } from '../fakes'
 
@@ -68,7 +69,7 @@ const startBrowser = () => {
     (await (heard.message!({ call, given, token }, { origin: 'chrome-extension://vault', tab, frameId: 3 }) as Promise<{ value: any }>)).value
   /** Somebody is in such a field there. */
   const visit = (field: string, isNew = false, origin = 'https://shop.example') =>
-    heard.message!({ field, isNew }, { origin, url: `${origin}/login`, tab, frameId: 0, documentId: 'first' }) as Promise<{ token: string, opens: boolean, isShut: boolean } | undefined>
+    heard.message!({ field, isNew, ...(field === 'username' && { part: 'email' }) }, { origin, url: `${origin}/login`, tab, frameId: 0, documentId: 'first' }) as Promise<{ token: string, opens: boolean, isShut: boolean } | undefined>
   return { heard, storage, alarms, windows, told, did, tab, ask, inside, visit, type, waits: () => storage.session.kept['typed 7'], isOpen: async () => (await ask('status')).value.open }
 }
 
@@ -278,22 +279,26 @@ test('a field gets the menu that belongs to it, and only the frame with its toke
   await ask('set', 'one', { ...LOGIN, code: 'JBSWY3DPEHPK3PXP' })
   await ask('set', 'two', { ...LOGIN, name: 'Other', 'site https://shop.example': null, 'site https://bank.example': true })
   await ask('set', 'card', { type: 'card', name: 'Visa', number: '4111111111111111' })
-  await ask('set', 'me', { type: 'identity', name: 'Me', firstName: 'Ada' })
-  const names = async (kind: string, isNew = false) => {
-    const { token } = (await visit(kind, isNew))!
+  await ask('set', 'me', toFields({ type: 'identity', name: 'Me', parts: { email: 'ada@mail.example' } }))
+  await ask('set', 'you', { type: 'identity', name: 'You' })
+  const names = async (kind: string, isNew = false, origin?: string) => {
+    const { token } = (await visit(kind, isNew, origin))!
     const { menu: { rows, makes, made } } = await inside(token, 'look')
     return [rows.map(({ name }: { name: string }) => name), makes, made]
   }
   expect(await names('username')).toEqual([['Shop'], undefined, undefined])
   expect(await names('username', true), 'a new account').toEqual([['Me', 'Shop'], 'login', undefined])
   expect(await names('card')).toEqual([['Visa'], undefined, undefined])
+  expect(await names('identity')).toEqual([['Me', 'You'], undefined, undefined])
+  expect(await names('username', false, 'https://nobody.example'), 'a website without a login').toEqual([['Me'], 'login', undefined])
+  expect(await names('password', false, 'https://nobody.example')).toEqual([[], 'login', undefined])
   expect(await names('code')).toEqual([['Shop'], undefined, undefined])
   expect(await names('newPassword')).toEqual([[], undefined, expect.stringMatching(/^\S{20}$/)])
   const first = (await visit('username'))!
   expect(JSON.stringify(await inside(first.token, 'look'))).not.toMatch(/secret|JBSWY3DPEHPK3PXP/)
   const second = (await visit('username', false, 'https://nobody.example'))!
   expect(await inside(first.token, 'look'), 'the field before').toBeUndefined()
-  expect(await inside(second.token, 'look')).toMatchObject({ menu: { rows: [], makes: 'login' } })
+  expect(await inside(second.token, 'look')).toMatchObject({ menu: { rows: [{ name: 'Me', detail: 'ada@mail.example' }] } })
   expect(await inside(second.token, 'list'), 'what only its own pages may ask').toBeUndefined()
 
   for (const [choice, kind] of [[{ menu: 'nothing' }, 'username'], [{ blocked: ['shop.example'] }, 'username'], [{ cards: false }, 'card'], [{ identities: false }, 'identity']] as const) {
@@ -301,6 +306,8 @@ test('a field gets the menu that belongs to it, and only the frame with its toke
     expect(await visit(kind), JSON.stringify(choice)).toBeUndefined()
     await chrome.storage.local.clear()
   }
+  storage.local.kept.identities = false
+  expect(await names('username', true)).toEqual([['Shop'], 'login', undefined])
   storage.local.kept.menu = 'icon'
   expect(await visit('username')).toMatchObject({ opens: false, isShut: false })
   await ask('lock')

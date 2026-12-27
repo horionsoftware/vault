@@ -152,6 +152,19 @@ inBoth((rig) => {
     expect(await inputs(page)).toEqual(['', '', '', '', card.parts.number, '123'])
   })
 
+  test('an address of an identity goes into a sign-in only where somebody is in its username', async () => {
+    const page = rig()
+    const parts = { username: 'ada', email: 'ada@mail.example' }
+    for (const [name, given, filled, value] of [['email', parts, 'email', parts.email], ['user', parts, 'username', 'ada'], ['user', { email: parts.email }, 'username', parts.email]] as const) {
+      await page.open(`<form><input name="${name}"><input type="password"></form>`)
+      const [seen] = await page.look()
+      expect(await page.fillItem(seen!, { type: 'identity', parts: given })).toEqual([])
+      await page.press('input')
+      expect(await page.fillItem(seen!, { type: 'identity', parts: given })).toEqual([filled])
+      expect(await inputs(page)).toEqual([value, ''])
+    }
+  })
+
   test('a card goes into each of the frames that its form is made of', async () => {
     const page = rig()
     const parts = { 'cc-number': card.parts.number, 'cc-exp': '05/31', 'cc-csc': '123' }
