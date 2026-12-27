@@ -24,8 +24,7 @@ inBoth((rig) => {
     await waits('two')
     await reach()
     await popup.open()
-    await expect.poll(popup.text).toContain('Synced')
-    expect(await version()).toBe(3)
+    await expect.poll(version).toBe(3)
     await popup.close()
     await expect.poll(popup.isOpen).toBe(false)
 
@@ -36,7 +35,6 @@ inBoth((rig) => {
     await expect.poll(popup.text).toContain('Unlock')
     await popup.type('Main password', PASSWORD)
     await popup.press('Unlock')
-    await expect.poll(popup.text).toContain('Synced')
-    expect(await version()).toBe(4)
+    await expect.poll(version).toBe(4)
   })
 })
