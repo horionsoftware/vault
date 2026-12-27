@@ -57,9 +57,9 @@ const Number_ = ({ label, of, none, from }: { label: string, of: 'lockAfter' | '
   return (
     <Pick
       label={label}
-      value={String(settings[of] ?? '')}
-      set={(value) => void choose({ [of]: value ? Number(value) : undefined })}
-      from={[...from.map(([value, name]) => [String(value), name] as const), ['', none]]}
+      value={String(settings[of] ?? 0)}
+      set={(value) => void choose({ [of]: Number(value) })}
+      from={[...from.map(([value, name]) => [String(value), name] as const), ['0', none]]}
     />
   )
 }

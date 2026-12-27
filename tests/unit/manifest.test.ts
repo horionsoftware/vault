@@ -10,22 +10,28 @@ test('each browser gets the background it knows', () => {
 })
 
 test('it asks for no more than it needs', () => {
-  const both = ['storage', 'unlimitedStorage', 'alarms', 'scripting', 'publicSuffix']
-  expect(chrome.permissions).toEqual([...both, 'identity', 'idle'])
+  const both = ['storage', 'unlimitedStorage', 'alarms', 'scripting', 'publicSuffix', 'contextMenus', 'clipboardWrite', 'clipboardRead']
+  expect(chrome.permissions).toEqual([...both, 'identity', 'idle', 'favicon', 'offscreen'])
   expect(firefox.permissions).toEqual([...both, 'tabHide'])
   for (const one of [chrome, firefox]) {
     expect([one.host_permissions, one.optional_permissions]).toEqual([['*://*/*'], ['privacy']])
   }
 })
 
-test('nothing of it can be loaded or called by a website, and its pages load nothing from anywhere', () => {
+test('a website can show one page of it and call none, and its pages load nothing from anywhere', () => {
+  expect(chrome.web_accessible_resources).toEqual([{ resources: ['inside.html'], matches: ['*://*/*'], use_dynamic_url: true }])
+  expect(firefox.web_accessible_resources).toEqual([{ resources: ['inside.html'], matches: ['*://*/*'] }])
   for (const one of [chrome, firefox]) {
-    expect(Object.keys(one)).not.toEqual(expect.arrayContaining([expect.stringMatching(/web_accessible_resources|externally_connectable/)]))
+    expect(one).not.toHaveProperty('externally_connectable')
     expect(one.content_security_policy).toEqual({
-      extension_pages:
-        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
+      extension_pages: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'",
     })
   }
+})
+
+test('the keys are those of Bitwarden, and a browser takes four of them at most', () => {
+  const keys = Object.entries(chrome.commands).flatMap(([name, { suggested_key }]: [string, { suggested_key?: { default: string } }]) => (suggested_key ? [[name, suggested_key.default]] : []))
+  expect(keys).toEqual([['_execute_action', 'Ctrl+Shift+Y'], ['login', 'Ctrl+Shift+L'], ['make', 'Ctrl+Shift+9']])
 })
 
 test('its script for sign-in fields stays away from its own website', () => {

@@ -40,7 +40,6 @@ export const List = ({ isAway }: { isAway: boolean }) => {
   const [query, setQuery] = useState(left?.query ?? '')
   const [folder, setFolder] = useState(left?.folder)
   const [type, setType] = useState(left?.type)
-  const [hasChips, setChips] = useState(true)
   const [rows, setRows] = useState(ROWS)
   const search = useRef<HTMLInputElement>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -57,7 +56,7 @@ export const List = ({ isAway }: { isAway: boolean }) => {
     leave?.({ query, folder, type })
   }, [query, folder, type])
 
-  const { cards, identities, rule, closed } = settings
+  const { cards, identities, rule, closed, chips: hasChips, blocked } = settings
   const all = useMemo(() => items.filter(({ deleted }) => !deleted), [items])
   const words = plain(query).trim().split(/\s+/)
   const isFiltered = folder !== undefined || type !== undefined
@@ -87,12 +86,13 @@ export const List = ({ isAway }: { isAway: boolean }) => {
     } else if (event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey) search.current!.focus()
   }
 
+  // what somebody looks for shows in any case
   const section = (key: string, name: string, inside: Item[]) => inside.length > 0 && (
     <details
       class="group"
-      open={!closed.includes(key)}
+      open={!!query || !closed.includes(key)}
       onToggle={({ currentTarget: { open } }) => {
-        if (open === closed.includes(key)) void choose({ closed: open ? closed.filter((other) => other !== key) : [...closed, key] })
+        if (!query && open === closed.includes(key)) void choose({ closed: open ? closed.filter((other) => other !== key) : [...closed, key] })
       }}
     >
       <summary><h2>{name}</h2><span>{inside.length}</span><ChevronDown aria-hidden /></summary>
@@ -145,7 +145,7 @@ export const List = ({ isAway }: { isAway: boolean }) => {
           {/* the row that is lit, for those who only hear it */}
           <span id="chosen" class="unseen" aria-live="polite">{chosen ? `${chosen.name} ${chosen.detail}` : query && 'Nothing found'}</span>
         </form>
-        <Press icon={SlidersHorizontal} label="Filters" aria-expanded={hasChips} class={!hasChips && isFiltered ? 'icon dot' : 'icon'} onClick={() => setChips(!hasChips)} />
+        <Press icon={SlidersHorizontal} label="Filters" aria-expanded={hasChips} class={!hasChips && isFiltered ? 'icon dot' : 'icon'} onClick={() => void choose({ chips: !hasChips })} />
         {hasChips && (
           <div class="chips">
             <Chip name="Folder" icon={<FolderClosed aria-hidden />} value={folder === '' ? 'No folder' : folder} clear={() => setFolder(undefined)}>
@@ -174,7 +174,7 @@ export const List = ({ isAway }: { isAway: boolean }) => {
         <Line />
         {query ? section('all', 'Search results', found) : (
           <>
-            {suggestions.length > 0 && (
+            {page && !blocked.includes(new URL(page.href).hostname) && all.length > 0 && (
               <div class="group">
                 <div class="heading"><h2>Autofill suggestions</h2><span>{suggestions.length}</span></div>
                 {[['login', ''], ['card', 'Cards'], ['identity', 'Identities']].map(([type, name]) => {
@@ -277,7 +277,7 @@ const More = ({ item, fills, open }: { item: Item, fills: boolean, open: (item: 
       <Choice act={() => void favour()}>{entry.favourite ? 'Unfavorite' : 'Favorite'}</Choice>
       <Choice act={async () => (await confirm(entry)) && go(`edit/${id}`)}>Edit</Choice>
       <Choice act={() => void clone()}>Clone</Choice>
-      <Choice act={() => void remove(item)} danger>Delete</Choice>
+      <Choice act={async () => (await confirm(entry)) && remove(item)} danger>Delete</Choice>
     </Menu>
   )
 }

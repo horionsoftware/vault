@@ -9,10 +9,16 @@ import { account, computer } from '../fakes'
 // What a browser test cannot do: a computer that sleeps or locks, and a quarter of an hour
 
 const fkn = { asked: 0, isReached: true }
-const parts = vi.hoisted(() => ({}) as { disk: ReturnType<typeof computer>, reach: Reach, seen: Omit<Seen, 'tabId'>[], isTyping: boolean })
+type Doc = Pick<Seen, 'documentId' | 'origin' | 'kinds'>
+const parts = vi.hoisted(() => ({}) as { disk: ReturnType<typeof computer>, reach: Reach, seen: Doc[], filled: unknown[] })
 vi.mock('../../src/vault/disk', () => ({ get store() { return parts.disk.store }, get alone() { return parts.disk.alone } }))
 vi.mock('../../src/extension/fkn', () => ({ get reach() { return parts.reach }, signIn: async () => {} }))
-vi.mock('../../src/extension/page/tab', () => ({ look: async () => parts.seen, isTyping: async () => parts.isTyping }))
+vi.mock('../../src/extension/page/tab', () => ({
+  isSignIn: () => true,
+  look: async () => parts.seen,
+  type: async (...given: unknown[]) => (parts.filled.push(given), ['newPassword']),
+  typeItem: async ({ documentId }: Doc, { name }: { name: string }) => (parts.filled.push([documentId, name]), ['password']),
+}))
 
 type Listener = (...given: unknown[]) => unknown
 const startBrowser = () => {
@@ -31,9 +37,13 @@ const startBrowser = () => {
   const storage = { session: area(), local: area() }
   const alarms = new Map<string, { scheduledTime: number }>()
   const windows = [{ id: 1 }, { id: 2 }]
+  const told: unknown[] = []
+  const did: unknown[] = []
+  // a background of the test before may still take its card away
+  const tell = (order: object) => (JSON.stringify(order) === '{"card":null}' && !told.length) || told.push(order)
   vi.stubGlobal('location', { origin: 'chrome-extension://vault' })
   vi.stubGlobal('chrome', {
-    storage,
+    storage: { ...storage, local: { ...storage.local, onChanged: on('choice') } },
     runtime: { sendMessage: async () => {}, onMessage: on('message'), onInstalled: on('installed'), onUpdateAvailable: on('update') },
     alarms: {
       get: async (name: string) => alarms.get(name),
@@ -42,15 +52,24 @@ const startBrowser = () => {
       onAlarm: on('alarm'),
     },
     idle: { onStateChanged: on('idle') },
-    action: { setBadgeBackgroundColor: async () => {}, setBadgeText: async () => {} },
-    tabs: { get: async () => ({ active: false }) },
-    windows: { getAll: async () => windows, onRemoved: on('window') },
+    action: { setBadgeBackgroundColor: async () => {}, setBadgeTextColor: async () => {}, setBadgeText: async () => {}, openPopup: async () => void did.push('popup') },
+    commands: { onCommand: on('key') },
+    contextMenus: { removeAll: async () => {}, create: ({ title }: { title?: string }) => void did.push(title), onClicked: on('click') },
+    tabs: { get: async () => ({ id: 7, url: 'https://shop.example/' }), query: async () => [], sendMessage: async (_: number, order: object) => void tell(order), onActivated: on('front'), onUpdated: on('page') },
+    windows: { get: async () => ({ type: 'normal' }), getAll: async () => windows, onRemoved: on('window') },
     publicSuffix: { getDomain: (host: string) => host.split('.').slice(-2).join('.') },
   })
   const ask = (call: string, ...given: unknown[]) => heard.message!({ call, given }, { origin: 'chrome-extension://vault' }) as Promise<{ value: { open: boolean } }>
   /** What a document of tab 7 says that somebody typed. */
   const type = (typed: object, origin = 'https://shop.example', incognito = false) => heard.message!({ typed }, { origin, tab: { id: 7, incognito }, documentId: 'first' })
-  return { heard, storage, alarms, windows, ask, type, waits: () => storage.session.kept['typed 7'], isOpen: async () => (await ask('status')).value.open }
+  const tab = { id: 7, windowId: 1, url: 'https://shop.example/', incognito: false }
+  /** What a frame of the extension in that tab asks. */
+  const inside = async (token: string, call: string, ...given: unknown[]) =>
+    (await (heard.message!({ call, given, token }, { origin: 'chrome-extension://vault', tab, frameId: 3 }) as Promise<{ value: any }>)).value
+  /** Somebody is in such a field there. */
+  const visit = (field: string, isNew = false, origin = 'https://shop.example') =>
+    heard.message!({ field, isNew }, { origin, url: `${origin}/login`, tab, frameId: 0, documentId: 'first' }) as Promise<{ token: string, opens: boolean, isShut: boolean } | undefined>
+  return { heard, storage, alarms, windows, told, did, tab, ask, inside, visit, type, waits: () => storage.session.kept['typed 7'], isOpen: async () => (await ask('status')).value.open }
 }
 
 const startBackground = () => {
@@ -65,6 +84,7 @@ beforeEach(async () => {
   Object.assign(fkn, { asked: 0, isReached: true })
   parts.disk = computer()
   parts.seen = []
+  parts.filled = []
   parts.reach = async (work) => {
     fkn.asked += 1
     if (!fkn.isReached) throw new Unreached('silent')
@@ -161,16 +181,14 @@ test('a username that comes alone is for the password after it, and takes the pl
 })
 
 test('whoever types the same username once more, alone, was not let in', async () => {
-  const { type, waits } = browser
-  const badges: string[] = []
-  Object.assign(chrome.action, { setBadgeText: async ({ text }: { text: string }) => void badges.push(text) })
+  const { told, type, waits } = browser
   type(SIGN_IN)
   await expect.poll(waits).toMatchObject(SIGN_IN)
-  await expect.poll(() => badges).not.toEqual([])
+  await expect.poll(() => told, { timeout: 4000 }).toEqual([{ card: expect.any(String) }])
   type({ username: 'Ada' })
   await expect.poll(waits).toMatchObject({ alone: 'Ada' })
   expect(waits()).not.toHaveProperty('password')
-  await expect.poll(() => badges.at(-1), { timeout: 3000 }).toBe('')
+  await expect.poll(() => told.at(-1), { timeout: 3000 }).toEqual({ card: null })
 
   type({ username: 'ada', newPassword: 'new' })
   await expect.poll(waits).toMatchObject({ newPassword: 'new' })
@@ -179,56 +197,173 @@ test('whoever types the same username once more, alone, was not let in', async (
 })
 
 test('a password that the website did not take is not offered, but a new one always is', async () => {
-  const { ask, type, waits } = browser
-  const kinds = ['username', 'password'] satisfies Seen['kinds']
-  const show = (documentId: string, origin = 'https://shop.example') => { parts.seen = [{ documentId, origin, kinds }] }
-  const offered = async (kinds: string[]) => ((await ask('offer', 7, kinds)).value as unknown as { fields: object } | undefined)?.fields
-  const look = () => new Promise((done) => setTimeout(done, 200))
+  const { told, type, waits } = browser
+  const show = (documentId: string, origin = 'https://shop.example') => { parts.seen = [{ documentId, origin, kinds: ['username', 'password'] }] }
+  const wait = (time: number) => new Promise((done) => setTimeout(done, time))
   show('first')
   type(SIGN_IN)
   await expect.poll(waits).toMatchObject(SIGN_IN)
-  await look()
-  for (const asks of [kinds, ['code'], ['username']]) expect(await offered(asks), 'the page still asks, and may not have an answer yet').toBeUndefined()
-  expect(await offered([])).toMatchObject(SIGN_IN)
+  await wait(2500)
+  expect(told, 'the page still asks, and may not have an answer yet').toEqual([])
 
   show('second', 'https://bank.example')
-  await new Promise((done) => setTimeout(done, 1200))
+  await wait(1200)
   expect(waits(), 'another website asks').toMatchObject(SIGN_IN)
   show('third', 'https://login.shop.example')
   await expect.poll(waits, { timeout: 3000 }).toBeUndefined()
+  told.length = 0
   type({ password: 'secret', newPassword: 'another' })
-  await expect.poll(waits).toBeDefined()
-  await look()
-  expect(await offered(kinds)).toMatchObject({ password: 'another' })
-})
+  await expect.poll(() => told, { timeout: 4000 }).toContainEqual({ card: expect.any(String) })
+}, 15_000)
 
-test('the offer opens by itself, but not while somebody types', async () => {
-  let opened = 0
-  Object.assign(chrome.tabs, { get: async () => ({ active: true, url: 'https://shop.example/' }) })
-  Object.assign(chrome.windows, { get: async () => ({ type: 'normal' }) })
-  Object.assign(chrome.action, { openPopup: async () => void (opened += 1) })
-  parts.isTyping = true
-  vi.useFakeTimers({ toFake: ['Date', 'setTimeout'] })
-  browser.type(SIGN_IN)
-  await expect.poll(() => vi.getTimerCount()).toBe(1)
-  await vi.advanceTimersByTimeAsync(5000)
-  expect(opened).toBe(0)
-  parts.isTyping = false
-  await vi.advanceTimersByTimeAsync(2000)
-  expect(opened).toBe(1)
-})
-
-test('what is typed goes with its tab, whichever call is the first to hear that it is gone', async () => {
-  const { alarms, type, waits } = browser
-  const isGone = () => Promise.reject(new Error('Invalid tab ID: 7'))
-  const { tabs } = chrome
-  for (const parts of [{ tabs: { get: isGone } }, { tabs, action: { setBadgeText: isGone } }]) {
-    Object.assign(chrome, parts)
-    alarms.delete('typed 7')
-    type(SIGN_IN)
-    await expect.poll(() => alarms.has('typed 7')).toBe(true)
-    await expect.poll(waits).toBeUndefined()
+test('the card saves a new login, or the password of one that is there', async () => {
+  const { storage, told, type, ask, inside } = browser
+  const card = async (typed: object) => {
+    told.length = 0
+    type(typed)
+    await expect.poll(() => told, { timeout: 4000 }).toContainEqual({ card: expect.any(String) })
+    return (told[0] as { card: string }).card
   }
+  await ask('setFolder', 'Work')
+  const token = await card(SIGN_IN)
+  expect(await inside('another', 'look'), 'a frame that nobody wanted there').toBeUndefined()
+  expect(await inside(token, 'look')).toMatchObject({ card: { login: { name: 'shop.example', detail: 'ada', website: 'https://shop.example' }, folders: ['Work'], updates: [] } })
+  const id = await inside(token, 'save', { folder: 'Work' })
+  const list = async () => (await ask('list')).value as unknown as { id: string, fields: object }[]
+  expect(await list()).toMatchObject([{ id, fields: { ...SIGN_IN, folder: 'Work', 'site https://shop.example': true } }])
+  await new Promise((done) => setTimeout(done, 1200))
+  expect(told, 'it says that it saved it, and goes by itself').not.toContainEqual({ card: null })
+
+  const next = await card({ username: 'ada', password: 'another' })
+  expect(await inside(next, 'look')).toMatchObject({ card: { login: undefined, updates: [{ id, name: 'shop.example' }] } })
+  await inside(next, 'save', { id })
+  expect(await list()).toMatchObject([{ id, fields: { username: 'ada', password: 'another' } }])
+
+  storage.local.kept.updates = false
+  told.length = 0
+  type({ username: 'ada', password: 'third' })
+  await new Promise((done) => setTimeout(done, 2500))
+  expect(told, 'who wants no question gets none').not.toContainEqual({ card: expect.any(String) })
+}, 20_000)
+
+test('while the vault is locked there is a card only for a new password, and it leads to the popup', async () => {
+  const { told, did, storage, type, ask, inside } = browser
+  await ask('lock')
+  type(SIGN_IN)
+  await new Promise((done) => setTimeout(done, 2500))
+  expect(told).toEqual([])
+  type({ username: 'ada', newPassword: 'new' })
+  await expect.poll(() => told, { timeout: 4000 }).toContainEqual({ card: expect.any(String) })
+  const { card } = told.at(-1) as { card: string }
+  expect(await inside(card, 'look')).toMatchObject({ card: { isShut: true } })
+  await inside(card, 'unlock')
+  expect([did, storage.session.kept.left]).toEqual([['popup'], expect.objectContaining({ place: 'back' })])
+  await ask('unlock', 'correct horse battery staple')
+  expect(await inside(card, 'look')).toMatchObject({ card: { isShut: false, login: { detail: 'ada' } } })
+}, 15_000)
+
+test('what is typed goes with its tab', async () => {
+  const { alarms, type, waits } = browser
+  Object.assign(chrome.tabs, { get: () => Promise.reject(new Error('Invalid tab ID: 7')) })
+  type(SIGN_IN)
+  await expect.poll(() => alarms.has('typed 7')).toBe(true)
+  await expect.poll(waits).toBeUndefined()
+})
+
+const LOGIN = { name: 'Shop', username: 'ada', password: 'secret', 'site https://shop.example': true }
+
+test('a field gets the menu that belongs to it, and only the frame with its token hears what is in there', async () => {
+  const { storage, ask, visit, inside } = browser
+  await ask('set', 'one', { ...LOGIN, code: 'JBSWY3DPEHPK3PXP' })
+  await ask('set', 'two', { ...LOGIN, name: 'Other', 'site https://shop.example': null, 'site https://bank.example': true })
+  await ask('set', 'card', { type: 'card', name: 'Visa', number: '4111111111111111' })
+  await ask('set', 'me', { type: 'identity', name: 'Me', firstName: 'Ada' })
+  const names = async (kind: string, isNew = false) => {
+    const { token } = (await visit(kind, isNew))!
+    const { menu: { rows, makes, made } } = await inside(token, 'look')
+    return [rows.map(({ name }: { name: string }) => name), makes, made]
+  }
+  expect(await names('username')).toEqual([['Shop'], undefined, undefined])
+  expect(await names('username', true), 'a new account').toEqual([['Me', 'Shop'], 'login', undefined])
+  expect(await names('card')).toEqual([['Visa'], undefined, undefined])
+  expect(await names('code')).toEqual([['Shop'], undefined, undefined])
+  expect(await names('newPassword')).toEqual([[], undefined, expect.stringMatching(/^\S{20}$/)])
+  const first = (await visit('username'))!
+  expect(JSON.stringify(await inside(first.token, 'look'))).not.toMatch(/secret|JBSWY3DPEHPK3PXP/)
+  const second = (await visit('username', false, 'https://nobody.example'))!
+  expect(await inside(first.token, 'look'), 'the field before').toBeUndefined()
+  expect(await inside(second.token, 'look')).toMatchObject({ menu: { rows: [], makes: 'login' } })
+  expect(await inside(second.token, 'list'), 'what only its own pages may ask').toBeUndefined()
+
+  for (const [choice, kind] of [[{ menu: 'nothing' }, 'username'], [{ blocked: ['shop.example'] }, 'username'], [{ cards: false }, 'card'], [{ identities: false }, 'identity']] as const) {
+    Object.assign(storage.local.kept, choice)
+    expect(await visit(kind), JSON.stringify(choice)).toBeUndefined()
+    await chrome.storage.local.clear()
+  }
+  storage.local.kept.menu = 'icon'
+  expect(await visit('username')).toMatchObject({ opens: false, isShut: false })
+  await ask('lock')
+  expect(await visit('username')).toMatchObject({ isShut: true })
+  await ask('forget')
+  expect(await visit('username'), 'there is no vault').toBeUndefined()
+})
+
+test('a press in the menu fills that document, and what wants the main password goes on in the popup', async () => {
+  const { storage, told, did, ask, visit, inside } = browser
+  await ask('set', 'one', LOGIN)
+  await ask('set', 'two', { ...LOGIN, name: 'Safe', reprompt: true })
+  const { token } = (await visit('username'))!
+  await inside(token, 'pick', 'one')
+  expect(parts.filled).toEqual([['first', 'Shop']])
+  expect(told.at(-1), 'the keyboard goes back to the field first').toEqual({ token, end: 'field' })
+  await inside(token, 'pick', 'two')
+  expect([parts.filled.length, did, storage.session.kept.left]).toEqual([1, ['popup'], expect.objectContaining({ place: 'fill/two' })])
+
+  const made = (await visit('newPassword', true))!.token
+  await inside(made, 'take', 'a new password')
+  expect(parts.filled.at(-1)).toEqual([expect.objectContaining({ documentId: 'first' }), { password: 'a new password', before: '' }])
+  expect(((await ask('memory')).value as unknown as { made: object[] }).made).toMatchObject([{ value: 'a new password' }])
+
+  await inside(token, 'add')
+  expect(storage.session.kept.draft, 'that field has no menu any more').toBeUndefined()
+  await inside(made, 'add')
+  const [{ id, after }] = storage.session.kept.draft as [{ id: string, after: object }]
+  expect(after).toMatchObject({ type: 'login', name: 'shop.example', sites: [{ address: 'https://shop.example' }] })
+  expect(storage.session.kept.left).toMatchObject({ place: `edit/${id}` })
+})
+
+test('the keyboard and a right click fill what is clear, and leave the rest to the popup', async () => {
+  const { heard, storage, did, tab, ask } = browser
+  parts.seen = [{ documentId: 'page', origin: 'https://shop.example', href: 'https://shop.example/', kinds: ['password'] } as Doc]
+  const place = () => (storage.session.kept.left as { place: string } | undefined)?.place
+  const press = async (name: string) => void (await heard.key!(name, tab))
+  const click = async (menuItemId: string) => void (await heard.click!({ menuItemId }, tab))
+  await ask('set', 'one', LOGIN)
+  await press('login')
+  await expect.poll(() => parts.filled).toEqual([['page', 'Shop']])
+  await click('login')
+  await expect.poll(() => parts.filled.length).toBe(2)
+  expect(did).toEqual([])
+  await ask('set', 'two', { ...LOGIN, name: 'Second' })
+  await click('login')
+  await expect.poll(() => [did, place()], { message: 'two of them fit' }).toEqual([['popup'], ''])
+  await press('lock')
+  await expect.poll(async () => (await ask('status')).value.open).toBe(false)
+  await press('login')
+  await expect.poll(place).toBe('fill/login')
+  expect(parts.filled.length).toBe(2)
+})
+
+test('the menu of a right click names nothing of the vault', async () => {
+  const { heard, did, storage, ask } = browser
+  await ask('set', 'one', LOGIN)
+  await heard.installed!({ reason: 'update' }).then?.(() => {})
+  await expect.poll(() => did.filter(Boolean)).toEqual(['Autofill login', 'Copy username', 'Copy password', 'Copy verification code', 'Autofill identity', 'Autofill card', 'Generate password (copied)'])
+  did.length = 0
+  storage.local.kept.rightClick = false
+  heard.choice!({ rightClick: {} })
+  await new Promise((done) => setTimeout(done, 50))
+  expect(did).toEqual([])
 })
 
 test('nothing that is typed waits for a vault that nobody made', async () => {

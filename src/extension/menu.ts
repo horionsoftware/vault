@@ -21,6 +21,13 @@ export type Menu = { isShut: boolean, rows: Row[], made?: string, makes?: 'login
 
 const nameOf = (tabId: number) => `field ${tabId}`
 
+/**
+ * Chrome says whether something lies over the menu (`isVisible`), and Firefox (159) does not. There nothing else of the page lies above it as long as it is
+ * open. This is a rule of the person's own, which no page gets over, and no page can read the token.
+ */
+const alone = (token: string) =>
+  `:popover-open:not([data-vault="${token}"]), ::view-transition { display: none !important; transition: none !important } :root { filter: none !important; transition: none !important }`
+
 export const toRow = ({ id, name, detail, entry: { type, sites } }: Item): Row => ({ id, type, name, detail, website: sites.find(({ address, rule }) => rule !== 'pattern' && /^https?:/.test(address))?.address })
 
 /** The background's half of the menu in a page. The other one is a frame of the extension in there, and `token` says which field it belongs to. */
@@ -36,6 +43,7 @@ export const startMenu = (vault: Pick<Vault, 'key' | 'status' | 'memory' | 'keep
     const { menu, blocked, cards, identities } = await settings.read()
     if (menu === 'nothing' || (kind === 'card' && !cards) || (kind === 'identity' && !identities)) return undefined
     if (blocked.includes(new URL(where.href).hostname) || !(await vault.status()).vault) return undefined
+    if (kind === 'code' && vault.key() && !(await fills.fitting(where.href)).some(({ entry }) => entry.code)) return undefined
     const token = newId()
     await chrome.storage.session.set({ [nameOf(where.tabId)]: { ...where, token, kind, isNew } })
     return { token, opens: menu === 'menu', isShut: !vault.key() }
@@ -65,8 +73,9 @@ export const startMenu = (vault: Pick<Vault, 'key' | 'status' | 'memory' | 'keep
   return {
     hear,
     read,
-    tell,
     show,
+    turn: ({ tabId, documentId }: Where, token: string, isOpen: boolean) =>
+      chrome.scripting[isOpen ? 'insertCSS' : 'removeCSS']({ target: { tabId, documentIds: [documentId] }, css: alone(token), origin: 'USER' }).catch(() => {}),
     pick: async (tab: chrome.tabs.Tab, field: Field, id: string) => {
       const item = (await fills.fitting(field.href)).find((item) => item.id === id)
       if (!item) return
@@ -81,6 +90,8 @@ export const startMenu = (vault: Pick<Vault, 'key' | 'status' | 'memory' | 'keep
       await end(field)
       await type(field, { password, before: '' })
       await vault.keepMade(password)
+      // the card offers to save it before the page can lose it
+      await tell(field, { typed: true })
     },
     add: (tab: chrome.tabs.Tab, { origin, kind }: Field) => {
       const type = kind === 'card' || kind === 'identity' ? kind : 'login'

@@ -2,13 +2,19 @@ import { formWith, isField, kinds } from './fields'
 import { attend, hear, typed as typedInto } from './layer'
 import { type Asked, isControl, read } from './parts'
 
-/** What a page tells the background: a field that somebody is in, that they want the popup, or what they typed to sign in. The site is `sender.origin`. */
-export type Message = { field: Asked, isNew: boolean } | { open: true } | { typed: Typed }
+/**
+ * What a page tells the background: a field that somebody is in, that the menu with a token opened or closed, that they want the popup, or what they typed
+ * to sign in. The site is `sender.origin`.
+ */
+export type Message = { field: Asked, isNew: boolean } | { menu: string, isOpen: boolean } | { open: true } | { typed: Typed }
 export type Typed = { username?: string, password?: string, newPassword?: string }
 /** What may show at that field: the icon, and the menu, which `opens` by itself or after a press. `token` is for the frame with the menu. */
 export type Shows = { token: string, opens: boolean, isShut: boolean }
-/** What a page is told: how high one of its frames is, that one is over, or which card it shows. */
-export type Order = { token: string, height: number } | { token: string, end: 'field' | 'away' } | { card: string | null }
+/**
+ * What a page is told: how high one of its frames is, that one is over, which card it shows, or that a new password stands in it, which counts as typed.
+ * `again`: something in the vault changed, and maybe it locked or opened. The frames hear that as well.
+ */
+export type Order = { token: string, height: number } | { token: string, end: 'field' | 'away' } | { card: string | null } | { typed: true } | { again: true, isShut: boolean }
 
 const getReady = async (field: HTMLInputElement) => {
   const { signIn, rest, isNew } = read(formWith(field, isControl).filter((other) => other.checkVisibility({ visibilityProperty: true })))
@@ -63,4 +69,4 @@ window.addEventListener('keydown', (event) => {
 }, true)
 window.addEventListener('submit', send, true)
 window.addEventListener('pagehide', send)
-chrome.runtime.onMessage.addListener((order: Order) => hear(order))
+chrome.runtime.onMessage.addListener((order: Order) => ('typed' in order ? send() : hear(order)))

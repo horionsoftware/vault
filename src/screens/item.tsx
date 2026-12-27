@@ -10,7 +10,7 @@ import type { Vault } from '../vault/vault'
 import { useDelete, useFill } from './fill'
 import { timeOf, useHere } from './here'
 import { Face, titleOf, typeOf } from './kinds'
-import { Coloured, Press, Screen, useAct, useCopy } from './parts'
+import { Clock, Coloured, Press, Screen, useAct, useCopy } from './parts'
 import { back } from './place'
 
 export const Part = ({ name, beside, children }: { name: string, beside?: ComponentChildren, children: ComponentChildren }) => (
@@ -53,7 +53,7 @@ const Code = ({ secret }: { secret: string }) => {
   if (now === 'none') return <Value label="Verification code" text={secret} hidden />
   const half = (now?.code.length ?? 0) / 2
   const shows = now && `${now.code.slice(0, half)} ${now.code.slice(half)}`
-  return <Value label="Verification code" text={now?.code ?? ' '} shows={shows} more={<span class="left">{now && `${now.left} s`}</span>} />
+  return <Value label="Verification code" text={now?.code ?? ' '} shows={shows} more={now && <Clock left={now.left} />} />
 }
 
 const Custom = ({ line: { name, value, hidden, type } }: { line: Line }) =>

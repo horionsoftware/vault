@@ -20,30 +20,36 @@ For the first version, which Chrome and Edge take only by hand. Mozilla gets the
 
 ## Single purpose
 
-Vault keeps a person's logins in a locked file and fills them in.
+Vault keeps a person's logins, cards and addresses in a locked file and fills them in.
 
 ## Permissions
 
 - **`storage`**: Keeps the settings. While the vault is open, its key is in the session storage, which is only in memory.
 - **`unlimitedStorage`**: Keeps the browser from clearing the locked file when the disk is nearly full.
-- **`alarms`**: Locks the vault after the time that the person chose, forgets a sign-in after five minutes when nobody saved it, and tries again to
-  sync what was not sent.
+- **`alarms`**: Locks the vault after the time that the person chose, forgets a sign-in after five minutes when nobody saved it, clears what was
+  copied, and tries again to sync what was not sent.
 - **`idle`**: Locks the vault when the computer is locked.
-- **`scripting`**: Looks which login fields the page has, and fills a login into them when the person presses it.
+- **`scripting`**: Looks which fields of a page are for a login, a card or an address, and fills them in when the person asks for it.
+- **`contextMenus`**: Puts Vault into the menu of a right click, to fill in an item, to copy a username, a password or a code, and to make a password.
+- **`clipboardWrite`**: Copies what the person asks for by a right click or a key, and the one-time code of a login that was just filled in.
+- **`clipboardRead`**: Clears what Vault has copied after the time that the person chose, and only if it is still there. Nothing of what it reads
+  is kept.
+- **`favicon`**: Shows the icon of a website beside its login, out of those that the browser has already. No website is asked for one.
+- **`offscreen`**: The background of an extension has no clipboard in this browser, so a page that nobody sees does the copying.
 - **`publicSuffix`**: Tells which addresses belong to the same site, so that a login is offered only there.
 - **`identity`**: Opens https://vault.fkn.app/carry/ without showing a window. FKN answers only websites, so this page carries the locked file there
   when the person uses Sync.
 - **`tabHide`**: Does the same as `identity` in a browser that has no such window, in a hidden tab.
 - **`privacy`**, asked for later: Turns off the browser's own password saving when the person presses that in the setup.
-- **`*://*/*`**, all sites: People have logins on any site. Vault looks for login fields in every page, shows its icon in them, fills them in on a
-  press and offers to save what was typed.
+- **`*://*/*`**, all sites: People have logins on any site. Vault looks for login fields in every page, shows its icon and a menu at them, fills them
+  in on a press and offers to save what was typed.
 
 ## Data
 
 Tick these three, and nothing else:
 
-- **Personally identifiable information**: usernames, and the names and addresses that an import can bring.
-- **Financial and payment information**: the cards that an import can bring.
+- **Personally identifiable information**: usernames, and the names and addresses of identities.
+- **Financial and payment information**: cards.
 - **Authentication information**: passwords and one-time codes.
 
 Also tick the three sentences below them:

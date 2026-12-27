@@ -55,7 +55,7 @@ up to a multiple of 4096 bytes, so that the size of the file says little.
 }
 ```
 
-Every login and note is an item, under an id that never changes. An item has fields, and a field has its last ten values, the newest first. Each
+Every login, note, card, identity and SSH key is an item, under an id that never changes. An item has fields, and a field has its last ten values, the newest first. Each
 value comes after its [stamp](#stamps), a number and a writer.
 
 - **`null`** as a value says that the field was taken away.
@@ -66,18 +66,29 @@ An item shows the newest value of each field that was not erased, and nothing wh
 
 | Field | Value |
 | --- | --- |
+| `type` | what it is: `login`, `note`, `card`, `identity`, `sshKey`, or another one that an import brought. Without it an item is a login when it has a username, a password, a code, a passkey or a web address, and else a note |
 | `name`, `username`, `password`, `notes`, `folder` | text |
 | `code` | the secret of the one-time codes: Base32 text or a whole `otpauth://totp/` address, or what else another program had there |
 | `favourite` | `true` |
+| `reprompt` | `true`: an app asks for the main password before it shows or fills in the item. The value is locked no better than the others |
 | `deleted` | `true`: the item stands under the deleted ones, until somebody restores or erases it |
-| `site <address>` | `true`, one field for each web address |
-| `line <id>` | `{ "name", "value", "hidden" }`, one field for each further line, also those of a card or an identity, in the order of their ids |
+| `site <address>` | one field for each web address. `true`, or the rule for the pages that it stands for: `domain`, `host`, `start` (what begins like it), `exact`, `pattern` (it is a regular expression) or `never` |
+| `line <id>` | `{ "name", "value", "hidden", "type" }`, one field for each further line, in the order of their ids. `type` is missing for text. `checkbox` has the value `true` or `false`, and `linked` the name of what goes into the field of a web page that is called like the line |
+| `line 0 <part>` | the same for a part of a card, an identity or a key, see below |
 | `passkey <id>` | a passkey as Bitwarden's JSON export has it, one field for each |
 | `bitwarden` | what else such an export had for an item, for the way back |
 
+The parts have the names of Bitwarden's JSON export. A card: `cardholderName`, `number`, `brand`, `expMonth`, `expYear`, `code`. An identity: `title`,
+`firstName`, `middleName`, `lastName`, `username`, `company`, `ssn`, `passportNumber`, `licenseNumber`, `email`, `phone`, `address1`, `address2`,
+`address3`, `city`, `state`, `postalCode`, `country`. A key: `privateKey`, `publicKey`, `keyFingerprint`. A program that knows nothing of them shows them
+as further lines.
+
+The item `folders` is none of the list. It has the field `kind` with the value `folders`, and a field `folder <name>` with the value `true` for each folder,
+so that a folder without an item stays, too. A `/` in a name puts one folder into another.
+
 What a login can have several of is one field for each, so that two devices can add one at the same time and both stay.
 
-A program keeps what it does not know: any other field, and any item with a field `kind`, which is no login and is not shown. Everything else that
+A program keeps what it does not know: any other field, and any item with a field `kind`, which is not shown. Everything else that
 is new, such as another name in the header or beside `items`, needs a new format number.
 
 ## Stamps

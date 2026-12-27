@@ -290,6 +290,14 @@ export const Coloured = ({ text }: { text: string }) => (
   <>{text.split(/(\d+|[^\p{L}\p{M}\d\s]+)/u).map((part, at) => (at % 2 ? <i class={/\d/.test(part) ? 'digit' : 'sign'}>{part}</i> : part))}</>
 )
 
+/** How long a code still holds, as a ring that empties. */
+export const Clock = ({ left }: { left: number }) => (
+  <svg viewBox="0 0 28 28" class={left < 8 ? 'clock danger' : 'clock'} role="img" aria-label={`${left} seconds`}>
+    <circle cx="14" cy="14" r="12" pathLength={30} stroke-dasharray={`${left} 30`} />
+    <text x="14" y="14">{left}</text>
+  </svg>
+)
+
 /** What somebody reads or decides before they go on. It ends with `close`. */
 export const Dialog = ({ title, close, children }: { title: string, close: () => void, children: ComponentChildren }) => {
   const id = useId()

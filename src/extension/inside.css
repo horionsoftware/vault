@@ -1,13 +1,14 @@
 /* the menu and the card in a web page, each alone in its frame */
 .inside { border: 1px solid var(--edge); border-radius: 12px; background: var(--raised); font-size: .875rem; overflow: hidden }
 html { height: 100%; overflow-y: auto; border-radius: 12px; background: var(--raised) }
-.inside > .rows { gap: 0 }
-.inside > .rows > li { min-height: 3.25rem; border: 0; border-radius: 0 }
-.inside > .rows > li + li { border-top: 1px solid var(--line) }
-.inside .row > :is(span:last-child, b) { min-width: 0 }
-.nothing { padding-inline: .75rem; color: var(--dim) }
-.clock { width: 1.75rem; height: 1.75rem; margin-inline: -.125rem; fill: none; stroke: currentColor; stroke-width: 1.5; rotate: -90deg }
-.clock > text { rotate: 90deg; transform-origin: center; fill: currentColor; stroke: none; font-size: .56rem; text-anchor: middle; dominant-baseline: central }
+.inside > div > .rows { gap: 0 }
+.inside > div > .rows > li { min-height: 3.25rem; border: 0; border-radius: 0 }
+.inside > div > .rows > li + li { border-top: 1px solid var(--line) }
+.inside .row > span:last-child { min-width: 0 }
+[data-at=row], [data-at=end] > .icon { background: var(--hold); outline: 1.5px solid var(--ink); outline-offset: -1.5px }
+.nothing { padding: .75rem .875rem; color: var(--dim) }
+.nothing + .rows { border-top: 1px solid var(--line) }
+.kind > .clock { margin-inline: -.125rem }
 
 .offer > header { height: 3.25rem; padding-inline: .875rem .5rem }
 .offer > header > .logo { flex: none; width: 1.5rem; height: 1.5rem }

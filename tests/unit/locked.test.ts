@@ -36,7 +36,7 @@ const lock = (password: string, kdf: { kdfType: 0 | 1, kdfIterations: number, kd
 test('it opens with its password only', async () => {
   for (const kdf of [{ kdfType: 0, kdfIterations: 5000 }, { kdfType: 1, kdfIterations: 2, kdfMemory: 16, kdfParallelism: 4 }] as const) {
     const file = lock('pass wörd', kdf)
-    expect(await open(file, 'pass wörd')).toEqual({ shop: { name: 'Shop', username: 'me', password: 'pw' } })
+    expect(await open(file, 'pass wörd')).toEqual({ shop: { type: 'login', name: 'Shop', username: 'me', password: 'pw' } })
     await expect(open(file)).rejects.toThrow(refused('password'))
     await expect(open(file, 'another')).rejects.toThrow(refused('password'))
     const changed = { ...file, data: file.data.replace(/^2\.(.)/, (_, letter) => (letter === 'A' ? '2.B' : '2.A')) }

@@ -12,14 +12,20 @@ const SHUT: typeof MARK = [
 /** The least room for a menu, which is one row of it, and the most that it takes. */
 const LEAST = 56
 const MOST = 320
+/**
+ * A press on something that comes or moves under the mouse is meant for what was there before, and goes there. A page could do that on purpose. In ms, a
+ * little more than a person takes to see it.
+ */
+const STILL = 450
 
 /**
  * Something of ours over a web page, above everything in it. The page gets to nothing inside: the tree is closed, and its host is a `div`, since a page
  * that defines an element by another name is given the tree of ours (`attachInternals`, measured in Chromium and Firefox 159).
  */
-const layer = <Tag extends 'button' | 'iframe'>(tag: Tag, style: string) => {
+const layer = <Tag extends 'button' | 'iframe'>(tag: Tag, token: string, style: string) => {
   const inner = document.createElement(tag)
   inner.popover = 'manual'
+  inner.dataset.vault = token // for the rule that the background has in Firefox
   inner.style.cssText = `all: initial; position: fixed; inset: 0 auto auto 0; box-sizing: border-box; visibility: hidden; color-scheme: light dark; ${style}`
   const host = document.createElement('div')
   host.style.setProperty('display', 'contents', 'important')
@@ -30,20 +36,19 @@ const layer = <Tag extends 'button' | 'iframe'>(tag: Tag, style: string) => {
     show: (home: Element) => {
       home.append(host) // at the end, or React 18 finds something that is not its own and draws the whole page again
       inner.showPopover()
-      inner.style.zoom = String(1 / home.currentCSSZoom) // that the page has set for itself
     },
   }
 }
 const frame = (token: string, style: string) => {
-  const made = layer('iframe', `border-radius: 12px; box-shadow: 0 6px 20px rgb(0 0 0 / .2); ${style}`)
+  const made = layer('iframe', token, `border-radius: 12px; box-shadow: 0 6px 20px rgb(0 0 0 / .2); pointer-events: none; ${style}`)
   made.inner.title = 'Vault'
   made.inner.src = chrome.runtime.getURL(`inside.html#${token}`)
   return made
 }
 
 /** Vault's mark, and a lock while the vault is locked. No image, since the rules of a page can forbid them. */
-const makeIcon = (isShut: boolean) => {
-  const made = layer('button', `display: grid; width: ${ICON}px; height: ${ICON}px; cursor: pointer`)
+const makeIcon = ({ token, isShut }: Shows) => {
+  const made = layer('button', token, `display: grid; width: ${ICON}px; height: ${ICON}px; cursor: pointer`)
   made.inner.ariaLabel = 'Vault'
   made.inner.tabIndex = -1
   const svg = document.createElementNS(SVG, 'svg')
@@ -60,7 +65,17 @@ const makeIcon = (isShut: boolean) => {
 }
 
 /** The field that somebody is in, with what shows for it. The `height` comes from the menu itself, once it has something to show. */
-let now: { field: HTMLInputElement, shows: Shows, icon: ReturnType<typeof makeIcon>, menu?: ReturnType<typeof frame>, height: number } | undefined
+let now: {
+  field: HTMLInputElement
+  shows: Shows
+  icon: ReturnType<typeof makeIcon>
+  menu?: ReturnType<typeof frame>
+  height: number
+  /** When it came or moved for the last time. */
+  moved: number
+  /** The keyboard has reached a row of it. */
+  isLit: boolean
+} | undefined
 let card: (ReturnType<typeof frame> & { token: string }) | undefined
 
 const isOurs = (node: unknown) => !!node && [now?.icon.host, now?.menu?.host, card?.host].includes(node as HTMLDivElement)
@@ -72,17 +87,25 @@ const roomAround = (field: Element) => {
   return { above: top - 2 * GAP, below: innerHeight - bottom - 2 * GAP }
 }
 
+const isFirefox = import.meta.env.MODE === 'firefox'
+/** Only Firefox has a rule for the time that a menu is open. */
+const tell = (isOpen: boolean) => {
+  if (isFirefox) void chrome.runtime.sendMessage<Message>({ menu: now!.shows.token, isOpen })
+}
 const closeMenu = () => {
-  now?.menu?.host.remove()
-  if (now) Object.assign(now, { menu: undefined, height: 0 })
+  if (!now?.menu) return
+  now.menu.host.remove()
+  Object.assign(now, { menu: undefined, height: 0, isLit: false })
+  tell(false)
 }
 const openMenu = () => {
   if (!now || now.menu) return
   const { above, below } = roomAround(now.field)
-  // such as in a frame that is as high as its one field
-  if (Math.max(above, below) < LEAST) return
+  // such as in a frame that is as high as its one field. And in Firefox nothing else of the page lies above it, so what the field is in has to stay
+  if (Math.max(above, below) < LEAST || (isFirefox && closest(now.field, ':popover-open'))) return
   now.menu = frame(now.shows.token, '')
   now.menu.show(homeOf(now.field))
+  tell(true)
 }
 const leave = () => {
   closeMenu()
@@ -98,18 +121,24 @@ const isFirst = (own: Element[], x: number, y: number): boolean => {
   return own.includes(first!) && (root instanceof Document || isFirst([root.host], x, y))
 }
 
-const put = ({ inner }: { inner: HTMLElement }, isSeen: boolean, x: number, y: number) => {
-  inner.style.visibility = isSeen ? 'visible' : 'hidden'
-  inner.style.translate = `${x}px ${y}px`
+/** Answers whether it moved. */
+const put = ({ host, inner: { style } }: { host: HTMLElement, inner: HTMLElement }, isSeen: boolean, x: number, y: number) => {
+  const next = {
+    visibility: isSeen ? 'visible' : 'hidden',
+    translate: `${Math.round(x)}px ${Math.round(y)}px`,
+    zoom: String(1 / (host.parentElement?.currentCSSZoom ?? 1)), // that the page has set for itself
+  }
+  const isMoved = style.visibility !== next.visibility || style.translate !== next.translate
+  Object.assign(style, next)
+  return isMoved
 }
 
 let turn = 0
-/** Keeps icon and menu at their field, for as long as one of them has the keyboard. */
+/** Keeps icon and menu at their field, for as long as that has the keyboard. */
 const follow = () => {
   if (!now) return
   const { field, icon, menu, height } = now
-  const isInMenu = !!menu && document.hasFocus() && (menu.host.getRootNode() as Document | ShadowRoot).activeElement === menu.host
-  if (!field.matches(':focus') && !isInMenu) return leave()
+  if (!field.matches(':focus')) return leave()
 
   const { left, right, top, bottom, width } = field.getBoundingClientRect()
   const middle = (top + bottom) / 2
@@ -122,14 +151,15 @@ const follow = () => {
   const isCovered = !isFirst(own, left + Math.min(ICON, width / 2), middle)
   put(icon, !isCovered && x > left && width >= 4 * ICON, x, middle - ICON / 2)
 
-  if (menu && height) {
+  if (menu) {
     const { above, below } = roomAround(field)
     const isAbove = height > below && above > below
     const high = Math.min(height, MOST, isAbove ? above : below)
-    const wide = Math.min(Math.max(width, 240), document.documentElement.clientWidth - 2 * GAP)
+    const wide = Math.min(Math.max(width, 260), document.documentElement.clientWidth - 2 * GAP)
     Object.assign(menu.inner.style, { width: `${wide}px`, height: `${high}px` })
     const start = Math.max(GAP, Math.min(left, document.documentElement.clientWidth - wide - GAP))
-    put(menu, !isCovered, start, isAbove ? top - GAP - high : bottom + GAP)
+    if (put(menu, !!height && !isCovered, start, isAbove ? top - GAP - high : bottom + GAP)) now.moved = performance.now()
+    menu.inner.style.pointerEvents = performance.now() - now.moved > STILL ? 'auto' : 'none'
   }
   turn = requestAnimationFrame(follow)
 }
@@ -138,7 +168,7 @@ const follow = () => {
 export const attend = (field: HTMLInputElement, shows: Shows) => {
   if (!field.matches(':focus')) return
   leave()
-  now = { field, shows, icon: makeIcon(shows.isShut), height: 0 }
+  now = { field, shows, icon: makeIcon(shows), height: 0, moved: 0, isLit: false }
   now.icon.show(homeOf(field))
   // over what somebody typed it would only be in the way
   if (shows.opens && !field.value) openMenu()
@@ -166,9 +196,13 @@ const showCard = (token: string | null) => {
 
 export const hear = (order: Order) => {
   if ('card' in order) return showCard(order.card)
+  if ('again' in order) return now && now.shows.isShut !== order.isShut ? attend(now.field, { ...now.shows, isShut: order.isShut }) : undefined
+  if (!('token' in order)) return
   if (order.token === card?.token) {
     if ('end' in order) return showCard(null)
-    Object.assign(card.inner.style, { height: `${order.height}px`, visibility: 'visible' })
+    const { style } = card.inner
+    Object.assign(style, { height: `${order.height}px`, visibility: 'visible' })
+    setTimeout(() => (style.pointerEvents = 'auto'), STILL)
   }
   if (order.token !== now?.shows.token) return
   if ('height' in order) return void (now.height = order.height)
@@ -184,24 +218,28 @@ for (const type of ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'mous
     if (type === 'mousedown') event.preventDefault() // the field keeps the keyboard
     if (type !== 'click' || !event.isTrusted) return
     if (now?.height) return closeMenu()
+    const isKeptOut = !!now?.menu // by a page that lets no frame in
     openMenu()
-    // no room for it, or a page that lets no frame in
-    if (!now?.menu) void chrome.runtime.sendMessage<Message>({ open: true })
+    if (isKeptOut || !now?.menu) void chrome.runtime.sendMessage<Message>({ open: true })
   }, true)
 }
-// the same for the keyboard on its way into the menu and back
-for (const type of ['focus', 'focusin', 'blur', 'focusout']) {
-  addEventListener(type, (event) => {
-    if (isOurs(event.composedPath()[0]) || isOurs((event as FocusEvent).relatedTarget)) event.stopImmediatePropagation()
-  }, true)
-}
+
+/** Keys that went into the menu, so that the page does not hear them come up either. */
+const taken = new Set<string>()
+// The field keeps the keyboard, or the page would hear of it, and Chrome gives it to no frame that nobody has pressed in
 window.addEventListener('keydown', (event) => {
   if (!event.isTrusted || event.isComposing || !now || event.composedPath()[0] !== now.field) return
-  if (event.key === 'ArrowDown') {
-    openMenu()
-    now.menu?.inner.focus()
-  } else if (event.key === 'Escape' && now.menu) closeMenu()
-  else return
+  const { key } = event
+  if (key === 'Escape' && now.menu) closeMenu()
+  else if (key === 'ArrowDown' && !now.menu) openMenu()
+  else if (key === 'ArrowDown' || (now.isLit && ['ArrowUp', 'ArrowLeft', 'ArrowRight', 'Enter'].includes(key))) {
+    if (now.height) now.isLit = true
+    now.menu!.inner.contentWindow!.postMessage({ token: now.shows.token, key }, '*')
+  } else return
+  taken.add(event.code)
   event.preventDefault()
   event.stopImmediatePropagation()
+}, true)
+window.addEventListener('keyup', (event) => {
+  if (taken.delete(event.code)) event.stopImmediatePropagation()
 }, true)

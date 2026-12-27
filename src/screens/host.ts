@@ -6,14 +6,15 @@ import type { Vault } from '../vault/vault'
 export type Settings = {
   /** Without one it is that of the system. */
   theme?: 'light' | 'dark'
-  /** Minutes without use until the vault locks. Without a number it stays open until the browser closes, on the website until the tab does. */
+  /** Minutes without use until the vault locks. Without one it stays open until the browser closes, on the website until the tab does. */
   lockAfter?: number
   /** Where an address counts that has no rule of its own. */
   rule: Rule
   /** The icons of websites. */
   icons: boolean
-  /** The sections of the list that somebody closed. */
+  /** The sections of the list that somebody closed, and whether the filters show above it. */
   closed: string[]
+  chips: boolean
 
   // all others only in the extension
 
@@ -28,8 +29,8 @@ export type Settings = {
   rightClick: boolean
   /** Copies the one-time code after a login was filled in. */
   copyCode: boolean
-  /** Seconds until something copied is gone again. */
-  clear?: number
+  /** Seconds until something copied is gone again, and 0 for never. */
+  clear: number
   /** Whether it asks to save a new login, and to update one. */
   offers: boolean
   updates: boolean
@@ -43,12 +44,14 @@ export const SETTINGS: Settings = {
   rule: 'domain',
   icons: true,
   closed: [],
+  chips: true,
   menu: 'menu',
   cards: true,
   identities: true,
   count: true,
   rightClick: true,
   copyCode: true,
+  clear: 300,
   offers: true,
   updates: true,
   never: [],

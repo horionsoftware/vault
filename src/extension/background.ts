@@ -13,9 +13,14 @@ import type { Message, Order } from './page/page'
 import { showEntries, startPresses } from './presses'
 import { settings } from './settings'
 
-/** Every open page of the extension looks again. There may be none. */
+/** Every open page of the extension looks again, and its frames in web pages, which Firefox (159) reaches only through their tab. There may be none. */
 const tell = async () => {
-  await Promise.all([chrome.runtime.sendMessage({ changed: true }).catch(() => {}), count()])
+  const tabs = await chrome.tabs.query({ active: true })
+  await Promise.all([
+    chrome.runtime.sendMessage({ changed: true }).catch(() => {}),
+    ...tabs.map(({ id }) => chrome.tabs.sendMessage<Order>(id!, { again: true, isShut: !key() }).catch(() => {})),
+    count(),
+  ])
 }
 
 const { key, ...vault } = startVault(
@@ -167,6 +172,7 @@ chrome.runtime.onMessage.addListener((message: Call | Message, { origin, tab, fr
   if (!origin?.startsWith('http')) return undefined
   const where = { tabId: tab!.id!, documentId: documentId!, origin }
   if ('open' in message) void openPopup(tab!).catch(() => {})
+  if ('menu' in message) void menu.turn(where, message.menu, message.isOpen)
   if ('field' in message) {
     return ready.then(lockIfLate).then(() => menu.hear({ kind: message.field, isNew: message.isNew }, { ...where, href: url!.startsWith(origin) ? url! : origin })).catch(() => undefined)
   }

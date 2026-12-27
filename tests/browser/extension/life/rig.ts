@@ -13,7 +13,13 @@ import { openFirefox } from '../firefox'
 
 type Evaluate = (expression: string) => Promise<any>
 /** A page in a tab, with a real mouse and real keys. */
-type Tab = { evaluate: Evaluate, go: (url: string) => Promise<unknown>, press: (x: number, y: number) => Promise<unknown>, type: (text: string) => Promise<unknown> }
+type Tab = {
+  evaluate: Evaluate
+  go: (url: string) => Promise<unknown>
+  press: (x: number, y: number) => Promise<unknown>
+  type: (text: string) => Promise<unknown>
+  picture: () => Promise<Buffer>
+}
 type Browser = {
   /** How the addresses of the extension's own pages begin. */
   home: string
@@ -37,6 +43,9 @@ type Browser = {
 }
 
 export const ENTER = '\uE007'
+export const DOWN = '\uE015'
+export const ESCAPE = '\uE00C'
+const KEYS_OF: Record<string, string> = { [ENTER]: 'Enter', [DOWN]: 'ArrowDown', [ESCAPE]: 'Escape' }
 export const PASSWORD = 'correct horse battery staple'
 /** What stands in the fields of a page. */
 export const VALUES = `[...document.querySelectorAll('input')].map(({ value }) => value)`
@@ -73,8 +82,9 @@ const chromium = async (isAllowed: boolean): Promise<Browser> => {
         go: (url) => expect(() => page.goto(url)).toPass(),
         press: (x, y) => page.mouse.click(x, y),
         type: async (text) => {
-          for (const key of text) await page.keyboard.press(key === ENTER ? 'Enter' : key)
+          for (const key of text) await page.keyboard.press(KEYS_OF[key] ?? key)
         },
+        picture: () => page.screenshot(),
       }
     },
     openOwn: () => expect(() => page('tab.html')).toPass({ timeout: 5000 }),
@@ -133,6 +143,7 @@ const firefox = async (isAllowed: boolean): Promise<Browser> => {
         go: (url) => send('browsingContext.navigate', { context, url, wait: 'complete' }),
         press: (x, y) => act('pointer', [{ type: 'pointerMove', x: Math.round(x), y: Math.round(y) }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }]),
         type: (text) => act('key', [...text].flatMap((value) => [{ type: 'keyDown', value }, { type: 'keyUp', value }])),
+        picture: async () => Buffer.from((await send('browsingContext.captureScreenshot', { context })).data, 'base64'),
       }
     },
     openOwn: async () => {
@@ -203,6 +214,19 @@ const HANDS = `({
   send: () => view.document.activeElement.form.requestSubmit(),
 })`
 const MIDDLE = '(({ x, y, width, height }) => [x + width / 2, y + height / 2])'
+/** What the extension lays over a page is an element without a name, and only its place tells of the rest. */
+const OURS = `(x, y) => !!document.elementFromPoint(x, y)?.matches('div[style="display: contents !important;"]:empty')`
+/** Where a frame of the extension begins. The icon is not as wide. */
+const CORNER = `(() => {
+  const isOurs = ${OURS}
+  for (let y = 2; y < innerHeight; y += 6) for (let x = 2; x < innerWidth; x += 12) {
+    if (!isOurs(x, y) || !isOurs(x + 60, y)) continue
+    let [left, top] = [x, y]
+    while (isOurs(x + 30, top - 1)) top -= 1
+    while (isOurs(left - 1, top + 20)) left -= 1
+    return [left, top]
+  }
+})()`
 
 const start = async (name: 'chrome' | 'firefox', isAllowed: boolean) => {
   const { originOf, stop } = await serve()
@@ -298,12 +322,27 @@ const start = async (name: 'chrome' | 'firefox', isAllowed: boolean) => {
         values: (): Promise<string[]> => tab.evaluate(VALUES).catch(() => []),
         text: (): Promise<string> => tab.evaluate('document.body.innerText').catch(() => ''),
         badge: (): Promise<string> => inside(`chrome.action.getBadgeText({ tabId: ${id} })`),
+        /** The menu at a field, or the card, which are frames of the extension in the page. */
+        frame: (() => {
+          const evaluate: Evaluate = async (expression) => (await browser.documents()).findLast(({ url }) => url.includes('/inside.html#'))!.evaluate(expression)
+          const inFrame = (expression: string) => evaluate(`((view) => ${HANDS}.${expression})(window)`)
+          return {
+            evaluate,
+            isOpen: () => tab.evaluate(CORNER).then((corner) => !!corner, () => false),
+            text: (): Promise<string> => inFrame('text()').catch(() => ''),
+            /** As a person does it, since nothing else counts there. */
+            press: async (button: string) => {
+              await expect.poll(() => tab.evaluate(CORNER)).toBeTruthy()
+              const [[left, top], [x, y]] = await Promise.all([tab.evaluate(CORNER), evaluate(`${MIDDLE}(((view) => ${HANDS}.find(${JSON.stringify(button)}))(window).getBoundingClientRect())`)])
+              await tab.press(left + x, top + y)
+            },
+          }
+        })(),
         /** Presses the icon in the field that has the keyboard. */
         pressIcon: async () => {
           const found = `(() => {
             const { right, top, height } = document.activeElement.getBoundingClientRect()
-            const icon = document.querySelector('vault-icon')
-            const x = Array.from({ length: 60 }, (_, at) => right - at).find((x) => icon && document.elementFromPoint(x, top + height / 2) === icon)
+            const x = Array.from({ length: 60 }, (_, at) => right - at).find((x) => (${OURS})(x, top + height / 2))
             return x && [x - 8, top + height / 2]
           })()`
           await expect.poll(() => tab.evaluate(found)).toBeTruthy()

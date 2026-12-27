@@ -130,7 +130,7 @@ export const App = ({ host }: { host: Host }) => {
   // what somebody began in a web page is not begun again, and an item that wants the main password wants it again
   useEffect(() => host.leave?.({ place: /^(fill|back)/.test(place) ? '' : place.replace(/^item/, 'view') }), [place])
   useEffect(() => {
-    const timer = said && setTimeout(setSaid, 3000)
+    const timer = said && setTimeout(setSaid, 5000)
     return () => clearTimeout(timer)
   }, [said])
   const { status, items = [], folders = [], why } = seen ?? {}

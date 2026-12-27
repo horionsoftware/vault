@@ -2,16 +2,19 @@ import { beforeEach, expect, test, vi } from 'vitest'
 
 import { compare } from '../../src/extension/offer'
 import type { Fields } from '../../src/vault/items'
+import { toItem } from '../../src/vault/shown'
 
 const site = 'https://shop.example'
 const at = (address: string): Fields => ({ [`site ${address}`]: true })
 const login = (id: string, fields: Fields, address = site) => ({ id, deleted: false, fields: { ...at(address), ...fields } })
-const ask = (typed: object, ...logins: Parameters<typeof compare>[1]) => compare({ id: 'new', site, ...typed }, logins)
+const ask = (typed: object, ...logins: Parameters<typeof toItem>[0][]) => {
+  const found = compare({ site, ...typed }, logins.map(toItem))
+  return found && { ...found, updates: found.updates.map(({ id }) => id) }
+}
 beforeEach(() => void vi.stubGlobal('chrome', { publicSuffix: { getDomain: (host: string) => host.split('.').slice(-2).join('.') } }))
 
-const isNew = (fields: object) => ({ id: 'new', fields: { name: 'shop.example', ...at(site), ...fields } })
-/** Nothing but the password, so that no login is filled where it was not before. */
-const isUpdate = (id: string, password: string) => ({ id, fields: { password } })
+const isNew = (fields: object) => ({ fields: { name: 'shop.example', ...at(site), ...fields }, updates: [] })
+const isUpdate = (ids: string | string[], password: string) => ({ fields: expect.objectContaining({ password }), updates: [ids].flat() })
 
 test('what the vault does not have is a new login', () => {
   const ada = { username: 'ada', password: 'secret' }
@@ -21,7 +24,6 @@ test('what the vault does not have is a new login', () => {
   expect(ask(ada, login('one', { username: 'eve', password: 'secret' })), 'two people with one password').toEqual(isNew(ada))
   expect(ask(ada, { ...login('one', ada), deleted: true }), 'a deleted one').toEqual(isNew(ada))
   expect(ask(ada, login('one', ada, 'https://bank.example')), 'another website').toEqual(isNew(ada))
-  expect(ask({ newPassword: 'secret' }, login('one', { password: 'a' }), login('two', { password: 'b' })), 'nobody knows which').toEqual(isNew({ password: 'secret' }))
 })
 
 test('another password belongs to the login that was meant', () => {
@@ -29,6 +31,7 @@ test('another password belongs to the login that was meant', () => {
   expect(ask({ username: ' ada', password: 'second' }, eve, ada), 'by its username').toEqual(isUpdate('ada', 'second'))
   expect(ask({ password: 'first', newPassword: 'second' }, eve, ada), 'by the password before').toEqual(isUpdate('ada', 'second'))
   expect(ask({ newPassword: 'second' }, ada), 'the only one there').toEqual(isUpdate('ada', 'second'))
+  expect(ask({ newPassword: 'second' }, eve, ada), 'nobody knows which').toEqual(isUpdate(['eve', 'ada'], 'second'))
   const imported = login('imported', { username: 'ada', password: 'first' }, 'https://shop.example/account/login?from=home')
   expect(ask({ username: 'ada', password: 'second' }, imported), 'an address with a path').toEqual(isUpdate('imported', 'second'))
   const near = login('near', { username: 'ada', password: 'first' }, 'https://login.shop.example')
@@ -43,7 +46,7 @@ test('what may be for something else is a login of its own, and takes no passwor
   expect(ask(second, login('one', ada, 'https://shop.example:8006')), 'another program on the same computer').toEqual(isNew(second))
   expect(ask({ password: '1234' }, login('one', ada)), 'the PIN that a bank asks for next').toEqual(isNew({ password: '1234' }))
   const http = 'http://shop.example'
-  expect(ask({ site: http, ...second }, login('one', ada)), 'on http, where a login for https is never filled').toEqual({ id: 'new', fields: { name: 'shop.example', ...at(http), ...second } })
+  expect(ask({ site: http, ...second }, login('one', ada)), 'on http, where a login for https is never filled').toEqual({ fields: { name: 'shop.example', ...at(http), ...second }, updates: [] })
 })
 
 test('nothing is said about what the vault has', () => {

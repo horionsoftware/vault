@@ -4,8 +4,10 @@ import { readFile } from 'node:fs/promises'
 
 import { expect, test } from 'vitest'
 
+import { RULES } from '../../src/vault/entry'
 import { type Bytes, changePassword, create, open, save } from '../../src/vault/file'
 import { erase, set, shown } from '../../src/vault/items'
+import { KINDS } from '../../src/vault/kinds'
 
 const file: Bytes = new Uint8Array(await readFile(new URL('../../docs/example.vault', import.meta.url)))
 const example = JSON.parse(await readFile(new URL('../../docs/example.json', import.meta.url), 'utf8'))
@@ -58,4 +60,10 @@ test('what the app writes is in the published format', async () => {
     key: vault.key.toHex(),
     body: { items: { file: { name: [[1, 'c2c2c2c2', 'Mail']] }, one: { name: [[...later, null], [...typed, 'Café']], password: [[...later, 'second'], [...typed, 'first']] }, two: { name: [typed] } } },
   })
+})
+
+test('the page names every kind, part and rule that the app writes', async () => {
+  const page = await readFile(new URL('../../docs/format.md', import.meta.url), 'utf8')
+  const missing = [...Object.keys(KINDS), ...Object.values(KINDS).flat(), ...RULES].filter((word) => !page.includes(`\`${word}\``))
+  expect(missing).toEqual([])
 })

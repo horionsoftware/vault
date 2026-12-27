@@ -32,8 +32,8 @@ export const compare = ({ site, username, password, newPassword }: Omit<Waiting,
     meant.filter(({ entry }) => username && entry.username && groupOf(entry.sites, page) === 'here'),
     // a new password is for the login with the one before
     meant.filter(({ entry }) => newPassword && password && entry.password === password),
-    // the page did not say whose it is
-    meant.filter(() => !username),
+    // or for one of those there, when nothing says for which
+    meant.filter(() => newPassword && !username),
   ].find(({ length }) => length)
   return { fields: { name: hostOf(site), username, password: now, [`site ${site}`]: true }, updates: updates ?? [] }
 }
@@ -64,6 +64,7 @@ export const startOffers = (vault: Pick<Vault, 'key' | 'status' | 'set' | 'folde
 
   /** Shows the card once the page has taken what was typed, on every page that follows. */
   const watch = async (tabId: number, { site, turn, newPassword }: Waiting, documentId: string) => {
+    let isShown = false
     for (let calm = 0; (await read(tabId))?.turn === turn; await new Promise((done) => setTimeout(done, 1000))) {
       const tab = await chrome.tabs.get(tabId).catch(() => undefined)
       if (!tab) return drop(tabId)
@@ -75,9 +76,11 @@ export const startOffers = (vault: Pick<Vault, 'key' | 'status' | 'set' | 'folde
       // a page that still asks did not take the password, or not yet. One for a new password often stays as it is
       calm = tab.url?.startsWith('http') && (newPassword || !seen.length) ? calm + 1 : 0
       // while the vault is locked nobody can tell whether a sign-in is new
-      if (calm > 1 && (vault.key() ? await offer(tabId) : newPassword)) await tell(tabId, { card: turn })
+      if (calm < 2 || !(vault.key() ? await offer(tabId) : newPassword)) continue
+      await tell(tabId, { card: turn })
+      isShown = true
     }
-    if (saved !== turn) await tell(tabId, { card: null })
+    if (isShown && saved !== turn) await tell(tabId, { card: null })
   }
 
   /** What waits in a tab, when the card in it is the one with this `turn`. */
