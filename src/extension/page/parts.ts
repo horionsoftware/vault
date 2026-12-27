@@ -64,7 +64,8 @@ const isStandard = (control: Control) => /\bcc-/.test(control.getAttribute('auto
 
 /** Two parts of an address make one. A card has a number, or says in the words of the standard that it is one: each part can have a frame of its own. */
 const slots = (all: Control[]): Map<Control, Slot> => {
-  const texts = all.filter(({ type }) => type !== 'checkbox')
+  // a gift card has a number and a code too
+  const texts = all.filter((control) => control.type !== 'checkbox' && !/gift/i.test(words(control)))
   const cards = texts.flatMap((control) => {
     const part = partIn(control, CARD, CARD_WORDS)
     return part ? [[control, { of: 'card', part } as Slot] as const] : []

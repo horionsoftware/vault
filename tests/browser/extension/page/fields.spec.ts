@@ -129,6 +129,7 @@ const asking: Record<keyof typeof items, Record<string, string | { html: string,
     'a list of months that counts from nothing': `<form>${number}${select('name="expMonth"', months('en', (month) => String(month - 1)), '4')}</form>`,
     'a list of months with their numbers in it': `<form>${number}${select('name="expMonth"', options(['a', '04 - April'], ['b', '05 - May']), 'b')}</form>`,
     'one part of it, in the words of the standard': field('autocomplete="cc-csc"', '123'),
+    'beside a gift card': `<form>${field('name="giftCardNumber"')}<label>Gift card code${field('')}</label>${number}${field('name="csc" type="password"', '123')}</form>`,
   },
   identity: {
     'by autocomplete': `<form>${Object.entries({
