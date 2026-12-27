@@ -131,7 +131,8 @@ const textFor = (control: Control, part: string, parts: Entry['parts']) => {
   if (part === 'expYear') return control instanceof HTMLInputElement && (control.maxLength === 2 || /^yy$/i.test(control.placeholder)) ? expYear.slice(-2) : expYear
   if (part === 'expiry') {
     if (!expMonth || !expYear) return undefined
-    if (control.type === 'month') return `${expYear}-${expMonth.padStart(2, '0')}`
+    // read as an attribute, since Firefox (159) has no such field, and shows one for a text
+    if (control.getAttribute('type') === 'month') return `${expYear}-${expMonth.padStart(2, '0')}`
     const [, year] = /mm ?[/-] ?([a-z]+)/i.exec(words(control)) ?? []
     const isLong = year ? year.length > 2 : (control as HTMLInputElement).maxLength === 7
     return `${expMonth.padStart(2, '0')}/${isLong ? expYear : expYear.slice(-2)}`
