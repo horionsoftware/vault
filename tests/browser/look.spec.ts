@@ -189,6 +189,65 @@ walk('the list and its menus', ['popup', 'phone', 'wide'], async (page, look, fo
   await look('search-nothing')
 })
 
+/** An item of each kind, and what the pictures of it are called. */
+const KINDS = [['Bank', 'Login'], ['Debit card', 'Card'], ['Me', 'Identity'], ['Wi-Fi', 'Note'], ['Server', 'SSH key']] as const
+
+walk('an item of each kind', ['popup', 'phone', 'wide'], async (page, look, format, address) => {
+  await stand(page, address, ITEMS)
+  for (const [name, kind] of KINDS) {
+    const word = kind.toLowerCase().replace(' ', '-')
+    await search(page).fill(name)
+    await search(page).press('Enter')
+    await expect(page.getByText('Last edited:')).toBeVisible()
+    if (kind === 'Login') await expect(page.locator('.clock')).toBeVisible()
+    await look(`view-${word}`)
+    const show = front(page).getByRole('button', { name: /^Show, / })
+    while (await show.count()) await show.first().click()
+    await scrollDown(page)
+    await look(`view-${word}-shown`)
+    await press(page, 'Edit')
+    await look(`edit-${word}`)
+    if (kind === 'Login') {
+      await press(page, 'Match detection, https://bank.example')
+      await front(page).getByText('Autofill options').scrollIntoViewIfNeeded()
+      await look('edit-login-match')
+    }
+    await scrollDown(page)
+    await look(`edit-${word}-end`)
+    await press(page, 'Cancel')
+    if (format !== 'wide') await press(page, 'Back')
+  }
+})
+
+walk('new items, and the generator of a form', ['popup', 'phone', 'wide'], async (page, look, _, address) => {
+  await stand(page, address, ITEMS)
+  for (const [, kind] of KINDS) {
+    await choose(page, 'Add', kind)
+    await look(`new-${kind.toLowerCase().replace(' ', '-')}`)
+    await press(page, 'Cancel')
+  }
+  await choose(page, 'Add', 'Login')
+  await fill(page, 'Item name', '')
+  await press(page, 'Save')
+  await expect(page.getByText('It needs a name')).toBeVisible()
+  await look('new-login-no-name')
+  await fill(page, 'Item name', 'Bakery')
+  await fill(page, 'Website', 'no website')
+  await press(page, 'Save')
+  await expect(page.getByText('Not a website')).toBeVisible()
+  await look('new-login-no-website')
+  await press(page, 'Generate, Password')
+  await look('form-generator-password')
+  await press(page, 'Back')
+  await press(page, 'Generate, Username')
+  await look('form-generator-username')
+  await press(page, 'Use this username')
+  await fill(page, 'Website', 'bakery.example')
+  await press(page, 'Save')
+  await expect(toast(page)).toHaveText('Login added')
+  await look('view-login-added')
+})
+
 walk('what an item asks', ['popup', 'phone', 'wide'], async (page, look, format, address) => {
   await stand(page, address, { ...ITEMS, cinema: { ...LOGINS.cinema, reprompt: true } })
   await choose(page, 'More, Cinema', 'Delete')

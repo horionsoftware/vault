@@ -220,7 +220,7 @@ option { background: var(--raised); color: var(--ink) }
 .heading { display: flex; align-items: center; justify-content: space-between; min-height: 1.75rem }
 .card { display: grid; gap: 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: 12px }
 .card > * { min-width: 0 }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; align-items: end }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; align-items: end }
 .row-end { display: flex; align-items: end; gap: .25rem }
 .row-end > div { flex: 1; min-width: 0 }
 .add { justify-self: start; margin: -.25rem 0 -.25rem -.5rem }
