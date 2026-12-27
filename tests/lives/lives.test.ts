@@ -10,10 +10,11 @@ import { mkdir, writeFile } from 'node:fs/promises'
 
 import { expect, test, vi } from 'vitest'
 
-import { type Device, type Fkn, type Kept, startDevice } from '../../src/vault/device'
+import { type Device, type Fkn, type Kept, type Memory, startDevice } from '../../src/vault/device'
+import { newId, toFolders } from '../../src/vault/entry'
 import { type Bytes, nameOf, open, read, Refused, unlockKey } from '../../src/vault/file'
-import { compare, type Items, left } from '../../src/vault/items'
-import { newId } from '../../src/vault/login'
+import { compare, equal, type Items, left } from '../../src/vault/items'
+import { CHOICES } from '../../src/vault/maker'
 import { answerOf, makePasskey, touch } from '../fakes'
 
 type Account = { name: string, epoch: number, version: number, file?: { bytes: Bytes, epoch: number } }
@@ -44,18 +45,32 @@ vi.mock('@noble/hashes/argon2.js', async () => {
 })
 const passwordOf = (file: Bytes) => chances.passwords.get(read(file).header.password.salt)!
 
-const contents = new Map<string, Items>()
-const inside = async (file: Bytes) => {
+const contents = new Map<string, { key: Bytes, items: Items }>()
+const opened = async (file: Bytes) => {
   const print = hex(file.slice(-16))
-  const items = contents.get(print) ?? (await open(file, passwordOf(file))).items
-  contents.set(print, items)
-  return items
+  const inside = contents.get(print) ?? (await open(file, passwordOf(file)))
+  contents.set(print, inside)
+  return inside
 }
+const inside = async (file: Bytes) => (await opened(file)).items
+/** Two fields can have the same text, and all stars and folders are `true`. */
+const wordOf = (id: string, name: string, value: unknown) => JSON.stringify([id, name, value])
 const valuesIn = (items: Items) =>
-  Object.entries(items).flatMap(([id, item]) => Object.entries(item).flatMap(([name, writes]) => left(writes).map((write) => ({ id, name, write, value: write[2] }))))
+  Object.entries(items).flatMap(([id, item]) => Object.entries(item).flatMap(([name, writes]) => left(writes).map((write) => ({ id, name, write, value: wordOf(id, name, write[2]) }))))
+/** What was used and made on a computer. Throws when it is not locked with the key of the vault beside it. */
+const memoryIn = async ({ file, memory }: Kept): Promise<Memory | undefined> =>
+  memory && JSON.parse(Buffer.from(await unlockKey(memory, (await opened(file!)).key)).toString())
 
 /** The same file on every computer, as somebody would take it out of another password manager. */
-const FILE = { 'import 1': { name: 'Bank', password: 'from the file' }, 'import 2': { name: 'Mail', username: 'from the file' } }
+const FILE = {
+  'import 1': { name: 'Bank', password: 'from the file', folder: 'from the file' },
+  'import 2': { name: 'Mail', username: 'from the file' },
+  folders: toFolders(['from the file']).fields,
+}
+/** Few enough that two people often mean the same one. */
+const FOLDERS = ['Work', 'Work/Mail', 'Home', 'Money']
+/** What it is about, if nothing else is left of an item. */
+const isEmpty = (fields: object) => Object.keys(fields).every((name) => ['folder', 'favourite', 'type'].includes(name))
 
 const numbers = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0
@@ -138,6 +153,8 @@ const live = async (seed: number) => {
       const [was, is] = [file, kept.file].map((one) => one && read(one).header.vault)
       const lost = passkey && !kept.passkey && was === is && !window.dropping
       if (lost || (kept.passkey && (await opensWith(kept.passkey)) !== is)) problem('a passkey does not open the vault any more')
+      if (kept.memory !== computer.disk.memory || was !== is) await remembers(was === is ? computer.disk : {}, kept)
+      if (kept.file && /made here/.test(JSON.stringify(await inside(kept.file)))) problem('something of the memory is in the file that goes to FKN')
       if (!file && kept.file && computer.off && !computer.opening) problem('a vault that was taken off a computer came back by itself')
       if (kept.file) computer.off = false
       else await loss('the vault was taken off this computer', () => Object.assign(computer, { off: !computer.opening, disk: {} }))
@@ -154,6 +171,13 @@ const live = async (seed: number) => {
     })
     computer.windows.push(window)
     return window
+  }
+  /** Nothing that was used or made here is forgotten, as long as its vault stays. When it was used can be earlier after a profile was copied. */
+  const remembers = async (before: Kept, after: Kept) => {
+    const now = await memoryIn(after).catch(() => problem('a memory does not open with the key of the vault beside it'))
+    const was = await memoryIn(before)
+    const isKept = !was || (now && was.made.every((one) => now.made.some((other) => equal(one, other))) && Object.keys(was.used).every((id) => id in now.used))
+    if (!isKept) problem('a computer forgot what was used or made there')
   }
   /** The name of the vault that a touch opens. */
   const opensWith = async (passkey: NonNullable<Kept['passkey']>) =>
@@ -218,7 +242,7 @@ const live = async (seed: number) => {
     const after = await inside(bytes)
     for (const { id, name, value, write } of valuesIn(await inside(before))) {
       const has = after[id]?.[name] ?? []
-      if (has.some(([, , other]) => other === value)) continue
+      if (left(has).some(([, , other]) => wordOf(id, name, other) === value)) continue
       const tenNewer = new Set(has.map(([at, by]) => `${at} ${by}`)).size === 10 && compare(write, has[9]!) < 0
       if (meant || tenNewer) excused.add(value)
       else if (!excused.has(value)) problem('a copy was replaced by one that lacks something of it')
@@ -238,7 +262,7 @@ const live = async (seed: number) => {
   // ---- a person
 
   const backups: Bytes[] = []
-  const typed: string[] = []
+  const typed = new Set<string>()
   const erased = new Set<string>()
   const passwords: string[] = [] // every main password there ever was. The person tries them all, the last one first
 
@@ -274,10 +298,34 @@ const live = async (seed: number) => {
       await vault.erase(id).finally(() => window.erasing.delete(id))
       return say(computer.name, 'erased', id)
     }
-    const [id, name, value] = [login?.id ?? newId(), pick(['username', 'password', 'notes']), `value ${next()}`]
+    const id = login?.id ?? newId()
+    const [name, value] = login && chance(0.3) ?
+      pick([['folder', pick([...FOLDERS, null])], ['favourite', login.fields.favourite ? null : true]] as const) :
+      [pick(['username', 'password', 'notes']), `value ${next()}`]
     await vault.set(id, { [name]: value })
-    typed.push(value) // the app says "Saved" only now
+    // the app says "Saved" only now. What is taken away was never typed
+    if (value !== null) typed.add(wordOf(id, name, value))
     say(computer.name, 'saved', value, 'in', id, name)
+  }
+  /** As the screens do it, which refuse a name that is there already. */
+  const editFolders = async ({ computer, vault }: Window) => {
+    const there = await vault.folders()
+    const [before, name] = [there.length && chance(0.7) ? pick(there) : undefined, pick(FOLDERS)]
+    if (before && chance(0.5)) {
+      await vault.setFolder(undefined, before)
+      return say(computer.name, 'deleted the folder', before)
+    }
+    if (there.includes(name)) return
+    await vault.setFolder(name, before)
+    typed.add(wordOf('folders', `folder ${name}`, true))
+    say(computer.name, before ? `gave the folder ${before} the name` : 'made the folder', name)
+  }
+  /** Somebody opens a website from the list, takes what the generator made, or changes how it makes it. */
+  const useSomething = async ({ vault }: Window) => {
+    const known = await vault.list()
+    if (known.length && chance(0.5)) return vault.use(pick(known).id)
+    const made = `made here ${next()}`
+    await (chance(0.7) ? vault.keepMade(made) : vault.remember({ choices: { ...CHOICES, username: { ...CHOICES.username, email: made } } }))
   }
 
   /** The first sync is a button, and all later ones go by themselves. */
@@ -351,6 +399,8 @@ const live = async (seed: number) => {
     [38, (computer) => act(computer, 'edits or is visited', async (window) => ((await window.vault.status()).open ? edit(window).then(() => sync(window)) : visit(window)))],
     [14, (computer) => act(computer, 'is visited', (window) => visit(window, chance(0.05)))],
     [8, (computer) => act(computer, 'syncs', async (window) => (await window.vault.status()).shared && sync(window))],
+    [6, (computer) => act(computer, 'edits the folders', async (window) => (await window.vault.status()).open && editFolders(window).then(() => sync(window)))],
+    [6, (computer) => act(computer, 'uses something', async (window) => (await window.vault.status()).open && useSomething(window))],
     [2.5, (computer) => act(computer, 'changes the password', async (window) => {
       if (!(await window.vault.status()).open) return
       await window.vault.changePassword(newPassword())
@@ -414,12 +464,25 @@ const live = async (seed: number) => {
   say('---- calm')
   calm = true
   for (const computer of computers) Object.assign(computer, { online: true, account: anna })
+  /** A folder gets another name and then goes, and takes nothing along of what is in it. */
+  const tryFolder = async ({ vault }: Window) => {
+    const [folder] = (await vault.status()).open ? await vault.folders() : []
+    if (!folder) return
+    const before = await vault.list()
+    for (const [name, from] of [['another name', folder], [undefined, 'another name']] as const) {
+      await vault.setFolder(name, from)
+      const after = before.map(({ fields: { folder: its, ...fields }, ...item }) => ({ ...item, fields, its: its === folder ? name : its }))
+      const now = (await vault.list()).map(({ fields: { folder: its, ...fields }, ...item }) => ({ ...item, fields, its }))
+      if (!equal(now, after)) problem('a folder took something along')
+    }
+  }
   let before = writes
   for (let round = 0; round < 5; round += 1) {
     before = writes
     for (const computer of computers) {
       const window = restart(computer)
       await drive(window, 'is visited', () => visit(window))
+      if (!round) await drive(window, 'tries a folder', () => tryFolder(window))
     }
   }
   if (writes > before) problem('devices write over each other for ever')
@@ -428,6 +491,16 @@ const live = async (seed: number) => {
     if (!disk.file) problem('a device never gets the vault')
     else if (!anna.file || Buffer.compare(disk.file, anna.file.bytes)) problem('a device and FKN ended up different')
   }
+  for (const { disk, windows: [window] } of computers)
+    await drive(window!, 'is looked at', async () => {
+      const { status, memory, list } = window!.vault
+      if (!(await status()).open) return
+      if (await attempt(memory)) return problem('a memory does not open')
+      const all = await list()
+      if (all.some(({ fields }) => isEmpty(fields))) problem('an item is in the list with nothing in it')
+      const lost = valuesIn(await inside(disk.file!)).some(({ id, name, value }) => typed.has(value) && id !== 'folders' && !isEmpty({ [name]: value }) && !all.some((item) => item.id === id))
+      if (lost) problem('an item with something in it is not in the list')
+    })
   for (const computer of computers) {
     if (!computer.disk.passkey) continue
     const window = restart(computer)
@@ -437,9 +510,9 @@ const live = async (seed: number) => {
   const all = await everywhere()
   for (const value of typed) if (!all.has(value) && !excused.has(value)) problem('something typed is nowhere')
   for (const [id, item] of Object.entries(anna.file ? await inside(anna.file.bytes) : {}))
-    for (const writes of Object.values(item)) {
+    for (const [name, writes] of Object.entries(item)) {
       const [newest, ...others] = left(writes)
-      const covers = newest?.[2] === 'from the file' && others.some(([, , value]) => typed.includes(String(value)))
+      const covers = newest?.[2] === 'from the file' && others.some(([, , value]) => typed.has(wordOf(id, name, value)))
       if (covers && writes.length < 10 && !erased.has(id)) problem('a value from a file shows, and one that was typed does not')
     }
   return { problems, story }
