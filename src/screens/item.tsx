@@ -160,7 +160,7 @@ export const View = ({ item }: { item: Item }) => {
           <div class="past">
             {dates && <div>Last edited: {timeOf(dates.edited)}</div>}
             {dates && <div>Created: {timeOf(dates.created)}</div>}
-            {!!dates?.before && <button type="button" class="quiet" onClick={() => go(`past/${id}`)}>Earlier values</button>}
+            {(!!dates?.before || broughtWith(item).length > 0) && <button type="button" class="quiet" onClick={() => go(`past/${id}`)}>Earlier values</button>}
           </div>
         </Part>
       </div>
@@ -168,21 +168,24 @@ export const View = ({ item }: { item: Item }) => {
   )
 }
 
+/** The passwords of before that came with an import of Bitwarden. */
+const broughtWith = ({ entry }: Item) =>
+  (entry as { bitwarden?: { passwordHistory?: { password: string, lastUsedDate: string }[] } }).bitwarden?.passwordHistory ?? []
+
 const LABELS: Record<string, string> = { name: 'Name', username: 'Username', password: 'Password', code: 'Authenticator key', notes: 'Note' }
 
-/** What its fields held before, those of a Bitwarden import too. */
+/** What its fields held before. */
 export const Past = ({ item }: { item: Item }) => {
   const { host: { vault } } = useHere()
   const [all, setAll] = useState<{ label: string, text: string, hidden: boolean, at: number }[]>()
   useEffect(() => {
-    const { passwordHistory = [] } = ((item.entry as { bitwarden?: { passwordHistory?: { password: string, lastUsedDate: string }[] } }).bitwarden ?? {})
-    const kept = passwordHistory.map(({ password, lastUsedDate }) => ({ label: 'Password', text: password, hidden: true, at: Date.parse(lastUsedDate) }))
+    const brought = broughtWith(item).map(({ password, lastUsedDate }) => ({ label: 'Password', text: password, hidden: true, at: Date.parse(lastUsedDate) }))
     void vault.earlier(item.id).then((earlier) => {
       const own = earlier.flatMap(({ field, value, at }) =>
         field.startsWith('line ') ? [{ label: (value as Line).name, text: (value as Line).value, hidden: (value as Line).hidden, at }]
         : LABELS[field] ? [{ label: LABELS[field], text: value as string, hidden: ['password', 'code'].includes(field), at }]
         : [])
-      setAll([...own, ...kept].sort((one, other) => other.at - one.at))
+      setAll([...own, ...brought].sort((one, other) => other.at - one.at))
     }, () => {})
   }, [item])
   return (
