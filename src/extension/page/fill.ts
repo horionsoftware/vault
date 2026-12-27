@@ -92,11 +92,12 @@ const fill = (address: string, { username, password, before = password, code, cu
   return [...filled, ...own.values()]
 }
 
-/** Puts a card or an identity into the form with the keyboard, or into the first one that asks for it. */
+/** Puts a card or an identity into the form with the keyboard, or into the one that asks for most of it. */
 const fillOther = (address: string, of: Slot['of'], parts: Record<string, string>): string[] => {
   if (!isAt(address)) return []
   const seen = all()
-  const wanted = seen.find(({ rest }) => [...rest].some(([control, slot]) => slot.of === of && hasKeyboard(control))) ?? seen.find((form) => asks(form, of))
+  const wanted = seen.find(({ rest }) => [...rest].some(([control, slot]) => slot.of === of && hasKeyboard(control))) ??
+    seen.filter((form) => asks(form, of)).toSorted((one, other) => other.rest.size - one.rest.size)[0]
   return wanted ? fillParts(wanted.rest, of, parts, type) : []
 }
 

@@ -70,8 +70,8 @@ const partIn = (control: Control, standard: Record<string, string>, own: [string
 const isOfCard = (control: Control) => /\bcc-/.test(control.getAttribute('autocomplete') ?? '')
 
 /**
- * Two parts of an address make one, and one beside the name of a new account. A card has a number, or says in the words of the standard that it is one:
- * each part can have a frame of its own.
+ * Two parts of an address make one, and one beside the name of a new account. An email address needs nothing beside it, such as for a newsletter. A card
+ * has a number, or says in the words of the standard that it is one: each part can have a frame of its own.
  */
 const slots = (all: Control[], isNew: boolean): Map<Control, Slot> => {
   // a gift card has a number and a code too
@@ -90,13 +90,13 @@ const slots = (all: Control[], isNew: boolean): Map<Control, Slot> => {
     }
   }
   const persons = texts.flatMap((control) => {
-    const part = taken.has(control) || (control as HTMLInputElement).type === 'password' ? undefined : partIn(control, PERSON, PERSON_WORDS)
+    const part = taken.has(control) || control.type === 'password' ? undefined : control.type === 'email' ? 'email' : partIn(control, PERSON, PERSON_WORDS)
     return part ? [[control, { of: 'identity', part } as Slot] as const] : []
   })
   const parts = new Set(persons.map(([, { part }]) => part))
   // beside the first name, one that only says name is for the last one
   if (parts.has('firstName') && !parts.has('lastName')) for (const [, slot] of persons) if (slot.part === 'fullName') slot.part = 'lastName'
-  return new Map([...taken, ...(parts.size > (isNew ? 0 : 1) ? persons : [])])
+  return new Map([...taken, ...(isNew || parts.size > 1 || parts.has('email') ? persons : [])])
 }
 
 /** What every control of a form is for: first those of a sign-in, and a card or an address in the rest. `isNew`: it makes an account, or a password. */

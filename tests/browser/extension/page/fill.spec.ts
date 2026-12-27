@@ -152,6 +152,14 @@ inBoth((rig) => {
     expect(await inputs(page)).toEqual(['', '', '', '', card.parts.number, '123'])
   })
 
+  test('an identity takes the form that asks for most of it, and not a newsletter before that', async () => {
+    const page = rig()
+    await page.open('<form><input type="email"><button>Subscribe</button></form><form><input name="city"><input name="zip"><input name="email"></form>')
+    const [seen] = await page.look('identity')
+    expect(await page.fillItem(seen!, { type: 'identity', parts: { city: 'London', postalCode: 'W1U 6QS', email: 'ada@mail.example' } })).toEqual(['city', 'postalCode', 'email'])
+    expect(await inputs(page)).toEqual(['', 'London', 'W1U 6QS', 'ada@mail.example'])
+  })
+
   test('an address of an identity goes into a sign-in only where somebody is in its username', async () => {
     const page = rig()
     const parts = { username: 'ada', email: 'ada@mail.example' }
