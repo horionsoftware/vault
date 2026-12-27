@@ -344,9 +344,9 @@ test('a new login shows at once after it was saved', async ({ page }) => {
     const look = () => {
       titles.add([...document.querySelectorAll('h1')].at(-1)!.textContent!)
       document.body.dataset.titles = [...titles].join()
-      requestAnimationFrame(look)
     }
-    look()
+    // also what shows for less than a frame
+    new MutationObserver(look).observe(document.body, { childList: true, characterData: true, subtree: true })
   })
   await press(page, 'Save')
   await expect(title(page)).toHaveText('View login')
