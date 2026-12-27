@@ -469,3 +469,22 @@ test('deleted forever it is gone, one by one or all that is in the trash', async
   await expect(page.getByText('Nothing in the trash')).toBeVisible()
   expect(await all()).toEqual(['cinema'])
 })
+
+test('an item that asks for the main password does so in the trash, too', async ({ page }) => {
+  await stand(page, '/?tab', { bank: { ...LOGINS.bank, reprompt: true } })
+  await page.evaluate(async () => {
+    await standIn.vault.remove('bank')
+    standIn.tell()
+  })
+  await open(page, 'Settings', 'Vault', 'Trash (1)')
+  for (const go of [() => here(page).getByText('Bank').click(), () => press(page, 'Delete, Bank')]) {
+    await go()
+    await expect(again(page)).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(title(page)).toHaveText('Trash')
+  }
+  await here(page).getByText('Bank').click()
+  await again(page).fill(PASSWORD)
+  await answer(page, 'OK')
+  await expect(title(page)).toHaveText('View login')
+})

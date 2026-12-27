@@ -10,7 +10,7 @@ import { readExport } from '../vault/import'
 import type { Fields } from '../vault/items'
 import type { Item } from '../vault/shown'
 import { RULE_NAMES } from './edit'
-import { useDelete } from './fill'
+import { useConfirm, useDelete } from './fill'
 import { FILE_WORDS, number, useHere, whyOf } from './here'
 import type { Host, Settings as Choices } from './host'
 import { Face } from './kinds'
@@ -338,6 +338,7 @@ export const Import = () => {
 export const Trash = () => {
   const { host: { vault }, items, refresh, go, ask, say } = useHere()
   const act = useAct()
+  const confirm = useConfirm()
   const remove = useDelete()
   const deleted = items.filter(({ deleted }) => deleted)
   const restore = ({ id }: Item) => act(async () => {
@@ -366,12 +367,12 @@ export const Trash = () => {
       <ul class="rows">
         {deleted.map((item) => (
           <li key={item.id}>
-            <button type="button" class="row" onClick={() => go(`item/${item.id}`)}>
+            <button type="button" class="row" onClick={async () => (await confirm(item.entry)) && go(`item/${item.id}`)}>
               <Face item={item} />
               <span><b>{item.name}</b>{item.detail && <small>{item.detail}</small>}</span>
             </button>
             <Press icon={RotateCcw} label="Restore" of={item.name} onClick={() => void restore(item)} />
-            <Press icon={Trash2} label="Delete" of={item.name} class="icon danger" onClick={() => void remove(item)} />
+            <Press icon={Trash2} label="Delete" of={item.name} class="icon danger" onClick={async () => (await confirm(item.entry)) && remove(item)} />
           </li>
         ))}
       </ul>
