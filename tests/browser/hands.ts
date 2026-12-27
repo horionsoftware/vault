@@ -21,9 +21,20 @@ export const test = base.extend<{ quiet: void }>({
 })
 
 export const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
+/** Such as `Login` under the button `Add`. */
+export const choose = async (page: Page, menu: string, name: string) => {
+  await press(page, menu)
+  await page.getByRole('menuitem', { name, exact: true }).click()
+}
+/** By the tabs, and then through the lists of the settings. */
+export const open = async (page: Page, tab: string, ...ways: string[]) => {
+  await page.getByRole('navigation').getByRole('button', { name: tab, exact: true }).click()
+  for (const way of ways) await page.getByRole('main').getByRole('button', { name: way, exact: true }).click()
+}
 export const field = (page: Page, label: string) => page.getByLabel(label, { exact: true })
 export const fill = (page: Page, label: string, value: string) => field(page, label).fill(value)
-export const title = (page: Page) => page.getByRole('heading', { level: 1 })
+/** In a wide window the list stands beside the screen, with a title of its own before it. */
+export const title = (page: Page) => page.getByRole('heading', { level: 1 }).last()
 export const search = (page: Page) => page.getByRole('searchbox', { name: 'Search' })
 export const names = (page: Page) => page.locator('.row b')
 
@@ -93,11 +104,11 @@ export const unlock = async (page: Page, password = PASSWORD) => {
   await press(page, 'Unlock')
 }
 
-export const add = async (page: Page, login: Record<string, string>) => {
-  await press(page, 'New login')
+export const add = async (page: Page, login: { 'Item name': string } & Record<string, string>) => {
+  await choose(page, 'Add', 'Login')
   for (const [label, value] of Object.entries(login)) await fill(page, label, value)
   await press(page, 'Save')
-  await expect(title(page)).toHaveText(login.Name!)
+  await expect(title(page)).toHaveText('View login')
 }
 
 /** The next main password finds no room for its 64 MiB. */
