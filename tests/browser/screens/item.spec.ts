@@ -168,6 +168,43 @@ test('a login can have several websites, each with its own rule', async ({ page 
   expect(Object.values(await kept(page))[0]).toMatchObject({ 'site https://rye.example/login': true })
 })
 
+test('a login has fields of its own, of four kinds, and each can get another name', async ({ page }) => {
+  await stand(page, '/?tab', {})
+  await choose(page, 'Add', 'Login')
+  await fill(page, 'Item name', 'Bakery')
+  for (const [kind, label] of [['Text', 'Member'], ['Hidden', 'PIN'], ['Checkbox', 'Stay signed in'], ['Linked', 'Card login']] as const) {
+    await press(page, 'Add field')
+    await expect(field(page, 'Field label')).toBeFocused()
+    await field(page, 'Field type').selectOption(kind)
+    await fill(page, 'Field label', label)
+    await answer(page, 'Add')
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(field(page, label), 'ready to be filled in').toBeFocused()
+  }
+  await fill(page, 'Member', '4471')
+  await fill(page, 'PIN', '9317')
+  await expect(field(page, 'PIN')).toHaveCSS('-webkit-text-security', 'disc')
+  await field(page, 'Stay signed in').check()
+  await expect(field(page, 'Card login').locator('option')).toHaveText(['Username', 'Password'])
+  await field(page, 'Card login').selectOption('Password')
+  await press(page, 'Edit field, Member')
+  await expect(dialog(page), 'what it is stays').not.toContainText('Field type')
+  await fill(page, 'Field label', 'Member number')
+  await answer(page, 'Save')
+  await press(page, 'Save')
+
+  await expect(title(page)).toHaveText('View login')
+  await expect(page.locator('.part', { hasText: 'Custom fields' })).toHaveText(`Custom fieldsMember number4471PIN${HIDDEN}Stay signed inCard loginPassword`)
+  await expect(field(page, 'Stay signed in')).toBeChecked()
+  await expect(field(page, 'Stay signed in'), 'a view changes nothing').toBeDisabled()
+  await press(page, 'Copy, PIN')
+  await expect.poll(async () => (await calls(page)).at(-1)).toEqual(['copied', '9317'])
+  await press(page, 'Edit')
+  await press(page, 'Remove, Stay signed in')
+  await press(page, 'Save')
+  await expect(page.locator('.part', { hasText: 'Custom fields' })).toHaveText(`Custom fieldsMember number4471PIN${HIDDEN}Card loginPassword`)
+})
+
 test('a star, and a folder that is made on the way', async ({ page }) => {
   await stand(page, '/?tab', {})
   await choose(page, 'Add', 'Note')

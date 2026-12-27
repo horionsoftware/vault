@@ -223,6 +223,8 @@ export const Field = ({ label, beside, wrong, value, set, keyboard = false, type
         type={type as 'text'}
         id={id}
         ref={field}
+        // a dialog opens later, and then goes by this
+        autofocus={keyboard}
         value={value}
         aria-invalid={!!wrong}
         aria-describedby={wrong && `${id}-wrong`}
@@ -269,11 +271,12 @@ export const Area = ({ label, beside, wrong, value, set, secret = false }: Label
   )
 }
 
-export const Pick = ({ label, value, set, from, beside }: Omit<Labelled, 'wrong' | 'keyboard'> & { from: (readonly [value: string, name: string])[] }) => {
+export const Pick = ({ label, value, set, from, beside, keyboard = false }: Omit<Labelled, 'wrong'> & { from: (readonly [value: string, name: string])[] }) => {
   const id = useId()
+  const field = useKeyboard<HTMLSelectElement>(keyboard)
   return (
     <Box id={id} label={label} beside={beside}>
-      <select id={id} value={value} onChange={({ currentTarget }) => set(currentTarget.value)}>
+      <select id={id} ref={field} value={value} onChange={({ currentTarget }) => set(currentTarget.value)}>
         {from.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
       </select>
       <ChevronDown aria-hidden />
@@ -281,8 +284,8 @@ export const Pick = ({ label, value, set, from, beside }: Omit<Labelled, 'wrong'
   )
 }
 
-export const Check = ({ name, isOn, turn }: { name: string, isOn: boolean, turn: () => void }) => (
-  <label class="check"><input type="checkbox" checked={isOn} onChange={turn} />{name}</label>
+export const Check = ({ name, isOn, turn, keyboard = false }: { name: string, isOn: boolean, turn: () => void, keyboard?: boolean }) => (
+  <label class="check"><input type="checkbox" ref={useKeyboard<HTMLInputElement>(keyboard)} checked={isOn} onChange={turn} />{name}</label>
 )
 
 /** Digits and signs apart from letters, so that nobody takes a 0 for an O. */

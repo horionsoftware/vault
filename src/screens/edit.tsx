@@ -336,7 +336,7 @@ export const Edit = ({ id, item }: { id: string, item?: Item }) => {
               return (
                 <div key={line.id} class="row-end">
                   <div>
-                    {line.type === 'checkbox' ? <Check name={line.name} isOn={line.value === 'true'} turn={() => change({ value: String(line.value !== 'true') })} />
+                    {line.type === 'checkbox' ? <Check name={line.name} isOn={line.value === 'true'} turn={() => change({ value: String(line.value !== 'true') })} keyboard={grows} />
                       : line.type === 'linked' ? <Pick {...given} from={[...new Set([...linkable, line.value])].map((name) => [name, labelOf(name)] as const)} />
                       : line.hidden ? <Secret {...given} />
                       : <Field {...given} />}
