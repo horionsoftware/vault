@@ -10,14 +10,15 @@ import { Go } from './settings'
 import { Remove } from './start'
 
 /** Syncs when the vault opens and each time the person comes back to this window. Nobody presses for it, and it can take half a minute. */
-export const useSync = (vault: { sync: () => Promise<unknown> }, isOn: boolean, refresh: () => Promise<void>) => {
+export const useSync = (vault: { sync: () => Promise<unknown> }, isOn: boolean, refresh: () => Promise<void>, say: (text: string) => void) => {
   const [syncs, setSyncs] = useState(false)
   useEffect(() => {
     if (!isOn) return
     const sync = async () => {
       if (document.visibilityState !== 'visible') return
       setSyncs(true)
-      await vault.sync().catch(() => {})
+      // what came from FKN can find no room here
+      await vault.sync().catch(() => say('Not saved'))
       await refresh()
       setSyncs(false)
     }

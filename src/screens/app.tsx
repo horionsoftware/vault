@@ -170,7 +170,8 @@ export const App = ({ host }: { host: Host }) => {
   const isOpen = !!status?.open
   // somebody only wanted to unlock it, and goes on in the web page
   useEffect(() => void (isOpen && place === 'back' && close()), [isOpen, place])
-  const syncs = useSync(host.vault, isOpen && status.shared, refresh)
+  const say = (text: string) => setSaid({ text })
+  const syncs = useSync(host.vault, isOpen && status.shared, refresh, say)
   const shape = host.popOut ? 'app popup' : host.openTab ? 'app popup window' : 'app'
   if (!status) return isStuck ? <div class={shape}><Front><p>Vault cannot use this browser's storage</p></Front></div> : null
 
@@ -196,7 +197,7 @@ export const App = ({ host }: { host: Host }) => {
   const isBeside = isWide && tab === '' && name !== 'account' && name !== 'ready'
   const isFiltered = Object.values(filter).some((value) => value !== undefined)
   return (
-    <Context.Provider value={{ host, status, items, folders, filter, setFilter, isWide, settings, choose, syncs, refresh, go, draft, keep, say: (text) => setSaid({ text }), ask }}>
+    <Context.Provider value={{ host, status, items, folders, filter, setFilter, isWide, settings, choose, syncs, refresh, go, draft, keep, say, ask }}>
       {/* some browsers send what stands in a field to a website that checks the spelling */}
       <div class={shape} spellcheck={false} data-inner={!front && !TABS.some(([to]) => to === (inner ? place : '')) || undefined}>
         {front || (

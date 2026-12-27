@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test'
 
 import { choose, field, fill, names, open, PASSWORD, press, search, stand, test, title, unlock } from '../hands'
 import { LOGINS } from '../logins'
-import { calls, dialog } from './rows'
+import { calls, dialog, toast } from './rows'
 
 test.use({ baseURL: 'http://localhost:4570' })
 
@@ -100,6 +100,17 @@ test('it says why FKN was not asked, and what to do', async ({ page }) => {
     await expect(line(page)).toHaveCount(0)
   }
   expect(await writes(page), 'each change that waited').toBe(4)
+
+  // what came from FKN does not fit on the disk
+  await page.evaluate(() => {
+    const { sync } = standIn.vault
+    standIn.vault.sync = async () => {
+      standIn.vault.sync = sync
+      throw new Error('no room')
+    }
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(toast(page)).toHaveText('Not saved')
 })
 
 test('a sign-in begins once, and says when FKN was not reached', async ({ page }) => {
