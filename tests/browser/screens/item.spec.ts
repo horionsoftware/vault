@@ -488,3 +488,14 @@ test('an item that asks for the main password does so in the trash, too', async 
   await answer(page, 'OK')
   await expect(title(page)).toHaveText('View login')
 })
+
+test('deleted out of its form, an item leaves the person at the list', async ({ page }) => {
+  await stand(page, '/?tab', { bank: LOGINS.bank!, shop: LOGINS.shop! })
+  await page.getByRole('button', { name: 'Shop ada' }).click()
+  await press(page, 'Edit')
+  await fill(page, 'Username', 'nobody')
+  await press(page, 'Delete')
+  await answer(page, 'Delete')
+  await expect(names(page)).toHaveText(['Bank'])
+  await expect(search(page)).toBeVisible()
+})

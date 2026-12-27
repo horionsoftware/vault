@@ -183,7 +183,7 @@ export const Edit = ({ id, item }: { id: string, item?: Item }) => {
               class="icon danger"
               onClick={() => void remove(item, () => {
                 void keep(id)
-                back('')
+                go('', true)
               })}
             />
           )}
