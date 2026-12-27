@@ -100,6 +100,28 @@ test('a username is a word, or an address that gets to the person', async ({ pag
   await expect(field(page, 'Your domain')).toHaveValue('mail.example')
 })
 
+test('words that load late never take the place of what was made after them', async ({ page }) => {
+  await stand(page, '/?tab', {})
+  await open(page, 'Generator')
+  let words = ''
+  let answer = () => {}
+  const isAnswered = new Promise<void>((done) => (answer = done))
+  await page.route(/\/words[^/]*\.js$/, async (route) => {
+    words = route.request().url()
+    await isAnswered
+    await route.continue()
+  })
+  const first = await made(page).textContent()
+  await kind(page, 'Passphrase').check()
+  await expect.poll(() => words).toBeTruthy()
+  await kind(page, 'Password').check()
+  await expect(made(page)).not.toHaveText(first!)
+  const password = await made(page).textContent()
+  answer()
+  await page.evaluate((words) => import(words), words)
+  expect(await made(page).textContent()).toBe(password)
+})
+
 test('a form takes what the generator makes for its field, or stays as it was', async ({ page }) => {
   await stand(page, '/?tab', {})
   await choose(page, 'Add', 'Login')

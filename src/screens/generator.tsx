@@ -24,13 +24,14 @@ export const Generator = ({ kinds = ['password', 'words', 'username'], take, lea
   const [made, setMade] = useState('')
   // what is typed into a number field is no number yet
   const [typed, setTyped] = useState<{ name: string, text: string }>()
-  const last = useRef('')
+  const last = useRef<Choices>(undefined)
 
   const show = async (next: Choices) => {
+    last.current = next
     setChoices(next)
     const now = await make(next)
-    last.current = now
-    setMade(now)
+    // the words come late the first time, and then never take the place of what was made after them
+    if (last.current === next) setMade(now)
   }
   const change = async (to: Partial<Choices>) => {
     const next = { ...choices!, ...to }
