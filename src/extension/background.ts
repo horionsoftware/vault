@@ -10,6 +10,7 @@ import { openPopup } from './left'
 import { startMenu } from './menu'
 import { startOffers } from './offer'
 import type { Message, Order } from './page/page'
+import { startPin } from './pin'
 import { showEntries, startPresses } from './presses'
 import { settings } from './settings'
 
@@ -54,6 +55,8 @@ const keep = async () => {
   const before = kept
   kept = now
   await (now ? chrome.storage.session.set({ key: now }) : chrome.storage.session.remove('key'))
+  // another vault took the place of the one that it opens
+  if (before && now) await pin.set()
   await turnDraft(before, now).catch(() => {}) // nobody waits for a vault because of it
   void tell()
 }
@@ -81,10 +84,14 @@ const count = startBadge(all, fills)
 const menu = startMenu(all, fills)
 const offers = startOffers(all, fills)
 const presses = startPresses(all, fills, lock)
+const pin = startPin(all)
 
 /** What the extension's own pages can ask. The key is not among it. */
 const asked = {
   ...vault,
+  status: async () => ({ ...(await vault.status()), pin: await pin.length() }),
+  setPin: pin.set,
+  openWithPin: pin.open,
   /** Takes with it what was typed and is not saved yet, and the sites without offers, or the next vault on this device would show them. */
   forget: async () => {
     await vault.forget()
@@ -97,7 +104,7 @@ const asked = {
   /** The person did something, so the time until the vault locks begins again. */
   use: async () => {
     const { lockAfter } = await settings.read()
-    await (lockAfter ? chrome.alarms.create('lock', { delayInMinutes: lockAfter }) : chrome.alarms.clear('lock'))
+    await (typeof lockAfter === 'number' && lockAfter ? chrome.alarms.create('lock', { delayInMinutes: lockAfter }) : chrome.alarms.clear('lock'))
   },
   signIn: async () => {
     await signIn()

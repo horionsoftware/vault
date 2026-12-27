@@ -14,7 +14,7 @@ import { useDelete } from './fill'
 import { FILE_WORDS, number, useHere, whyOf } from './here'
 import type { Host, Settings as Choices } from './host'
 import { Face } from './kinds'
-import { Ask, Check, Choose, Corner, download, Field, Form, Pick, Press, Refusal, Screen, useAct, useWork } from './parts'
+import { Ask, Check, Choose, Corner, Dialog, download, Field, Form, Pick, Press, Refusal, Screen, Secret, useAct, useWork } from './parts'
 import { forgetPasskey, makePasskey } from './passkey'
 import { back } from './place'
 import { NewPassword, Remove } from './start'
@@ -51,23 +51,27 @@ const Turn = ({ name, of }: { name: string, of: keyof { [Name in keyof Choices a
   const { settings, choose } = useHere()
   return <Check name={name} isOn={settings[of]} turn={() => void choose({ [of]: !settings[of] })} />
 }
-/** One out of a few numbers, or none. */
-const Number_ = ({ label, of, none, from }: { label: string, of: 'lockAfter' | 'clear', none: string, from: [number, string][] }) => {
-  const { settings, choose } = useHere()
+const NewPin = ({ close }: { close: () => void }) => {
+  const { host: { pin }, refresh } = useHere()
+  const [text, setText] = useState('')
+  const save = async () => {
+    if (text.length < 4) return 'At least 4 characters'
+    await pin!.set(text)
+    await refresh()
+    close()
+  }
   return (
-    <Pick
-      label={label}
-      value={String(settings[of] ?? 0)}
-      set={(value) => void choose({ [of]: Number(value) })}
-      from={[...from.map(([value, name]) => [String(value), name] as const), ['0', none]]}
-    />
+    <Dialog title="Unlock with a PIN" close={close}>
+      <Form button="Save" send={save}><Secret label="PIN" type="password" autocomplete="new-password" value={text} set={setText} keyboard /></Form>
+    </Dialog>
   )
 }
 
 export const Security = () => {
-  const { host, status, refresh, ask } = useHere()
-  const { vault, openTab, shortcut } = host
+  const { host, status, settings, choose, refresh, ask } = useHere()
+  const { vault, openTab, shortcut, pin, hearsLock } = host
   const act = useAct()
+  const turnPin = () => (status.pin ? act(() => pin!.set().then(refresh)) : ask((close) => <NewPin close={close} />))
   const turnPasskey = async () => {
     if (status.passkey) {
       await vault.dropPasskey()
@@ -82,18 +86,24 @@ export const Security = () => {
   return (
     <Inner title="Account security">
       <div class="card">
-        {/* the browser closes a popup when it asks for a passkey */}
-        <Check name="Unlock with a passkey" isOn={!!status.passkey} turn={() => void (openTab && !status.passkey ? openTab('#settings/security') : act(turnPasskey))} />
-        <Number_
-          label="Lock after"
-          of="lockAfter"
-          none={shortcut ? 'Browser closes' : 'Vault closes'}
-          from={[[1, '1 minute'], [5, '5 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [240, '4 hours']]}
+        <div>
+          {pin && <Check name="Unlock with a PIN" isOn={!!status.pin} turn={() => void turnPin()} />}
+          {/* the browser closes a popup when it asks for a passkey */}
+          <Check name="Unlock with a passkey" isOn={!!status.passkey} turn={() => void (openTab && !status.passkey ? openTab('#settings/security') : act(turnPasskey))} />
+        </div>
+        <Pick
+          label="Lock"
+          value={String(settings.lockAfter || '')}
+          set={(value) => void choose({ lockAfter: value === 'computer' ? value : Number(value) })}
+          from={[
+            ['1', 'After 1 minute'], ['5', 'After 5 minutes'], ['15', 'After 15 minutes'], ['30', 'After 30 minutes'], ['60', 'After 1 hour'], ['240', 'After 4 hours'],
+            ...(hearsLock ? [['computer', 'When the computer locks'] as const] : []),
+            ['', shortcut ? 'When the browser closes' : 'When this tab closes'],
+          ]}
         />
       </div>
       <ul class="lines">
         <Go icon={LockKeyhole} to="password">Main password</Go>
-        <Go icon={RotateCcw} to="sync">Sync</Go>
         <li><button type="button" class="danger" onClick={() => void ask((close) => <Remove close={close} />)}><Trash2 aria-hidden /><b>Remove from this device</b></button></li>
       </ul>
     </Inner>
@@ -157,11 +167,14 @@ export const Autofill = () => {
             <Turn name="Show in the right-click menu" of="rightClick" />
             <Turn name="Copy the verification code after a fill" of="copyCode" />
           </div>
-          <Number_
+          <Pick
             label="Clear the clipboard"
-            of="clear"
-            none="Never"
-            from={[[10, 'After 10 seconds'], [20, 'After 20 seconds'], [30, 'After 30 seconds'], [60, 'After 1 minute'], [120, 'After 2 minutes'], [300, 'After 5 minutes']]}
+            value={String(settings.clear)}
+            set={(value) => void choose({ clear: Number(value) })}
+            from={[
+              ['10', 'After 10 seconds'], ['20', 'After 20 seconds'], ['30', 'After 30 seconds'], ['60', 'After 1 minute'], ['120', 'After 2 minutes'], ['300', 'After 5 minutes'],
+              ['0', 'Never'],
+            ]}
           />
         </div>
       )}
@@ -227,6 +240,7 @@ export const Kept = () => {
         <Go icon={Upload} to="export">Export</Go>
         <li><button type="button" onClick={() => void save()}><FileLock2 aria-hidden /><b>Save a backup</b></button></li>
         <Go icon={Trash2} to="trash">Trash{deleted > 0 && ` (${deleted})`}</Go>
+        <Go icon={RotateCcw} to="sync">Sync</Go>
       </ul>
     </Inner>
   )
@@ -234,13 +248,18 @@ export const Kept = () => {
 
 export const Export = () => {
   const { host: { vault }, folders } = useHere()
+  const [password, setPassword] = useState('')
   const save = async () => {
+    await vault.check(password)
     download(`vault-${today()}.json`, toBitwarden(await vault.list(), folders))
     back('settings/vault')
   }
   return (
     <Screen title="Export" back={() => back('settings/vault')}>
-      <Form button="Export" send={save}><p>This file is not locked.</p></Form>
+      <Form button="Export" send={save}>
+        <p>This file is not locked.</p>
+        <Field label="Main password" type="password" autocomplete="current-password" value={password} set={setPassword} keyboard />
+      </Form>
     </Screen>
   )
 }
@@ -259,7 +278,7 @@ export const MainPassword = () => {
 
 const isLogin = (fields: Fields) => !fields.kind
 export const Import = () => {
-  const { host: { vault }, refresh } = useHere()
+  const { host: { vault }, refresh, go } = useHere()
   const { said, run } = useWork(FILE_WORDS)
   const [file, setFile] = useState<Bytes>()
   const [asks, setAsks] = useState(false)
@@ -299,7 +318,7 @@ export const Import = () => {
       {isDone ? (
         <div class="stack">
           {found !== 'backup' && <p>Now delete the file</p>}
-          <button type="button" class="main" onClick={up}>Done</button>
+          <button type="button" class="main" onClick={() => go('')}>Done</button>
         </div>
       ) : found || asks ? (
         <Form button={found ? 'Import' : 'Open'} words={FILE_WORDS} send={found ? take : () => open(file!, password)}>

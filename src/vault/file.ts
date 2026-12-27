@@ -53,7 +53,8 @@ const nothing = new Uint8Array()
 export const lockKey = (key: Bytes, by: Bytes) => lock(by, key, nothing)
 export const unlockKey = (locked: Bytes, by: Bytes) => unlock(by, locked, nothing).catch(refuse('password'))
 
-const stretch = (password: string, salt: Bytes) =>
+/** Slow on purpose, and it takes 64 MiB, so that nobody tries many. */
+export const stretch = (password: string, salt: Bytes) =>
   new Uint8Array(argon2id(encode(password.normalize('NFKC')), salt, { m: 64 * 1024, t: 3, p: 1, dkLen: 32 }))
 
 export const nameOf = async (key: Bytes) => new Uint8Array(await crypto.subtle.digest('SHA-256', key), 0, 16).toHex()

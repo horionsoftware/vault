@@ -37,7 +37,7 @@ const read = (): Settings => ({ ...SETTINGS, ...JSON.parse(localStorage.getItem(
 let used = Date.now()
 const lockLater = () => {
   const { lockAfter } = read()
-  if (!lockAfter || !vault.key() || Date.now() - used < lockAfter * MINUTE) return
+  if (typeof lockAfter !== 'number' || !lockAfter || !vault.key() || Date.now() - used < lockAfter * MINUTE) return
   vault.lock()
   tell()
 }

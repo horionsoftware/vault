@@ -78,9 +78,10 @@ const startBackground = () => {
 }
 
 let browser: ReturnType<typeof startBrowser>
+let mine: ReturnType<typeof account>
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
-  const mine = account()
+  mine = account()
   Object.assign(fkn, { asked: 0, isReached: true })
   parts.disk = computer()
   parts.seen = []
@@ -352,6 +353,49 @@ test('the keyboard and a right click fill what is clear, and leave the rest to t
   await press('login')
   await expect.poll(place).toBe('fill/login')
   expect(parts.filled.length).toBe(2)
+})
+
+test('a PIN opens it until the browser closes, and the fifth wrong one is the last', async () => {
+  const { storage, ask, isOpen } = browser
+  const value = async (call: string, ...given: unknown[]) => ((await ask(call, ...given)) as { value: unknown }).value
+  await ask('setPin', '4711')
+  expect(JSON.stringify(storage.local.kept) + JSON.stringify(storage.session.kept.pin)).not.toContain('4711')
+  await ask('lock')
+  expect(await value('status')).toMatchObject({ open: false, pin: 4 })
+  expect(await value('openWithPin', '4712')).toBe(false)
+  // also when the browser has stopped the background in between
+  await startBackground()
+  expect(await value('openWithPin', '4711')).toBe(true)
+  expect(await isOpen()).toBe(true)
+  await ask('lock')
+  for (const wrong of ['1', '2', '3', '4']) expect(await value('openWithPin', wrong)).toBe(false)
+  expect(await value('status'), 'one more').toMatchObject({ pin: 4 })
+  expect(await value('openWithPin', '5')).toBe(false)
+  expect(await value('openWithPin', '4711')).toBe(false)
+  expect(await value('status')).toMatchObject({ open: false, pin: undefined })
+})
+
+test('a PIN goes with the vault that it opens', async () => {
+  const { ask } = browser
+  const other = computer().window()
+  await other.create('another main password')
+  await other.sync(mine.fkn, null)
+  await ask('setPin', '4711')
+  expect(await ask('status')).toMatchObject({ value: { pin: 4 } })
+  expect(await ask('join', 'another main password', 'mine 1')).not.toHaveProperty('refused')
+  expect(await ask('status')).toMatchObject({ value: { open: true, pin: undefined } })
+})
+
+test('it locks with the computer when somebody wants that, and never by the clock then', async () => {
+  const { heard, storage, alarms, ask, isOpen } = browser
+  await ask('use')
+  await heard.idle!('locked')
+  expect(await isOpen(), 'nobody asked for it').toBe(true)
+  storage.local.kept.lockAfter = 'computer'
+  await ask('use')
+  expect(alarms.has('lock')).toBe(false)
+  await heard.idle!('locked')
+  expect(await isOpen()).toBe(false)
 })
 
 test('the menu of a right click names nothing of the vault', async () => {

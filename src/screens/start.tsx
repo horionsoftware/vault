@@ -150,10 +150,36 @@ export const Remove = ({ text, next = '', close }: { text?: string, next?: strin
   )
 }
 
+/** Opens with its last letter. */
+const Pin = ({ length, open }: { length: number, open: (pin: string) => Promise<string | void> }) => {
+  const [pin, setPin] = useState('')
+  const work = useWork()
+  const send = async (pin: string) => {
+    const wrong = await open(pin)
+    if (wrong) setPin('')
+    return wrong
+  }
+  return (
+    <Form button="Unlock" work={work} send={() => send(pin)}>
+      <Secret
+        label="PIN"
+        type="password"
+        value={pin}
+        set={(pin) => {
+          setPin(pin)
+          if (pin.length === length) void work.run(() => send(pin))
+        }}
+        keyboard
+      />
+    </Form>
+  )
+}
+
 export const Unlock = () => {
-  const { host: { vault, openTab, signIn }, status, refresh, go, ask } = useHere()
+  const { host: { vault, openTab, signIn, pin }, status, refresh, go, ask, say } = useHere()
   const work = useWork()
   const [password, setPassword] = useState('')
+  const [wantsPassword, setWants] = useState(false)
   /** FKN may know a newer main password, and answers only after a sign-in. */
   const [isAway, setAway] = useState(false)
 
@@ -192,13 +218,24 @@ export const Unlock = () => {
   const askPasskey = async () => {
     if (await unlockWithPasskey(vault)) await goOn()
   }
+  const askPin = async (text: string) => {
+    if (await pin!.open(text)) return goOn()
+    if ((await vault.status()).pin) return 'Wrong PIN'
+    say('Too many wrong PINs')
+    await refresh()
+  }
 
+  const byPin = !!status.pin && !wantsPassword
   return (
-    <Front>
-      <Form button="Unlock" work={work} send={unlock}>
-        <Secret label="Main password" type="password" autocomplete="current-password" value={password} set={setPassword} keyboard />
-      </Form>
+    <Front title="Your vault is locked">
+      {byPin ? <Pin length={status.pin!} open={askPin} /> : (
+        <Form button="Unlock" work={work} send={unlock}>
+          <Secret label="Main password" type="password" autocomplete="current-password" value={password} set={setPassword} keyboard />
+        </Form>
+      )}
       {isAway && <button type="button" aria-disabled={work.busy} onClick={() => work.run(connect)}>Sign in to FKN</button>}
+      {(status.pin || status.passkey) && <p class="or">or</p>}
+      {status.pin && <button type="button" onClick={() => setWants(byPin)}>{byPin ? 'Use the main password' : 'Use the PIN'}</button>}
       {status.passkey && <button type="button" onClick={() => (openTab ? go('passkey') : askPasskey())}>Use a passkey</button>}
       <button type="button" class="quiet" onClick={() => void ask((close) => <Remove close={close} />)}>Remove from this device</button>
     </Front>

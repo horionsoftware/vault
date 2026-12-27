@@ -4,6 +4,7 @@ import { render } from 'preact'
 import { App } from '../../../src/screens/app'
 import { type Draft, type Host, type Page, type Settings, SETTINGS } from '../../../src/screens/host'
 import { alone, store } from '../../../src/vault/disk'
+import type { Bytes } from '../../../src/vault/file'
 import { startVault, type Vault } from '../../../src/vault/vault'
 import { reach, signIn } from './fkn'
 
@@ -32,8 +33,19 @@ const page: Page = {
   },
 }
 
+const real = startVault(store, alone, reach)
+let pin: { text: string, key: Bytes } | undefined
 const extension = (): Host => ({
-  vault: startVault(store, alone, reach),
+  vault: { ...real, status: async () => ({ ...(await real.status()), pin: pin?.text.length }) },
+  pin: {
+    set: async (text) => void (pin = text ? { text, key: real.key()! } : undefined),
+    open: async (text) => {
+      if (text !== pin?.text) return false
+      await real.unlock(pin.key)
+      return true
+    },
+  },
+  hearsLock: true,
   listen: (heard) => {
     standIn.tell = heard
     return () => {}
@@ -48,7 +60,7 @@ const extension = (): Host => ({
   ...(asked.has('popup') && {
     page: asked.has('alone') ? undefined : page,
     openTab: async (place) => void standIn.calls.push(['openTab', place]),
-    popOut: async (place) => void standIn.calls.push(['popOut', place]),
+    popOut: async () => void standIn.calls.push(['popOut']),
   }),
   ...(asked.has('tab') && {
     steps: async () => standIn.steps.map((name) => ({

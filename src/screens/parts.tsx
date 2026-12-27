@@ -57,10 +57,10 @@ export const Logo = () => (
 )
 
 /** The screens before the vault is open. */
-export const Front = ({ children }: { children: ComponentChildren }) => (
+export const Front = ({ title = 'Vault', children }: { title?: string, children: ComponentChildren }) => (
   <main class="front">
     <Logo />
-    <Title text="Vault" />
+    <Title text={title} />
     {children}
   </main>
 )

@@ -17,6 +17,8 @@ export const host: Host = {
     return () => chrome.runtime.onMessage.removeListener(hear)
   },
   signIn: background.signIn,
+  pin: { set: background.setPin, open: background.openWithPin },
+  hearsLock: !!chrome.idle,
   settings: {
     read: settings.read,
     write: async (change) => {

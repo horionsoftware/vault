@@ -6,8 +6,8 @@ import type { Vault } from '../vault/vault'
 export type Settings = {
   /** Without one it is that of the system. */
   theme?: 'light' | 'dark'
-  /** Minutes without use until the vault locks. Without one it stays open until the browser closes, on the website until the tab does. */
-  lockAfter?: number
+  /** Minutes without use until the vault locks, or only when the `computer` does. Without one it stays open until the browser closes, on the website until the tab does. */
+  lockAfter?: number | 'computer'
   /** Where an address counts that has no rule of its own. */
   rule: Rule
   /** The icons of websites. */
@@ -86,8 +86,8 @@ export type Page = Place & {
 
 /** What differs between the places where the screens show: the website, the extension's tab and its popup. */
 export type Host = {
-  /** The key stays out of every screen. */
-  vault: Omit<Vault, 'key'>
+  /** The key stays out of every screen. `pin` is how long the PIN is, when there is one. */
+  vault: Omit<Vault, 'key' | 'status'> & { status: () => Promise<Awaited<ReturnType<Vault['status']>> & { pin?: number }> }
   /** Calls `heard` when something changed that this window did not do: another window's edit, a sync, a lock. Answers how to stop. */
   listen: (heard: () => void) => () => void
   /** Shows FKN's own sign-in, or its unlock. Answers whether FKN can be asked now. A popup is closed by then. */
@@ -110,6 +110,10 @@ export type Host = {
   /** Only in the popup: where it was left, and how it says so. */
   left?: Left
   leave?: (change: Left) => void
+  /** Only in the extension: a PIN that opens the vault until the browser closes. `open` answers whether it did, and `set` without one takes it away. */
+  pin?: { set: (pin?: string) => Promise<void>, open: (pin: string) => Promise<boolean> }
+  /** Only where the browser says when the computer locks. */
+  hearsLock?: boolean
   /** Only in the extension: how the keyboard fills in a login, and where the browser changes that. */
   shortcut?: { read: () => Promise<string | undefined>, change?: () => Promise<void> }
   /** Only in the extension's tab: what is still to do in this browser after installing, in its own words. A step without `start` is the person's. */
