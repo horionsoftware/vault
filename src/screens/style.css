@@ -95,7 +95,7 @@ nav button[aria-current] svg { stroke-width: 2.25 }
   .app:not(.popup) > nav > p > .logo { width: 1.75rem; height: 1.75rem }
   .app:not(.popup) > nav button { flex-direction: row; justify-content: start; gap: .75rem; min-height: 2.5rem; padding-inline: .75rem; border-radius: 8px; font-size: 1em }
   .app:not(.popup) > nav button[aria-current] { background: var(--hold) }
-  .app:not(.popup) > nav > ul { display: grid; padding-left: 1.25rem }
+  .app:not(.popup) > nav > ul { display: grid; grid-template-columns: minmax(0, 1fr); padding-left: 1.25rem }
   .app:not(.popup) > nav > ul button { gap: .625rem; width: 100%; min-height: 2rem }
   .app:not(.popup) > nav > ul svg { width: 1.125rem; height: 1.125rem }
   .app:not(.popup) > nav > ul span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
