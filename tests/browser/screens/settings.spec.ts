@@ -340,3 +340,42 @@ test('an export asks for the main password, and an import on another device brin
   expect(await fresh.evaluate(() => standIn.vault.folders())).toEqual(['Attic', 'Money'])
   await elsewhere.close()
 })
+
+test('the account page locks at once, syncs at once and takes the vault off this device', async ({ page }) => {
+  await stand(page, '/?tab', { shop: shop! })
+  const account = page.getByRole('button', { name: /^Account, / })
+  const card = page.locator('.card')
+  await account.click()
+  await expect(card).toHaveText('FKNOnly on this deviceSync')
+  await press(page, 'Sync')
+  await press(page, 'Sign in to FKN')
+  await press(page, 'Sync with Ben')
+  await press(page, 'Done')
+  await expect(card).toHaveText('FKNSyncedSync now')
+
+  await page.evaluate(() => void (standIn.why = 'silent'))
+  await press(page, 'Sync now')
+  await expect(card).toHaveText('FKNNot synced yetTry again')
+  expect(await toast(page).textContent(), 'nobody says that it was').toBe('')
+  await page.evaluate(() => void (standIn.why = undefined))
+  await press(page, 'Try again')
+  await expect(card).toHaveText('FKNSyncedSync now')
+
+  // another device of the person has something new
+  await page.evaluate(async (password) => {
+    const other = standIn.computer()
+    await other.unlockFrom(standIn.mine.fkn, password)
+    await other.set('bakery', { name: 'Bakery', username: 'ada' })
+    await other.sync(standIn.mine.fkn)
+  }, PASSWORD)
+  await press(page, 'Sync now')
+  await expect(toast(page)).toHaveText('Synced')
+  await press(page, 'Back')
+  await expect(names(page)).toHaveText(['Bakery', 'Shop'])
+
+  await account.click()
+  await press(page, 'Remove from this device')
+  await expect(dialog(page)).toContainText('The vault stays at FKN.')
+  await answer(page, 'Remove')
+  await expect(page.getByRole('button', { name: 'Agree' }), 'as it was after installing').toBeVisible()
+})

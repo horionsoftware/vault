@@ -4,7 +4,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { type Item, toItem } from '../vault/shown'
 import { number, useHere, whyOf, WORDS } from './here'
 import { lineOf } from './line'
-import { Ask, Field, Form, Screen, useWork } from './parts'
+import { Ask, Field, Form, Screen, useAct, useWork } from './parts'
 import { back } from './place'
 import { Go } from './settings'
 import { Remove } from './start'
@@ -62,15 +62,15 @@ export const Line = () => {
 export const Account = () => {
   const { host: { vault }, status: { shared }, refresh, ask, say } = useHere()
   const { text, button, press, busy } = useLine()
-  const { run } = useWork()
-  const lock = () => run(async () => {
+  const act = useAct()
+  const lock = () => act(async () => {
     await vault.lock()
     await refresh()
   })
-  const sync = () => run(async () => {
-    await vault.sync()
+  const sync = () => act(async () => {
+    const { state } = await vault.sync()
     await refresh()
-    say('Synced')
+    if (state === 'done') say('Synced')
   })
   return (
     <Screen title="Account" back={() => back()}>
