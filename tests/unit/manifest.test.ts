@@ -30,8 +30,7 @@ test('a website can show one page of it and call none, and its pages load nothin
 })
 
 test('the keys are those of Bitwarden, and a browser takes four of them at most', () => {
-  const commands: Record<string, { suggested_key?: { default: string } }> = chrome.commands
-  const keys = Object.entries(commands).flatMap(([name, { suggested_key: key }]) => (key ? [[name, key.default]] : []))
+  const keys = Object.entries(chrome.commands).flatMap(([name, command]) => ('suggested_key' in command ? [[name, command.suggested_key.default]] : []))
   expect(keys).toEqual([['_execute_action', 'Ctrl+Shift+Y'], ['login', 'Ctrl+Shift+L'], ['make', 'Ctrl+Shift+9']])
 })
 
