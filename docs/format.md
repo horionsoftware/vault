@@ -70,12 +70,12 @@ An item shows the newest value of each field that was not erased, and nothing wh
 | `name`, `username`, `password`, `notes`, `folder` | text |
 | `code` | the secret of the one-time codes: Base32 text or a whole `otpauth://totp/` address, or what else another program had there |
 | `favourite` | `true` |
-| `reprompt` | `true`: an app asks for the main password before it shows or fills in the item. The value is locked no better than the others |
+| `reprompt` | `true`: an app asks for the main password before it shows the item, fills it in or signs in with a passkey of it. The value is locked no better than the others |
 | `deleted` | `true`: the item stands under the deleted ones, until somebody restores or erases it |
 | `site <address>` | one field for each web address. `true`, or the rule for the pages that it stands for: `domain`, `host`, `start` (what begins like it), `exact`, `pattern` (it is a regular expression) or `never` |
 | `line <id>` | `{ "name", "value", "hidden", "type" }`, one field for each further line, in the order of their ids. `type` is missing for text. `checkbox` has the value `true` or `false`, and `linked` the name of what goes into the field of a web page that is called like the line |
 | `line 0 <part>` | the same for a part of a card, an identity or a key, see below |
-| `passkey <id>` | a passkey for a website as Bitwarden's JSON export has it, one field for each. One that was made here has `prf` as well, see below |
+| `passkey <id>` | a passkey for a website as Bitwarden's JSON export has it, one field for each. One that Vault made has `prf` as well, see below |
 | `bitwarden` | what else such an export had for an item, for the way back |
 
 The parts have the names of Bitwarden's JSON export. A card: `cardholderName`, `number`, `brand`, `expMonth`, `expYear`, `code`. An identity: `title`,
@@ -83,7 +83,7 @@ The parts have the names of Bitwarden's JSON export. A card: `cardholderName`, `
 `address3`, `city`, `state`, `postalCode`, `country`. A key: `privateKey`, `publicKey`, `keyFingerprint`. A program that knows nothing of them shows them
 as further lines.
 
-The `prf` of a passkey is a secret of 32 random bytes, in base64url. A website that locks something with a passkey gets HMAC-SHA-256 of the SHA-256 of
+The `prf` of a passkey is a secret of 32 random bytes, in base64url without padding. A website that locks something with a passkey gets HMAC-SHA-256 of the SHA-256 of
 `WebAuthn PRF`, a zero byte and its own input, under that secret ([WebAuthn level 3](https://www.w3.org/TR/webauthn-3/#prf-extension)). Once it is lost, so
 is what the website has locked with it.
 
@@ -115,5 +115,5 @@ A stamp is a number and a writer. They are ordered by the number, then by the te
 If the result says the same as one of the two files, that file stays as it is. Two programs that each wrote their own would write over each other
 for ever.
 
-Erasing an item takes the value from every stamp that the item has. The names of its fields stay, and with them its web addresses. What another
-device typed meanwhile has a stamp of its own, and stays.
+Erasing an item takes the value from every stamp that the item has. The names of its fields stay, and with them its web addresses and the ids of
+its passkeys. What another device typed meanwhile has a stamp of its own, and stays.

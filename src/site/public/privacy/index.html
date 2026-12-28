@@ -16,7 +16,7 @@
 
     <h2>On your device</h2>
     <ul>
-      <li>Your logins, passkeys, cards, addresses and notes are in one file, locked with your main password. The last ten values of each field are in it too, such as earlier passwords. What you deleted is in it until you empty the trash, and the addresses of its websites also after that.</li>
+      <li>Your logins, passkeys, cards, addresses and notes are in one file, locked with your main password. The last ten values of each field are in it too, such as earlier passwords, and passkeys that you removed. What you deleted is in it until you empty the trash, and the addresses of its websites and the numbers of its passkeys also after that.</li>
       <li>The main password is not kept anywhere, and nobody can reset it for you.</li>
       <li>While the vault is open, its key is in the memory of the browser. It goes when the vault locks. Unless you choose a time for that, the vault stays open until the browser closes, on this website until its tab does.</li>
       <li>If you switch on <b>Unlock with a passkey</b>, the key is also kept beside that file, locked so that only your passkey opens it. It goes when you switch that off. The passkey itself can stay with your browser or password manager until you delete it there.</li>
@@ -31,11 +31,11 @@
     <h2>On the pages you visit</h2>
     <ul>
       <li>The extension looks for fields for logins, cards and addresses on every page, so that it can show what fits there and fill it in when you press. It also reads the address of the page, to know which logins fit.</li>
-      <li>Where a website makes or uses a passkey, Vault offers to do that in the place of your browser. It does it only when you press. The website then gets the public half of the passkey, and hears that Vault made it and whether your vault is at FKN too. The other half stays in the locked file.</li>
-      <li>A website gets what you fill in, and can read nothing else of your vault. It can tell that Vault is there, how many suggestions it shows at a field, whether it offers to save something, and whether it has a passkey for that website.</li>
+      <li>Where a website makes or uses a passkey, Vault offers to do that in place of your browser. It does it only when you press. Of a new passkey the website gets the public half, and hears that Vault made it. The other half stays in the locked file. When you sign in, the website gets a proof that you have that half, and a secret if it locks something with the passkey. Each time it also hears whether your vault is at FKN too. What it asks for waits in memory until you answer or leave the page.</li>
+      <li>Beside that, a website gets what you fill in, and can read nothing else of your vault. It can tell that Vault is there and whether it is locked, how many suggestions and passkeys it shows, and whether it offers to save something.</li>
       <li>What you type to sign in, or as a new password, waits in memory for up to five minutes, so that Vault can offer to save it. That is so even if you do not send it. It goes into the locked file only when you press <b>Save</b> or <b>Update</b>.</li>
       <li>The icons of websites beside your logins are those that your browser has already. No website is asked for one.</li>
-      <li>Vault keeps no list of the pages you visit, and sends none of this anywhere.</li>
+      <li>Vault keeps no list of the pages you visit, and tells nobody about them.</li>
     </ul>
 
     <h2>At FKN, when you use Sync</h2>
@@ -54,7 +54,7 @@
 
     <h2>To take everything away</h2>
     <ul>
-      <li>To take everything with you, choose <b>Save a backup</b> in the settings of Vault. That is the whole file, locked. <b>Export</b> gives you one for other password managers. That one is not locked, and has neither the trash nor earlier values.</li>
+      <li>To take everything with you, choose <b>Save a backup</b> in the settings of Vault. That is the whole file, locked. <b>Export</b> gives you one for other password managers. That one is not locked, and has neither the trash nor earlier values. What a website has locked with a passkey of Vault opens in no other password manager.</li>
       <li>From a device: choose <b>Remove from this device</b> in the settings, or remove the extension. The extension and this website each have a file of their own. Neither way signs you out of FKN.</li>
       <li>From FKN: open <b>Files</b> in your account on fkn.app, and choose <b>Delete FKN data</b> or <b>Delete files</b> in the menu of vault.fkn.app there. The locked file then stays in the trash there for 30 days, unless you choose <b>Delete now</b>.</li>
     </ul>

@@ -17,17 +17,17 @@ For the first version, which Chrome and Edge take only by hand. Mozilla gets the
 | Remote code | No |
 | Mature content | No |
 | Who can see it, and where | Everybody, in all regions, for free |
-| Search terms (Edge) | password manager, passwords, logins, one-time codes |
+| Search terms (Edge) | password manager, passwords, passkeys, logins, one-time codes |
 
 ## Single purpose
 
-Vault keeps a person's logins, cards and addresses in a locked file and fills them in.
+Vault keeps a person's logins, passkeys, cards and addresses in a locked file, fills them in on websites, and makes and uses the passkeys there.
 
 ## Permissions
 
 - **`storage`**: Keeps the settings. The session storage, which is only in memory, has the key while the vault is open, the key locked with a PIN if
   the person chose one, what was typed to sign in and waits to be saved, edits that are not saved yet, a hash of what was copied last, and for an open
-  tab the address of the page whose field has the menu, or which waits for a passkey, with what it asked.
+  tab the address of the last page whose field had the menu, and of a page that waits for a passkey, with what it asked.
 - **`unlimitedStorage`**: Keeps the browser from clearing the locked file when the disk is nearly full.
 - **`alarms`**: Locks the vault after the time that the person chose, forgets a sign-in after five minutes when nobody saved it, clears what was
   copied, and tries again to sync what was not sent.
@@ -40,7 +40,8 @@ Vault keeps a person's logins, cards and addresses in a locked file and fills th
   still there. Also looks right after a copy whether it has arrived. Nothing of what it reads is kept.
 - **`favicon`**: Shows the icon of a website beside its login, out of those that the browser has already. No website is asked for one.
 - **`offscreen`**: The background of an extension has no clipboard in this browser, so a page that nobody sees does the copying.
-- **`publicSuffix`**: Tells which addresses belong to the same site, so that a login is offered only there.
+- **`publicSuffix`**: Tells which addresses belong to the same site, so that a login is offered only there, and a website gets only passkeys of its
+  own.
 - **`identity`**: Opens https://vault.fkn.app/carry/ without showing a window. FKN answers websites, and of all extensions only its own, so this page
   carries the locked file there when the person uses Sync.
 - **`tabHide`**: Does the same as `identity` in a browser that has no such window, in a hidden tab.
