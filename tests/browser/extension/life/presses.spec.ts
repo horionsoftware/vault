@@ -110,6 +110,7 @@ inBoth((rig, name) => {
     const page = await visit(form)
     await choose('login')
     await expect.poll(page.values).toEqual(['One@mail.example', 'of One'])
+    await expect.poll(clipboard.read, 'its code, for the page that comes next').toMatch(/^\d{6}$/)
     for (const [entry, copied] of [['username', /^One@mail.example$/], ['password', /^of One$/], ['code', /^\d{6}$/], ['make', /^\S{20}$/]] as const) {
       await choose(entry)
       await expect.poll(clipboard.read, entry).toMatch(copied)

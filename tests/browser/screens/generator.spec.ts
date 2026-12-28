@@ -43,7 +43,7 @@ test('each option of a password counts at once, and is still there the next time
   await fill(page, 'Length', '5')
   await expect(made(page), 'as long as it has to be').toHaveText(/^(?=(.*[!@#$%^&*]){9})(?=(.*\d){4}).{13}$/)
 
-  await isKept(page, { password: { length: 5 } })
+  await isKept(page, { password: { length: 5, leastDigits: 4 } })
   await page.reload()
   await expect(made(page)).toHaveText(/^(?=(.*[!@#$%^&*]){9})(?=(.*\d){4}).{13}$/)
   await expect(field(page, 'Length')).toHaveValue('5')
