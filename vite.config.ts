@@ -61,6 +61,7 @@ const extension = (browser: 'chrome' | 'firefox') => ({
     },
     page: inPage('page/page.ts', 'page'),
     fill: inPage('page/fill.ts', 'fill'),
+    passkeys: inPage('page/passkeys.ts', 'passkeys'),
     carry: inPage('carry.ts', 'carry'),
   },
   // no left-over: without it only the part called client is built, and nothing says so

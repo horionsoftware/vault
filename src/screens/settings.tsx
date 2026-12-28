@@ -194,6 +194,7 @@ export const Notifications = () => (
       <div>
         <Turn name="Ask to save a new login" of="offers" />
         <Turn name="Ask to update a login" of="updates" />
+        <Turn name="Ask to save and use passkeys" of="passkeys" />
       </div>
     </div>
     <Sites name="Excluded websites" of="never" />

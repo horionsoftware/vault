@@ -3,20 +3,22 @@ import './once'
 import { formWith, isField, kinds } from './fields'
 import { attend, hear, touched } from './layer'
 import { type Asked, isControl, read } from './parts'
+import { type Answer, type Asked as Passkey, WAY } from './way'
 
 /**
  * What a page tells the background: a field that somebody is in, with the `part` of an identity that can go into it, that the menu with a token opened or
- * closed, that they want the popup, or what they typed to sign in. The site is `sender.origin`.
+ * closed, that they want the popup, what they typed to sign in, or a passkey that the page itself wants, by a name. The site is `sender.origin`.
  */
-export type Message = { field: Asked, isNew: boolean, part?: string } | { menu: string, isOpen: boolean } | { open: true } | { typed: Typed }
+export type Message = { field: Asked, isNew: boolean, part?: string } | { menu: string, isOpen: boolean } | { open: true } | { typed: Typed } | { passkey: string, asked: Passkey }
 export type Typed = { username?: string, password?: string, newPassword?: string }
 /** What may show at that field: the icon, and the menu, which `opens` by itself or after a press. `token` is for the frame with the menu. */
 export type Shows = { token: string, opens: boolean, isShut: boolean }
 /**
  * What a page is told: how high one of its frames is, that one is over, which card it shows, or that a new password stands in it, which counts as typed.
- * `again`: something in the vault changed, and maybe it locked or opened. The frames hear that as well.
+ * `isAsked`: the website waits for that card, and no other one takes its place. `again`: something in the vault changed, and maybe it locked or opened. The
+ * frames hear that as well. `passkey` is what became of the one with this name.
  */
-export type Order = { token: string, height: number } | { token: string, end: 'field' | 'away' } | { card: string | null } | { typed: true } | { again: true, isShut: boolean }
+export type Order = { token: string, height: number } | { token: string, end: 'field' | 'away' } | { card: string | null, isAsked?: true } | { typed: true } | { again: true, isShut: boolean } | ({ passkey: string } & Answer)
 
 const getReady = async (field: HTMLInputElement) => {
   const { signIn, rest, isNew } = read(formWith(field, isControl).filter((other) => other.checkVisibility({ visibilityProperty: true })))
@@ -76,4 +78,25 @@ window.addEventListener('keydown', (event) => {
 }, true)
 window.addEventListener('submit', send, true)
 window.addEventListener('pagehide', send)
-chrome.runtime.onMessage.addListener((order: Order) => ('typed' in order ? send() : hear(order)))
+
+/** What the page waits for, by the name that the background has for it. */
+const waiting = new Map<string, MessagePort>()
+const tellPage = ({ passkey, ...answer }: { passkey: string } & Answer) => {
+  waiting.get(passkey)?.postMessage(answer)
+  waiting.delete(passkey)
+}
+window.addEventListener(WAY, (event) => {
+  // in a page that was open during an update of Vault the script from before hears it as well, and reaches nobody any more
+  if (!chrome.runtime?.id) return
+  event.preventDefault()
+  const [port] = (event as MessageEvent).ports
+  const passkey = crypto.randomUUID()
+  waiting.set(passkey, port!)
+  port!.onmessage = async ({ data }: MessageEvent<Passkey>) => {
+    // without an answer it waits for the person
+    const answer = await chrome.runtime.sendMessage<Message, Answer | undefined>({ passkey, asked: data }).catch((): Answer => ({ native: true }))
+    if (answer) tellPage({ passkey, ...answer })
+  }
+})
+
+chrome.runtime.onMessage.addListener((order: Order) => ('typed' in order ? send() : 'passkey' in order ? tellPage(order) : hear(order)))

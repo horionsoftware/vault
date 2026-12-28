@@ -11,6 +11,7 @@ import { openForm, openPopup } from './left'
 import type { Order, Shows } from './page/page'
 import type { Asked } from './page/parts'
 import { look, type, type Where } from './page/tab'
+import type { Passkeys } from './passkeys'
 import { settings } from './settings'
 
 /**
@@ -19,8 +20,8 @@ import { settings } from './settings'
  */
 type Field = Where & { token: string, href: string, kind: Asked, isNew: boolean, part?: string }
 
-/** What a row of the menu shows. `code` is that of this moment, with the seconds that it has left. */
-export type Row = { id: string, type: string, name: string, detail: string, website?: string, code?: { code: string, left: number } }
+/** What a row of the menu shows. `code` is that of this moment, with the seconds that it has left, and `passkey` the id of the one that it is for. */
+export type Row = { id: string, type: string, name: string, detail: string, website?: string, code?: { code: string, left: number }, passkey?: string }
 /** `made` is a password that is ready to be taken, and `makes` what a new item would be. */
 export type Menu = { isShut: boolean, rows: Row[], made?: string, makes?: 'login' | 'card' | 'identity' }
 
@@ -36,7 +37,7 @@ const alone = (token: string) =>
 export const toRow = ({ id, name, detail, entry: { type, sites } }: Item): Row => ({ id, type, name, detail, website: sites.find(({ address, rule }) => rule !== 'pattern' && /^https?:/.test(address))?.address })
 
 /** The background's half of the menu in a page. The other one is a frame of the extension in there, and `token` says which field it belongs to. */
-export const startMenu = (vault: Pick<Vault, 'key' | 'status' | 'memory' | 'keepMade'>, fills: Fills) => {
+export const startMenu = (vault: Pick<Vault, 'key' | 'status' | 'memory' | 'keepMade'>, fills: Fills, passkeys: Pick<Passkeys, 'beside'>) => {
   const read = async (tabId: number, token: string) => {
     const { [nameOf(tabId)]: field } = await chrome.storage.session.get<Record<string, Field>>(nameOf(tabId))
     return field?.token === token ? field : undefined
@@ -54,7 +55,8 @@ export const startMenu = (vault: Pick<Vault, 'key' | 'status' | 'memory' | 'keep
     return { token, opens: menu === 'menu', isShut: !vault.key() }
   }
 
-  const show = async ({ kind, isNew, part, href }: Field): Promise<Menu> => {
+  const show = async (field: Field): Promise<Menu> => {
+    const { kind, isNew, part, href } = field
     const makes = kind === 'card' || kind === 'identity' ? kind : 'login'
     if (!vault.key()) return { isShut: true, rows: [] }
     if (kind === 'newPassword') {
@@ -67,11 +69,13 @@ export const startMenu = (vault: Pick<Vault, 'key' | 'status' | 'memory' | 'keep
       const rows = of('login').map(async (item) => ({ ...toRow(item), code: item.entry.code ? await code(item.entry.code).catch(() => undefined) : undefined }))
       return { isShut: false, rows: (await Promise.all(rows)).filter(({ code }) => code) }
     }
-    const own = of(makes).map(toRow)
+    const keys = makes === 'login' ? await passkeys.beside(field) : []
+    // one with nothing else to fill in is there once
+    const own = of(makes).filter(({ id, entry }) => entry.password || !keys.some((key) => key.id === id)).map(toRow)
     // where somebody has no login yet, they may sign in with an address of theirs
-    const isAddress = kind === 'username' && part && (isNew || !own.length) && (await settings.read()).identities
+    const isAddress = kind === 'username' && part && (isNew || !(own.length || keys.length)) && (await settings.read()).identities
     const addresses = isAddress ? of('identity').map((item) => ({ ...toRow(item), detail: usernameOf(item.entry.parts, part) ?? '' })).filter(({ detail }) => detail) : []
-    return { isShut: false, rows: [...addresses, ...own], makes: isNew || !own.length ? makes : undefined }
+    return { isShut: false, rows: [...keys, ...addresses, ...own], makes: isNew || !(own.length || keys.length) ? makes : undefined }
   }
 
   /** The keyboard goes back to the field first, so that its form is the one that gets it. */

@@ -34,9 +34,11 @@ test('the keys are those of Bitwarden, and a browser takes four of them at most'
   expect(keys).toEqual([['_execute_action', 'Ctrl+Shift+Y'], ['login', 'Ctrl+Shift+L'], ['make', 'Ctrl+Shift+9']])
 })
 
-test('its script for sign-in fields stays away from its own website', () => {
-  for (const { content_scripts: [page, ...others] } of [chrome, firefox]) {
+test('its scripts stay away from its own website, and those for passkeys also from FKN, whose passkey leads to the copy there', () => {
+  for (const { content_scripts: [page, passkeys, ...others] } of [chrome, firefox]) {
     expect(page).toMatchObject({ js: ['page.js'], exclude_matches: ['https://vault.fkn.app/*'] })
+    expect(passkeys).toMatchObject({ js: ['passkeys.js'], world: 'MAIN', exclude_matches: ['https://vault.fkn.app/*', 'https://fkn.app/*'] })
+    expect(passkeys).not.toHaveProperty('all_frames')
     expect(others).toMatchObject([{ js: ['carry.js'], matches: ['https://vault.fkn.app/carry/*'] }])
   }
 })

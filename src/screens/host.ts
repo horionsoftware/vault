@@ -34,6 +34,8 @@ export type Settings = {
   /** Whether it asks to save a new login, and to update one. */
   offers: boolean
   updates: boolean
+  /** Whether it saves and uses the passkeys of websites. */
+  passkeys: boolean
   /** The sites that get no such question. */
   never: string[]
   /** The sites where nothing of the extension shows. */
@@ -54,6 +56,7 @@ export const SETTINGS: Settings = {
   clear: 300,
   offers: true,
   updates: true,
+  passkeys: true,
   never: [],
   blocked: [],
 }

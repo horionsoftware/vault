@@ -7,9 +7,11 @@ import { clear, copied } from './clipboard'
 import { startFills } from './fills'
 import { hideTab, reach, signIn } from './fkn'
 import { openPopup } from './left'
+import { manifest } from './manifest'
 import { startMenu } from './menu'
 import { startOffers } from './offer'
 import type { Message, Order } from './page/page'
+import { startPasskeys } from './passkeys'
 import { startPin } from './pin'
 import { showEntries, startPresses } from './presses'
 import { settings } from './settings'
@@ -81,7 +83,8 @@ const lockIfLate = async () => {
 const all = { key, ...vault }
 const fills = startFills(all)
 const count = startBadge(all, fills)
-const menu = startMenu(all, fills)
+const passkeys = startPasskeys(all, fills)
+const menu = startMenu(all, fills, passkeys)
 const offers = startOffers(all, fills)
 const presses = startPresses(all, fills, lock)
 const pin = startPin(all)
@@ -102,7 +105,7 @@ const asked = {
     await settings.write({ never: [], blocked: [] })
   },
   beside: fills.beside,
-  fill: fills.fill,
+  fill: async (...[tabId, id, given]: Parameters<typeof fills.fill>) => (await passkeys.give(tabId, id)) || fills.fill(tabId, id, given),
   copied,
   /** The person did something, so the time until the vault locks begins again. An item with this `id` counts as used last. */
   use: async (id?: string) => {
@@ -134,10 +137,11 @@ const asked = {
 }
 export type Background = typeof asked
 
-/** What a frame of the extension in a web page can ask, and nothing else: the menu at a field, or the card that offers to save. `token` says which one. */
+/** What a frame of the extension in a web page can ask, and nothing else: the menu at a field, or a card. `token` says which one. */
 const inside = (tab: chrome.tabs.Tab, token: string) => {
   const tabId = tab.id!
   const field = () => menu.read(tabId, token)
+  const website = () => passkeys.waiting(tabId, token)
   // every frame of the tab hears it, and one knows the token
   const say = (order: Order) => chrome.tabs.sendMessage(tabId, order).catch(() => {})
   return {
@@ -145,6 +149,8 @@ const inside = (tab: chrome.tabs.Tab, token: string) => {
       const { theme, icons } = await settings.read()
       const at = await field()
       if (at) return { theme, icons, menu: await menu.show(at) }
+      const waits = await website()
+      if (waits) return { theme, icons, question: await passkeys.show(waits) }
       const card = (await offers.waiting(tabId, token)) && (await offers.show(tabId))
       return card && { theme, icons, card }
     },
@@ -169,6 +175,15 @@ const inside = (tab: chrome.tabs.Tab, token: string) => {
     save: (given: { id?: string, folder?: string }) => offers.save(tabId, given),
     edit: () => offers.edit(tab),
     decline: () => offers.drop(tabId),
+
+    usePasskey: async (id: string) => {
+      if ((await field()) || (await website())) await passkeys.pick(tab, id)
+    },
+    /** What the card says to a website that waits: a new passkey is saved, the browser has one, or there is none. */
+    answer: async (how: 'save' | 'leave' | 'decline', given: { id?: string, folder?: string } = {}) => {
+      const waits = await website()
+      return waits && passkeys[how](waits, given)
+    },
   }
 }
 export type Inside = ReturnType<typeof inside>
@@ -188,6 +203,12 @@ chrome.runtime.onMessage.addListener((message: Call | Message, { origin, tab, fr
   if ('field' in message) {
     return ready.then(lockIfLate).then(() => menu.hear({ kind: message.field, isNew: message.isNew, part: message.part }, { ...where, href: url!.startsWith(origin) ? url! : origin })).catch(() => undefined)
   }
+  if ('passkey' in message) {
+    // a frame of a page is left to the browser
+    if (frameId) return Promise.resolve({ native: true })
+    const page = { ...where, href: url!.startsWith(origin) ? url! : origin }
+    return ready.then(lockIfLate).then(() => passkeys.hear(message.passkey, message.asked, page)).catch(() => ({ native: true }))
+  }
   // nothing is kept of a private window
   if ('typed' in message && !tab!.incognito) void ready.then(lockIfLate).then(() => offers.hear(message.typed, origin, where.tabId, where.documentId)).catch(() => {})
   return undefined
@@ -201,8 +222,7 @@ chrome.tabs.onUpdated.addListener((_, { url, status }) => {
 })
 // no address of a page is kept longer than its tab
 chrome.tabs.onRemoved.addListener((tabId) => {
-  void menu.drop(tabId)
-  void offers.drop(tabId)
+  for (const { drop } of [menu, offers, passkeys]) void drop(tabId)
 })
 chrome.storage.local.onChanged.addListener((change) => {
   if ('rightClick' in change) void showEntries()
@@ -243,10 +263,12 @@ chrome.runtime.onUpdateAvailable.addListener(() => {})
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   void showEntries()
   if (reason === 'install') await chrome.tabs.create({ url: 'tab.html' })
-  // Firefox puts the script into tabs that are older than the extension by itself. A tab that has it already is none the worse for a second one
+  // Firefox puts them into tabs that are older than the extension by itself. A tab that has them already is none the worse for a second time
   if (import.meta.env.MODE === 'firefox') return
-  for (const { id, url } of await chrome.tabs.query({ url: '*://*/*' })) {
-    if (url!.startsWith('https://vault.fkn.app/')) continue
-    chrome.scripting.executeScript({ target: { tabId: id!, allFrames: true }, files: ['page.js'] }).catch(() => {})
+  for (const { js, matches, exclude_matches, all_frames, world } of manifest('chrome').content_scripts.slice(0, 2)) {
+    const not = (await chrome.tabs.query({ url: exclude_matches })).map(({ id }) => id)
+    for (const { id } of await chrome.tabs.query({ url: matches })) {
+      if (!not.includes(id)) chrome.scripting.executeScript({ target: { tabId: id!, allFrames: all_frames }, files: js, world }).catch(() => {})
+    }
   }
 })

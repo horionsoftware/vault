@@ -2,7 +2,7 @@ import '../screens/style.css'
 import './inside.css'
 
 import { ExternalLink, KeyRound, LockKeyholeOpen, type LucideIcon, Pencil, Plus, RefreshCw, X } from 'lucide-preact'
-import { type ComponentChildren, render } from 'preact'
+import { type ComponentChildren, Fragment, render } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 
 import { typeOf, TYPES } from '../screens/kinds'
@@ -12,12 +12,13 @@ import { far } from './bridge'
 import { iconOf } from './icons'
 import type { Menu, Row } from './menu'
 import type { Card } from './offer'
+import type { Question } from './passkeys'
 
-// A page of the extension that web pages show in a frame: the menu under a field, or the card that offers to save. The background knows the token of each
-// frame that it wanted there. Any other one gets nothing, such as when a page frames this by itself
+// A page of the extension that web pages show in a frame: the menu under a field, or a card that offers to save or asks for a passkey. The background knows
+// the token of each frame that it wanted there. Any other one gets nothing, such as when a page frames this by itself
 const token = location.hash.slice(1)
 const ask = far<Inside>({ token })
-type Shown = { theme?: string, icons: boolean, menu?: Menu, card?: Card }
+type Shown = { theme?: string, icons: boolean, menu?: Menu, card?: Card, question?: Question }
 
 /** Whether the browser is sure that a person sees this. Under something of the page, or see-through, a press could be meant for something else. */
 let isSeen = import.meta.env.MODE === 'firefox'
@@ -33,8 +34,11 @@ const Face = ({ row: { type, website }, icons }: { row: Pick<Row, 'type' | 'webs
 }
 const Words = ({ name, detail }: { name: string, detail?: ComponentChildren }) => <span><b>{name}</b>{detail && <small>{detail}</small>}</span>
 
-/** What a row says and does, and what stands at its end. */
-type Choice = { key: string, face: ComponentChildren, name: string, detail?: ComponentChildren, act: () => unknown, end?: { icon: LucideIcon, label: string, of?: string, act: () => unknown } }
+/** Else a press goes on in the popup. */
+const act = async ({ id, passkey }: Row) => ((await isClear()) ? (passkey ? ask.usePasskey(passkey) : ask.pick(id)) : ask.view(id))
+
+/** What a row says and does, what stands at its end, and what is `over` it and those that follow. */
+type Choice = { key: string, face: ComponentChildren, name: string, detail?: ComponentChildren, over?: string, act: () => unknown, end?: { icon: LucideIcon, label: string, of?: string, act: () => unknown } }
 
 const List = ({ menu: { isShut, rows, made, makes }, icons, again }: { menu: Menu, icons: boolean, again: () => void }) => {
   const [past, setPast] = useState(0)
@@ -58,14 +62,15 @@ const List = ({ menu: { isShut, rows, made, makes }, icons, again }: { menu: Men
       act: () => ask.take(made),
       end: { icon: RefreshCw, label: 'Another one', act: again },
     }] : []),
-    ...rows.map(({ id, code, ...row }) => ({
-      key: id,
-      face: code ? <Clock left={Math.max(0, code.left - past)} /> : <Face row={row} icons={icons} />,
+    ...rows.map((row, at) => ({
+      key: `${row.id} ${row.passkey}`,
+      face: row.code ? <Clock left={Math.max(0, row.code.left - past)} /> : <Face row={row} icons={icons} />,
       name: row.name,
-      detail: code ? <span class="code">{code.code.replace(/^(\d{3})(\d{3})$/, '$1 $2')}</span> : row.detail,
-      // else it is filled by a press in the popup
-      act: async () => ((await isClear()) ? ask.pick(id) : ask.view(id)),
-      end: { icon: ExternalLink, label: 'View', of: row.name, act: () => ask.view(id) },
+      detail: row.code ? <span class="code">{row.code.code.replace(/^(\d{3})(\d{3})$/, '$1 $2')}</span> : row.detail,
+      // those with a passkey come first
+      over: !rows[0]!.passkey ? undefined : !at ? 'Passkeys' : !row.passkey && rows[at - 1]!.passkey ? 'Passwords' : undefined,
+      act: () => act(row),
+      end: { icon: ExternalLink, label: 'View', of: row.name, act: () => ask.view(row.id) },
     })),
     ...(makes ? [{ key: 'new', face: <Plus aria-hidden />, name: `New ${TYPES[makes]!.name.toLowerCase()}`, act: ask.add }] : []),
   ]
@@ -91,11 +96,14 @@ const List = ({ menu: { isShut, rows, made, makes }, icons, again }: { menu: Men
     <div onMouseDown={(event) => event.preventDefault()}>
       {!isShut && !made && !rows.length && <p class="nothing">No items to show</p>}
       <ul class="rows">
-        {all.map(({ key, face, name, detail, act, end }, row) => (
-          <li key={key} data-at={row === at.row ? (at.isEnd ? 'end' : 'row') : undefined}>
-            <button type="button" class="row" onClick={() => void act()}><span class="kind">{face}</span><Words name={name} detail={detail} /></button>
-            {end && <Press icon={end.icon} label={end.label} of={end.of} onClick={() => void end.act()} />}
-          </li>
+        {all.map(({ key, face, name, detail, over, act, end }, row) => (
+          <Fragment key={key}>
+            {over && <li class="over">{over}</li>}
+            <li data-at={row === at.row ? (at.isEnd ? 'end' : 'row') : undefined}>
+              <button type="button" class="row" onClick={() => void act()}><span class="kind">{face}</span><Words name={name} detail={detail} /></button>
+              {end && <Press icon={end.icon} label={end.label} of={end.of} onClick={() => void end.act()} />}
+            </li>
+          </Fragment>
         ))}
       </ul>
       <p class="unseen" role="status">{at.isEnd ? lit?.end?.label : lit?.name}</p>
@@ -103,20 +111,43 @@ const List = ({ menu: { isShut, rows, made, makes }, icons, again }: { menu: Men
   )
 }
 
-const Offer = ({ card, icons }: { card: Card, icons: boolean }) => {
+const Paper = ({ title, close, children }: { title: string, close: () => unknown, children: ComponentChildren }) => {
+  useEffect(() => {
+    const hear = ({ key }: KeyboardEvent) => key === 'Escape' && void close()
+    addEventListener('keydown', hear)
+    return () => removeEventListener('keydown', hear)
+  })
+  return (
+    <section class="offer" aria-label={title}>
+      <header><Logo /><h1>{title}</h1><Press icon={X} label="Close" onClick={() => void close()} /></header>
+      {children}
+    </section>
+  )
+}
+
+/** Saves something new, in a folder where there are some. */
+const Save = ({ name = 'Save', folders, save }: { name?: string, folders: string[], save: (folder: string) => unknown }) => {
   const [folder, setFolder] = useState('')
+  return (
+    <footer>
+      <button type="button" class="main" onClick={() => void save(folder)}>{name}</button>
+      {folders.length > 0 && <Pick label="Folder" value={folder} set={setFolder} from={[['', 'No folder'], ...folders.map((name) => [name, name] as const)]} />}
+    </footer>
+  )
+}
+
+const Offer = ({ card, icons }: { card: Card, icons: boolean }) => {
   const [saved, setSaved] = useState<{ id: string, title: string, name: string }>()
   const [said, say] = useState<string>()
-  const save = async ({ id, name }: Row, isNew: boolean) => {
+  const save = async ({ id, name }: Row, folder?: string) => {
+    const isNew = folder !== undefined
     const at = await ask.save({ id: isNew ? undefined : id, folder }).catch(() => undefined)
     if (!at) return say('Not saved')
     setSaved({ id: at, title: isNew ? 'Login saved' : 'Login updated', name })
     setTimeout(() => void ask.end('away'), 5000)
   }
-  const title = saved?.title ?? (card.isShut || !card.updates.length ? 'Save login' : 'Update login')
   return (
-    <section class="offer" aria-label={title}>
-      <header><Logo /><h1>{title}</h1><Press icon={X} label="Close" onClick={() => void (saved ? ask.end('away') : ask.decline())} /></header>
+    <Paper title={saved?.title ?? (card.isShut || !card.updates.length ? 'Save login' : 'Update login')} close={() => (saved ? ask.end('away') : ask.decline())}>
       {saved ? <div class="done"><b>{saved.name}</b><button type="button" class="quiet" onClick={() => void ask.view(saved.id)}>View</button></div>
       : card.isShut ? <div class="done"><button type="button" class="main" onClick={() => void ask.unlock()}>Unlock to save it</button></div>
       : (
@@ -124,19 +155,43 @@ const Offer = ({ card, icons }: { card: Card, icons: boolean }) => {
           <ul class="rows">
             {card.login && <li><div class="row"><span class="kind"><Face row={card.login} icons={icons} /></span><Words {...card.login} /></div><Press icon={Pencil} label="Edit" onClick={() => void ask.edit()} /></li>}
             {card.updates.map((row) => (
-              <li key={row.id}><div class="row"><span class="kind"><Face row={row} icons={icons} /></span><Words {...row} /></div><button type="button" onClick={() => void save(row, false)}>Update</button></li>
+              <li key={row.id}><div class="row"><span class="kind"><Face row={row} icons={icons} /></span><Words {...row} /></div><button type="button" onClick={() => void save(row)}>Update</button></li>
             ))}
           </ul>
-          {card.login && (
-            <footer>
-              <button type="button" class="main" onClick={() => void save(card.login!, true)}>Save</button>
-              {card.folders.length > 0 && <Pick label="Folder" value={folder} set={setFolder} from={[['', 'No folder'], ...card.folders.map((name) => [name, name] as const)]} />}
-            </footer>
-          )}
+          {card.login && <Save folders={card.folders} save={(folder) => save(card.login!, folder)} />}
         </>
       )}
       {said && <p class="refusal" role="alert">{said}</p>}
-    </section>
+    </Paper>
+  )
+}
+
+/** What a website asks: a place for a new passkey, or one to sign in with. */
+const Asks = ({ question: { isNew, isShut, isThere, rows, login, folders }, icons }: { question: Question, icons: boolean }) => {
+  const [said, say] = useState<string>()
+  const save = async (given: { id?: string, folder?: string }) => void ((await ask.answer('save', given).catch(() => false)) || say('Not saved'))
+  const face = (row: Row) => <><span class="kind"><Face row={row} icons={icons} /></span><Words {...row} /></>
+  return (
+    <Paper title={isNew ? 'Save passkey' : 'Log in with passkey?'} close={() => ask.answer('decline')}>
+      {isThere && <p class="nothing">You have a passkey for this already</p>}
+      {isShut ? <div class="done"><button type="button" class="main" onClick={() => void ask.unlock()}>Unlock Vault</button></div>
+      // it was locked when the website asked
+      : !isNew && !rows.length ? <p class="nothing">No items to show</p>
+      : (
+        <ul class="rows">
+          {rows.map((row) => (
+            <li key={`${row.id} ${row.passkey}`}>
+              {isNew ? <div class="row">{face(row)}</div> : <button type="button" class="row" onClick={() => void act(row)}>{face(row)}</button>}
+              {login && <button type="button" onClick={() => void save({ id: row.id })}>Save</button>}
+            </li>
+          ))}
+          {login && !rows.length && <li><div class="row">{face(login)}</div></li>}
+        </ul>
+      )}
+      {login && <Save name={rows.length ? 'Save as new login' : 'Save'} folders={folders} save={(folder) => save({ folder })} />}
+      {said && <p class="refusal" role="alert">{said}</p>}
+      <footer><button type="button" class="quiet" onClick={() => void ask.answer('leave')}>Use your device or hardware key</button></footer>
+    </Paper>
   )
 }
 
@@ -154,11 +209,17 @@ const Sized = ({ children }: { children: ComponentChildren }) => {
 
 const Frame = ({ first }: { first: Shown }) => {
   const [shown, setShown] = useState(first)
-  const { menu, card, icons } = shown
+  const { menu, card, question, icons } = shown
   const again = () => void ask.look().then((next) => next && setShown(next))
   // such as when the popup has opened the vault
   useEffect(() => chrome.runtime.onMessage.addListener((message: object) => void ('again' in message && again())), [])
-  return <Sized>{menu ? <List menu={menu} icons={icons} again={again} /> : card && <Offer card={card} icons={icons} />}</Sized>
+  return (
+    <Sized>
+      {menu && <List menu={menu} icons={icons} again={again} />}
+      {card && <Offer card={card} icons={icons} />}
+      {question && <Asks question={question} icons={icons} />}
+    </Sized>
+  )
 }
 
 const first = await ask.look()

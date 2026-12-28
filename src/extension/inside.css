@@ -7,6 +7,9 @@ html { min-height: 100%; overflow-y: auto; border-radius: 12px; background: var(
 .inside > div > .rows > li + li { border-top: 1px solid var(--line) }
 .inside .row > span:last-child { min-width: 0 }
 [data-at=row], [data-at=end] > .icon { background: var(--hold); outline: 1.5px solid var(--ink); outline-offset: -1.5px }
+/* over the rows of one kind */
+.inside > div > .rows > .over { min-height: 0; padding: .625rem .875rem .125rem; color: var(--dim); font-size: .857em; font-weight: 500 }
+.inside > div > .rows > .over + li { border-top: 0 }
 .nothing { padding: .75rem .875rem; color: var(--dim) }
 .nothing + .rows { border-top: 1px solid var(--line) }
 .kind > .clock { margin-inline: -.125rem }
@@ -22,6 +25,8 @@ html { min-height: 100%; overflow-y: auto; border-radius: 12px; background: var(
 .offer > footer > div { min-width: 0; max-width: 12rem }
 .offer > footer label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 .offer > footer .box { margin: 0; background: var(--raised) }
+.offer > footer + footer { padding-top: 0 }
+.offer > .nothing { padding-bottom: 0; background: var(--fill); color: inherit }
 .done { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .75rem .875rem; background: var(--fill) }
 .done > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .offer > .refusal { padding: 0 .875rem .75rem; background: var(--fill) }

@@ -7,7 +7,7 @@ import { resolve } from 'node:path'
 
 import { expect, test } from '@playwright/test'
 
-import { standInPasskey, type Touch } from '../../hands'
+import { addKey, standInPasskey, type Touch } from '../../hands'
 import { openChromium, pressAt } from '../chromium'
 import { openFirefox } from '../firefox'
 
@@ -44,6 +44,8 @@ type Browser = {
   icon: () => Promise<string>
   /** What comes of each touch from now on. Firefox has a key of its own for tests, which knows only yes and no. */
   touch: (how: Touch) => Promise<unknown>
+  /** The browser has a key for the website in this tab, and somebody touches it each time. */
+  giveKey: (url: string) => Promise<unknown>
   /** Runs in the open popup, whose window is `view`, also in a private window. There no other page of the extension gets to it. */
   inPopup?: Evaluate
   /** Puts the button beside the address, or gives the extension the key that fills in a login, as a person does in Chromium. Firefox does both by itself. */
@@ -53,11 +55,12 @@ type Browser = {
   close: () => Promise<void>
 }
 
+export const TAB = '\uE004'
 export const ENTER = '\uE007'
 export const UP = '\uE013'
 export const DOWN = '\uE015'
 export const ESCAPE = '\uE00C'
-const KEYS_OF: Record<string, string> = { [ENTER]: 'Enter', [UP]: 'ArrowUp', [DOWN]: 'ArrowDown', [ESCAPE]: 'Escape' }
+const KEYS_OF: Record<string, string> = { [TAB]: 'Tab', [ENTER]: 'Enter', [UP]: 'ArrowUp', [DOWN]: 'ArrowDown', [ESCAPE]: 'Escape' }
 export const PASSWORD = 'correct horse battery staple'
 /** What stands in the fields of a page. */
 export const VALUES = `[...document.querySelectorAll('input')].map(({ value }) => value)`
@@ -104,7 +107,8 @@ const chromium = async (isAllowed: boolean): Promise<Browser> => {
         go: (url) => expect(() => page.goto(url)).toPass(),
         press: (x, y) => pressAt(page, x, y),
         type: async (text) => {
-          for (const key of text) await page.keyboard.press(KEYS_OF[key] ?? key)
+          // one that closes our frame can come up when that is gone, and Playwright says so. The tests look at what came of it
+          for (const key of text) await page.keyboard.press(KEYS_OF[key] ?? key).catch(() => {})
         },
         picture: () => page.screenshot(),
       }
@@ -116,6 +120,7 @@ const chromium = async (isAllowed: boolean): Promise<Browser> => {
       await context.addInitScript(standInPasskey, how)
       for (const page of context.pages()) if (page.url().startsWith('chrome-extension:')) await page.evaluate(standInPasskey, how)
     },
+    giveKey: (url) => addKey(context.pages().find((page) => page.url() === url)!),
     byHand: (what) => change(`const [{ id: extensionId }] = await developerPrivate.getExtensionsInfo(); await developerPrivate.${
       what === 'button' ? 'updateExtensionConfiguration({ extensionId, pinnedToToolbar: true })' : `updateExtensionCommand({ extensionId, commandName: 'login', keybinding: 'Ctrl+Shift+L' })`
     }`),
@@ -189,6 +194,7 @@ const firefox = async (isAllowed: boolean): Promise<Browser> => {
     choose: (menuItemId) => inWindow(`void ${EXTENSION}.extension.emit('webext-menu-menuitem-click', ${JSON.stringify({ menuItemId })}, gBrowser.selectedTab)`),
     icon: () => inWindow(`/[\\w-]+-16\\.png/.exec(document.getElementById('vault_fkn_app-BAP').style.getPropertyValue('--webextension-toolbar-image'))[0]`),
     touch: (how) => inWindow(`${KEYS}.setUserVerified('${key}', ${how === 'fine'})`),
+    giveKey: async () => {},
     inWindow,
     inPopup: async (expression) => {
       const { value, error } = await inWindow(`new Promise((done) => {
@@ -365,6 +371,7 @@ const start = async (name: 'chrome' | 'firefox', isAllowed: boolean) => {
       return {
         ...tab,
         id: id as number,
+        url,
         show: () => inside(`Promise.all([chrome.windows.update(${windowId}, { focused: true }), chrome.tabs.update(${id}, { active: true })]).then(() => {})`),
         /** Another page on the same website. */
         address,

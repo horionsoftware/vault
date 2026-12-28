@@ -75,7 +75,8 @@ let now: {
   /** The keyboard has reached a row of it. */
   isLit: boolean
 } | undefined
-let card: (ReturnType<typeof frame> & { token: string }) | undefined
+/** `before` is what had the keyboard, when the card has it now. */
+let card: (ReturnType<typeof frame> & { token: string, isAsked: boolean, before?: Element | null }) | undefined
 
 const isOurs = (node: unknown) => !!node && [now?.icon.host, now?.menu?.host, card?.host].includes(node as HTMLDivElement)
 
@@ -184,27 +185,37 @@ export const touched = (field: HTMLInputElement) => {
 }
 
 /** The card with this token, or none. It hears that once a second: a page can draw itself anew, or open a dialog, and nothing outside of that can be pressed. */
-const showCard = (token: string | null) => {
+const showCard = (token: string | null, isAsked = false) => {
+  if (card?.isAsked && !isAsked) return
   const home = [...document.querySelectorAll('dialog:modal')].at(-1) ?? document.body
   if (card && (card.token !== token || card.host.parentElement !== home)) {
-    card.host.remove()
+    const { host, before } = card
+    const isIn = document.activeElement === host
+    host.remove()
     card = undefined
+    if (isIn) (before as HTMLElement | undefined)?.focus()
   }
   // over an open menu it would close that in Chrome. The next order comes within a second
   if (!token || card || now?.menu) return
-  card = { token, ...frame(token, 'inset: 12px 12px auto auto; width: min(380px, 100vw - 24px)') }
+  card = { token, isAsked, ...frame(token, 'inset: 12px 12px auto auto; width: min(380px, 100vw - 24px)') }
   card.show(home)
 }
 
 export const hear = (order: Order) => {
-  if ('card' in order) return showCard(order.card)
+  if ('card' in order) return showCard(order.card, order.isAsked)
   if ('again' in order) return now && now.shows.isShut !== order.isShut ? attend(now.field, { ...now.shows, isShut: order.isShut }) : undefined
   if (!('token' in order)) return
   if (order.token === card?.token) {
-    if ('end' in order) return showCard(null)
-    const { style } = card.inner
-    Object.assign(style, { height: `${order.height}px`, visibility: 'visible' })
-    setTimeout(() => (style.pointerEvents = 'auto'), STILL)
+    if ('end' in order) return showCard(null, true)
+    const { inner, isAsked } = card
+    const isFirst = inner.style.visibility === 'hidden'
+    Object.assign(inner.style, { height: `${order.height}px`, visibility: 'visible' })
+    setTimeout(() => (inner.style.pointerEvents = 'auto'), STILL)
+    // the website waits, so whoever uses the keyboard goes on in there
+    if (isAsked && isFirst) {
+      card.before = document.activeElement
+      inner.focus()
+    }
   }
   if (order.token !== now?.shows.token) return
   if ('height' in order) return void (now.height = order.height)

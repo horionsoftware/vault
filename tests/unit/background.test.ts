@@ -143,12 +143,17 @@ test('it locks with the last window, though the browser goes on without one', as
   expect([await isOpen(), storage.session.kept]).toEqual([false, {}])
 })
 
-test('a tab that is older than the extension gets its script, and our own website never does', async () => {
-  const got: unknown[] = []
-  Object.assign(chrome.tabs, { query: async () => ['https://shop.example/', 'https://vault.fkn.app/', 'http://bank.example/'].map((url, id) => ({ id, url })) })
-  Object.assign(chrome, { scripting: { executeScript: async (given: unknown) => void got.push(given) } })
+test('a tab that is older than the extension gets its scripts, and our own websites never get those that are not for them', async () => {
+  const got: Record<string, unknown[]> = {}
+  const tabs = ['https://shop.example/', 'https://vault.fkn.app/', 'http://bank.example/', 'https://fkn.app/', 'http://localhost/'].map((url, id) => ({ id, url }))
+  const isOf = (address: string) => (pattern: string) => RegExp(`^${pattern.replace('*://', 'https?://').replace('*.', '').replaceAll('.', '\\.').replaceAll('*', '.*')}$`).test(address)
+  Object.assign(chrome.tabs, { query: async ({ url: patterns }: { url: string[] }) => tabs.filter(({ url }) => patterns.some(isOf(url))) })
+  Object.assign(chrome, { scripting: { executeScript: async ({ files: [file], target: { tabId }, world }: any) => void (got[`${file} ${world}`] ??= []).push(tabs[tabId]!.url) } })
   await browser.heard.installed!({ reason: 'update' })
-  expect(got).toEqual([0, 2].map((tabId) => ({ target: { tabId, allFrames: true }, files: ['page.js'] })))
+  expect(got).toEqual({
+    'page.js undefined': ['https://shop.example/', 'http://bank.example/', 'https://fkn.app/', 'http://localhost/'],
+    'passkeys.js MAIN': ['https://shop.example/', 'http://localhost/'],
+  })
 })
 
 const SIGN_IN = { username: 'ada', password: 'secret' }

@@ -33,8 +33,10 @@ export const manifest = (browser: 'chrome' | 'firefox') => ({
   },
   content_scripts: [
     { matches: everywhere, exclude_matches: ['https://vault.fkn.app/*'], js: ['page.js'], run_at: 'document_start', all_frames: true },
+    // in the world of the page, where it makes and uses passkeys. Not for those that lead to somebody's copy at FKN: once they are only in there, nobody gets to it
+    { matches: ['https://*/*', 'http://*.localhost/*'], exclude_matches: ['https://vault.fkn.app/*', 'https://fkn.app/*'], js: ['passkeys.js'], run_at: 'document_start', world: 'MAIN' as const },
     // FKN's library does not work in the world that Firefox gives the scripts of an extension
-    { matches: ['https://vault.fkn.app/carry/*'], js: ['carry.js'], run_at: 'document_start', ...(browser === 'firefox' && { world: 'MAIN' }) },
+    { matches: ['https://vault.fkn.app/carry/*'], js: ['carry.js'], run_at: 'document_start', ...(browser === 'firefox' && { world: 'MAIN' as const }) },
   ],
   // the menu and the card in a web page. Chrome gives it another address each time, so that no website finds out who has Vault
   web_accessible_resources: [{ resources: ['inside.html'], matches: everywhere, ...(browser === 'chrome' && { use_dynamic_url: true }) }],
