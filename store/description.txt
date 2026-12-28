@@ -3,6 +3,7 @@ Vault keeps your logins, cards and addresses in one file on your device, locked 
 What it does
 - Shows the logins of a site right under its fields, and one press fills one in. The same goes for verification codes, cards and addresses.
 - Offers to save a login when you sign in, and the new password when you change one.
+- Keeps passkeys for websites, and signs you in with them.
 - Makes passwords, passphrases and usernames.
 - Keeps notes and SSH keys too, with folders, favorites and fields of your own.
 - Fills in from the keyboard and from the menu of a right click as well.

@@ -75,13 +75,17 @@ An item shows the newest value of each field that was not erased, and nothing wh
 | `site <address>` | one field for each web address. `true`, or the rule for the pages that it stands for: `domain`, `host`, `start` (what begins like it), `exact`, `pattern` (it is a regular expression) or `never` |
 | `line <id>` | `{ "name", "value", "hidden", "type" }`, one field for each further line, in the order of their ids. `type` is missing for text. `checkbox` has the value `true` or `false`, and `linked` the name of what goes into the field of a web page that is called like the line |
 | `line 0 <part>` | the same for a part of a card, an identity or a key, see below |
-| `passkey <id>` | a passkey as Bitwarden's JSON export has it, one field for each |
+| `passkey <id>` | a passkey for a website as Bitwarden's JSON export has it, one field for each. One that was made here has `prf` as well, see below |
 | `bitwarden` | what else such an export had for an item, for the way back |
 
 The parts have the names of Bitwarden's JSON export. A card: `cardholderName`, `number`, `brand`, `expMonth`, `expYear`, `code`. An identity: `title`,
 `firstName`, `middleName`, `lastName`, `username`, `company`, `ssn`, `passportNumber`, `licenseNumber`, `email`, `phone`, `address1`, `address2`,
 `address3`, `city`, `state`, `postalCode`, `country`. A key: `privateKey`, `publicKey`, `keyFingerprint`. A program that knows nothing of them shows them
 as further lines.
+
+The `prf` of a passkey is a secret of 32 random bytes, in base64url. A website that locks something with a passkey gets HMAC-SHA-256 of the SHA-256 of
+`WebAuthn PRF`, a zero byte and its own input, under that secret ([WebAuthn level 3](https://www.w3.org/TR/webauthn-3/#prf-extension)). Once it is lost, so
+is what the website has locked with it.
 
 The item `folders` is none of the list. It has the field `kind` with the value `folders`, and a field `folder <name>` with the value `true` for each folder,
 so that a folder without an item stays, too. A `/` in a name puts one folder into another.

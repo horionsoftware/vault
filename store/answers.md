@@ -27,7 +27,7 @@ Vault keeps a person's logins, cards and addresses in a locked file and fills th
 
 - **`storage`**: Keeps the settings. The session storage, which is only in memory, has the key while the vault is open, the key locked with a PIN if
   the person chose one, what was typed to sign in and waits to be saved, edits that are not saved yet, a hash of what was copied last, and for an open
-  tab the address of the page whose field has the menu.
+  tab the address of the page whose field has the menu, or which waits for a passkey, with what it asked.
 - **`unlimitedStorage`**: Keeps the browser from clearing the locked file when the disk is nearly full.
 - **`alarms`**: Locks the vault after the time that the person chose, forgets a sign-in after five minutes when nobody saved it, clears what was
   copied, and tries again to sync what was not sent.
@@ -46,7 +46,8 @@ Vault keeps a person's logins, cards and addresses in a locked file and fills th
 - **`tabHide`**: Does the same as `identity` in a browser that has no such window, in a hidden tab.
 - **`privacy`**, asked for later: Turns off the browser's own password saving when the person presses that in the setup.
 - **`*://*/*`**, all sites: People have logins on any site. Vault looks for fields for logins, cards and addresses in every page, shows its icon and a
-  menu at them, fills them in on a press and offers to save a login that was typed. Its button shows how many logins there are for the page in front.
+  menu at them, fills them in on a press and offers to save a login that was typed. It also offers to save and use passkeys where a website asks for one.
+  Its button shows how many logins there are for the page in front.
 
 ## Data
 
@@ -55,7 +56,7 @@ Tick these three, and nothing else:
 - **Personally identifiable information**: usernames, and the names, addresses, email addresses, phone numbers, and
   passport and licence numbers of identities.
 - **Financial and payment information**: cards.
-- **Authentication information**: passwords, verification codes, SSH keys, and passkeys that came with an import.
+- **Authentication information**: passwords, verification codes, passkeys and SSH keys.
 
 Also tick the three sentences below them:
 

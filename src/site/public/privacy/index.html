@@ -16,7 +16,7 @@
 
     <h2>On your device</h2>
     <ul>
-      <li>Your logins, cards, addresses and notes are in one file, locked with your main password. The last ten values of each field are in it too, such as earlier passwords. What you deleted is in it until you empty the trash, and the addresses of its websites also after that.</li>
+      <li>Your logins, passkeys, cards, addresses and notes are in one file, locked with your main password. The last ten values of each field are in it too, such as earlier passwords. What you deleted is in it until you empty the trash, and the addresses of its websites also after that.</li>
       <li>The main password is not kept anywhere, and nobody can reset it for you.</li>
       <li>While the vault is open, its key is in the memory of the browser. It goes when the vault locks. Unless you choose a time for that, the vault stays open until the browser closes, on this website until its tab does.</li>
       <li>If you switch on <b>Unlock with a passkey</b>, the key is also kept beside that file, locked so that only your passkey opens it. It goes when you switch that off. The passkey itself can stay with your browser or password manager until you delete it there.</li>
@@ -31,7 +31,8 @@
     <h2>On the pages you visit</h2>
     <ul>
       <li>The extension looks for fields for logins, cards and addresses on every page, so that it can show what fits there and fill it in when you press. It also reads the address of the page, to know which logins fit.</li>
-      <li>A website gets what you fill in, and can read nothing else of your vault. It can tell that Vault is there, how many suggestions it shows at a field, and whether it offers to save something.</li>
+      <li>Where a website makes or uses a passkey, Vault offers to do that in the place of your browser. It does it only when you press. The website then gets the public half of the passkey, and hears that Vault made it and whether your vault is at FKN too. The other half stays in the locked file.</li>
+      <li>A website gets what you fill in, and can read nothing else of your vault. It can tell that Vault is there, how many suggestions it shows at a field, whether it offers to save something, and whether it has a passkey for that website.</li>
       <li>What you type to sign in, or as a new password, waits in memory for up to five minutes, so that Vault can offer to save it. That is so even if you do not send it. It goes into the locked file only when you press <b>Save</b> or <b>Update</b>.</li>
       <li>The icons of websites beside your logins are those that your browser has already. No website is asked for one.</li>
       <li>Vault keeps no list of the pages you visit, and sends none of this anywhere.</li>

@@ -1,26 +1,27 @@
-No account at FKN is needed, except to try Sync.
+An account at FKN is needed only to try Sync.
 
 To try it
 1. Installing opens a tab. Press "Agree" and "Create a vault", type a main password of 12 or more characters twice, press "Create", then "Done".
 2. Sign in on a website where you have an account. Once it has let you in, a card at the top right says "Save login". Press "Save".
-3. Open that sign-in page again and press into its field. The menu under it shows the login. Press it, and Vault fills it in. The button of Vault in the toolbar has the same list.
+3. Open that sign-in page again and press into its field. The menu under it shows the login. Press it, and Vault fills it in. Vault's button in the toolbar has the same list.
 
-To try Sync as well, open "Settings", "Vault", "Sync", sign in to https://fkn.app, where an account is free, and press "Sync with" and the name of that account.
+To try Sync, open "Settings", "Vault", "Sync", sign in to https://fkn.app (an account is free), and press "Sync with" and the name of that account.
 
 What runs in web pages
 - page.js, on every page but ours, also in tabs that were open before: finds fields for logins, cards and addresses, and puts the icon and the frame below there. What was typed to sign in it hands to the background at Enter, at a press outside of the fields, and when the page goes.
-- inside.html, in a frame over the page: the menu under a field, and the card that offers to save. It is a page of the extension, so a website can read nothing in it. In Firefox a style hides other popovers of the page while the menu is open, so that nothing lies over it.
-- fill.js, in the tab in front, and in one where a sign-in waits to be saved: says which of these fields are there, and fills in the item or the made password that was pressed.
-- carry.js, only on https://vault.fkn.app/carry/, an empty page of ours. FKN answers websites, and of all extensions only its own, so this page carries the locked file between the extension and FKN. It opens without being seen, in Firefox in one hidden tab that stays, and in front only to sign in. FKN's library is a part of carry.js. All other code of FKN runs in a frame of that page, as a website, and reaches nothing of the extension.
+- passkeys.js, on https pages but ours and FKN's, in the world of the page: offers to make and use passkeys. The browser's own way goes on when the person wants that, or Vault has none.
+- inside.html, in a frame over the page: the menu under a field, and the card that offers to save, or asks about a passkey. It is a page of the extension, so no website can read it. In Firefox a style hides other popovers of the page while the menu is open.
+- fill.js, in the tab in front, and in one where a sign-in waits to be saved: says which of these fields are there, and fills in what was pressed.
+- carry.js, only on https://vault.fkn.app/carry/, an empty page of ours. FKN answers websites, and of all extensions only its own, so this page carries the locked file between the extension and FKN. It opens without being seen, in Firefox in one hidden tab that stays, and in front only to sign in. But for FKN's library, a part of carry.js, all of FKN's code runs in a frame of that page, as a website, and reaches nothing of the extension.
 
 Data
-- Nothing of the vault leaves the device until the person signs in to FKN for Sync. Then the locked file goes to their own account there. Only their main password opens it, not we and not FKN. So the manifest for Firefox says that no data is collected.
+- Nothing of the vault leaves the device until the person signs in to FKN for Sync. Then the locked file goes to their own account there. Only their main password opens it, not we and not FKN. So Firefox's manifest says that no data is collected.
 - Nothing is kept of what is typed in a private window.
-- The clipboard is read only to clear what Vault copied, if it is still there, and right after a copy, to see that it has arrived. Nothing of that is kept.
+- The clipboard is read only to clear what Vault copied, if it is still there, and right after a copy, to see that it arrived. None of that is kept.
 
 The code
 - https://github.com/horionsoftware/vault, MIT, in TypeScript, built by Vite. It is minified, not obfuscated.
-- To build it: "npm ci" and "npm run build", with the Node that .node-version names. The packages are then in build/chrome and build/firefox.
-- The libraries come unchanged from npm, in the versions of package-lock.json. The folder licenses in the package names them.
+- To build it: "npm ci" and "npm run build", with the Node of .node-version. That makes build/chrome and build/firefox.
+- The libraries come unchanged from npm, in the versions of package-lock.json. The folder licenses names them.
 - One of them, @fkn/lib, is FKN's library for websites, under a license of its own. It is only in carry.js.
 - One use of innerHTML is in Preact, for something that Vault does not use.
