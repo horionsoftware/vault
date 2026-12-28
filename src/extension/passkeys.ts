@@ -17,9 +17,9 @@ type Create = Extract<Asked, { create: object }>
 type Get = Extract<Asked, { get: object }>
 /**
  * A page that waits for a passkey, one for each tab. `passkey` is the name that the page has for it, `turn` that of the card, and `rpId` the website that
- * the passkey is for. `picked` is the id of one whose login wants the main password first.
+ * the passkey is for. `picked` is the id of one whose login wants the main password first. `isThere`: somebody wanted to save a second one.
  */
-type Waits = Where & { passkey: string, turn: string, href: string, rpId: string, picked?: string } & (Create | Get)
+type Waits = Where & { passkey: string, turn: string, href: string, rpId: string, picked?: string, isThere?: true } & (Create | Get)
 type Found = { item: Item, passkey: Passkey }
 
 /**
@@ -162,7 +162,10 @@ export const startPasskeys = (vault: Pick<Vault, 'key' | 'status' | 'set' | 'use
       inTurn(waits.tabId, async () => {
         if (!('create' in waits)) return false
         if ((await read(waits.tabId))?.turn !== waits.turn) return true
-        if ((await excluded(waits)).length) return 'there'
+        if ((await excluded(waits)).length) {
+          await write({ ...waits, isThere: true })
+          return 'there'
+        }
         const { rpId, origin, create } = waits
         const { passkey, answer } = await make({ ...create, rp: { ...create.rp, id: rpId } }, origin, (await vault.status()).shared)
         const field = { [`passkey ${passkey.credentialId}`]: passkey }
@@ -197,7 +200,8 @@ export const startPasskeys = (vault: Pick<Vault, 'key' | 'status' | 'set' | 'use
     },
     /** The person wants one of the browser. */
     leave: (waits: Waits) => end(waits, { native: true }),
-    decline: async (waits: Waits) => end(waits, { refused: (await excluded(waits)).length ? 'InvalidStateError' : 'NotAllowedError' }),
+    /** Whoever only closes the card tells the website nothing. After a press on `Save` it hears that they have one. */
+    decline: (waits: Waits) => end(waits, { refused: waits.isThere ? 'InvalidStateError' : 'NotAllowedError' }),
   }
 }
 export type Passkeys = ReturnType<typeof startPasskeys>

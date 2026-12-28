@@ -165,6 +165,11 @@ test('a website cannot find out which of its accounts has a passkey here', async
     expect(rows.map(({ replaces }) => replaces)).toEqual([!excludeCredentials.length])
   }
   expect(cards[1]).toEqual(cards[0])
+  // or by what it hears when somebody only closes the card
+  told.length = 0
+  await passkeys.decline(waits()!)
+  expect(answers()).toEqual([{ passkey: 'two', refused: 'NotAllowedError' }])
+  await passkeys.hear('two', create({ excludeCredentials: named(shop).allowCredentials }), where())
   told.length = 0
   expect(await passkeys.save(waits()!, { id: 'shop' })).toBe('there')
   expect([answers(), did]).toEqual([[], []])
