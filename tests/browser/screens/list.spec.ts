@@ -359,7 +359,7 @@ test('a wide window has the filters at its side and the item beside the list', a
   await press(page, 'Clear')
   await choose(page, 'Add', 'Card')
   await expect(title(page)).toHaveText('New card')
-  await expect(pick(page, 'Folder'), 'it goes where the person is').toHaveValue('Money')
+  await expect(pick(page, 'Folder').locator('option:checked'), 'it goes where the person is').toHaveText('Money')
   await press(page, 'Cancel')
   await open(page, 'Vault')
   await expect(now).toHaveText('Vault')

@@ -316,7 +316,7 @@ test('a browser writes nothing of an open vault to its disk but the locked file'
   const page = await context.newPage()
   await begin(page)
   await press(page, 'Import')
-  await give(page, 'logins.csv', 'url,username,password\nhttps://clinic.example,ada@mail.example,wide-Harbor-41!')
+  await give(page, 'logins.csv', 'url,username,password,folder\nhttps://clinic.example,ada@mail.example,wide-Harbor-41!,Fern-and-moss-77')
   await press(page, 'Import')
   await press(page, 'Done')
   await row(page, 'clinic.example ada@mail.example').click()
@@ -330,6 +330,7 @@ test('a browser writes nothing of an open vault to its disk but the locked file'
   const made = await page.locator('output').innerText()
   await press(page, 'Use this password')
   await expect(field(page, 'Password')).toHaveValue(made)
+  await expect(field(page, 'Folder').locator('option:checked'), 'and a folder in a list').toHaveText('Fern-and-moss-77')
   await context.close()
 
   const files = (await readdir(profile, { recursive: true, withFileTypes: true })).filter((one) => one.isFile())
@@ -338,5 +339,5 @@ test('a browser writes nothing of an open vault to its disk but the locked file'
   expect(has(`${baseURL}/#edit`), 'the address is there').toBe(true)
   // whoever has it can try sites and usernames against it
   const id = createHash('sha256').update('["https://clinic.example","ada@mail.example"]').digest('hex').slice(0, 16)
-  expect([id, 'clinic.example', 'ada@mail.example', 'wide-Harbor-41!', made, ...Object.values(typed)].filter(has)).toEqual([])
+  expect([id, 'clinic.example', 'ada@mail.example', 'wide-Harbor-41!', 'Fern-and-moss-77', made, ...Object.values(typed)].filter(has)).toEqual([])
 })

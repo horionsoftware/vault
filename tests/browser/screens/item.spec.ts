@@ -129,7 +129,7 @@ test('the number of a card says its brand, and the person has the last word', as
   await choose(page, 'Add', 'Card')
   for (const [number, brand] of [['4111', 'Visa'], ['2221 0000', 'Mastercard'], ['3782', 'American Express'], ['6011', 'Discover'], ['3530', 'JCB'], ['6200', 'UnionPay']] as const) {
     await fill(page, 'Number', number)
-    await expect(field(page, 'Brand'), number).toHaveValue(brand)
+    await expect(field(page, 'Brand').locator('option:checked'), number).toHaveText(brand)
   }
   await field(page, 'Brand').selectOption('Maestro')
   await fill(page, 'Item name', 'Card')
@@ -227,7 +227,7 @@ test('a star, and a folder that is made on the way', async ({ page }) => {
   await press(page, 'New folder')
   await fill(page, 'Name', 'Kitchen')
   await answer(page, 'Save')
-  await expect(pick(page, 'Folder')).toHaveValue('Kitchen')
+  await expect(pick(page, 'Folder').locator('option:checked')).toHaveText('Kitchen')
   await press(page, 'Save')
   await expect(page.locator('.head')).toHaveText('RecipeKitchen')
   await expect(page.getByRole('main').getByLabel('Favorite')).toBeVisible()

@@ -294,8 +294,9 @@ export const Pick = ({ label, value, set, from, beside, keyboard = false }: Omit
   const field = useKeyboard<HTMLSelectElement>(keyboard)
   return (
     <Box id={id} label={label} beside={beside}>
-      <select id={id} ref={field} value={value} onChange={({ currentTarget }) => set(currentTarget.value)}>
-        {from.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+      {/* a number stands for each: Firefox (159) writes the value of a list to the disk, to go on with it after a restart, such as the name of a folder */}
+      <select id={id} ref={field} value={from.findIndex(([one]) => one === value)} onChange={({ currentTarget }) => set(from[Number(currentTarget.value)]![0])}>
+        {from.map(([value, name], at) => <option key={value} value={at}>{name}</option>)}
       </select>
       <ChevronDown aria-hidden />
     </Box>
