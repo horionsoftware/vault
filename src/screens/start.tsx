@@ -183,12 +183,6 @@ export const Unlock = () => {
   /** FKN may know a newer main password, and answers only after a sign-in. */
   const [isAway, setAway] = useState(false)
 
-  const goOn = async () => {
-    await refresh()
-    // the list does it by itself, but the person may be at a login
-    if (status.shared) vault.sync().then(refresh, () => {})
-  }
-
   /** It may be a new one that this device has not heard of. */
   const askFkn = async () => {
     try {
@@ -210,16 +204,16 @@ export const Unlock = () => {
       setTimeout(async () => work.say(await askFkn()))
       return WORDS.password
     }
-    await goOn()
+    await refresh()
   }
   const connect = async () => {
     if (await signIn()) return askFkn()
   }
   const askPasskey = async () => {
-    if (await unlockWithPasskey(vault)) await goOn()
+    if (await unlockWithPasskey(vault)) await refresh()
   }
   const askPin = async (text: string) => {
-    if (await pin!.open(text)) return goOn()
+    if (await pin!.open(text)) return refresh()
     if ((await vault.status()).pin) return 'Wrong PIN'
     say('Too many wrong PINs')
     await refresh()
