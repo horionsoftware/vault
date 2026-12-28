@@ -173,6 +173,45 @@ test('another vault is looked at before both are put together', async ({ page })
   await expect(search(page), 'it is the other vault now, with its main password').toBeVisible()
 })
 
+test('what takes a while leaves somebody where they are by then', async ({ page }) => {
+  await stand(page, '/?tab')
+  await putOther(page, 'Bakery')
+  await page.evaluate(() => {
+    for (const slow of ['changePassword', 'check', 'join'] as const) {
+      const now = standIn.vault[slow] as (...given: unknown[]) => Promise<unknown>
+      Object.assign(standIn.vault, {
+        [slow]: async (...given: unknown[]) => {
+          while (location.hash !== '#generator') await new Promise((done) => setTimeout(done, 10))
+          return now(...given)
+        },
+      })
+    }
+    history.back = () => void standIn.calls.push(['back'])
+  })
+  const leave = () => open(page, 'Generator')
+
+  await open(page, 'Settings', 'Account security', 'Main password')
+  for (const label of ['Main password', 'Again']) await fill(page, label, 'a third main password')
+  await press(page, 'Save')
+  await leave()
+  await expect(toast(page)).toHaveText('Main password changed')
+  await open(page, 'Settings', 'Vault', 'Export')
+  await fill(page, 'Main password', 'a third main password')
+  await press(page, 'Export')
+  await Promise.all([page.waitForEvent('download'), leave()])
+  expect(await calls(page), 'not back to the form').toEqual([])
+
+  await open(page, 'Settings', 'Vault', 'Sync')
+  await press(page, 'Sign in to FKN')
+  await press(page, 'Open it')
+  await fill(page, 'Its main password', OTHER)
+  await press(page, 'Open')
+  await press(page, 'Put both together')
+  await leave()
+  await saysOfFkn(page, 'Synced')
+  await expect(title(page)).toHaveText('Generator')
+})
+
 test('another vault is replaced only after a second yes', async ({ page }) => {
   await stand(page, '/?tab')
   await putOther(page, 'Bakery')

@@ -254,7 +254,7 @@ export const Export = () => {
   const save = async () => {
     await vault.check(password)
     download(`vault-${today()}.json`, toBitwarden(await vault.list(), folders))
-    back('settings/vault')
+    back('settings/vault', 'export')
   }
   return (
     <Screen title="Export" back={() => back('settings/vault')}>
@@ -268,14 +268,13 @@ export const Export = () => {
 
 export const MainPassword = () => {
   const { host: { vault }, refresh, say } = useHere()
-  const up = () => back('settings/security')
   const save = async (password: string) => {
     await vault.changePassword(password)
     await refresh()
     say('Main password changed')
-    up()
+    back('settings/security', 'password')
   }
-  return <Screen title="Main password" back={up}><NewPassword button="Save" save={save} /></Screen>
+  return <Screen title="Main password" back={() => back('settings/security')}><NewPassword button="Save" save={save} /></Screen>
 }
 
 const isLogin = (fields: Fields) => !fields.kind

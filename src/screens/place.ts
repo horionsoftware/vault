@@ -29,5 +29,12 @@ export const move = (place: string, replace = false) => {
   dispatchEvent(new PopStateEvent('popstate'))
 }
 
-/** To the screen before, or to `parent` for somebody who came by the address itself. */
-export const back = (parent = '') => (history.state?.ours ? history.back() : move(parent, true))
+/**
+ * To the screen before, or to `parent` for somebody who came by the address itself. What takes a while says where it began (`from`): whoever is elsewhere
+ * by then stays there.
+ */
+export const back = (parent = '', from = placeNow()) => {
+  if (placeNow() !== from) return
+  if (history.state?.ours) history.back()
+  else move(parent, true)
+}

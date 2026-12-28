@@ -5,7 +5,7 @@ import { type Item, toItem } from '../vault/shown'
 import { number, useHere, whyOf, WORDS } from './here'
 import { lineOf } from './line'
 import { Ask, Field, Form, Screen, useAct, useWork } from './parts'
-import { back } from './place'
+import { back, placeNow } from './place'
 import { Go } from './settings'
 import { Remove } from './start'
 
@@ -121,7 +121,7 @@ export const Other = () => {
   }
   const done = async () => {
     await refresh()
-    go('', true)
+    if (placeNow() === 'other') go('', true)
   }
   const replace = () => ask((close) => (
     <Ask
