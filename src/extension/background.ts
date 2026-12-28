@@ -94,11 +94,11 @@ const asked = {
   setPin: pin.set,
   openWithPin: pin.open,
   lock,
-  /** Takes with it what was typed and is not saved yet, and the sites without offers, or the next vault on this device would show them. */
+  /** Takes with it what was typed and is not saved yet, and the websites that somebody named in the settings, or the next vault on this device would show them. */
   forget: async () => {
     await vault.forget()
     await chrome.storage.session.clear()
-    await settings.write({ never: [] })
+    await settings.write({ never: [], blocked: [] })
   },
   beside: fills.beside,
   fill: fills.fill,
@@ -196,6 +196,11 @@ chrome.contextMenus.onClicked.addListener(({ menuItemId }, tab) => void ready.th
 chrome.tabs.onActivated.addListener(() => void ready.then(count))
 chrome.tabs.onUpdated.addListener((_, { url, status }) => {
   if (url || status === 'complete') void ready.then(count)
+})
+// no address of a page is kept longer than its tab
+chrome.tabs.onRemoved.addListener((tabId) => {
+  void menu.drop(tabId)
+  void offers.drop(tabId)
 })
 chrome.storage.local.onChanged.addListener((change) => {
   if ('rightClick' in change) void showEntries()

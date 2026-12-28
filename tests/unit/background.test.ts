@@ -56,7 +56,7 @@ const startBrowser = () => {
     action: { setIcon: async () => {}, setBadgeBackgroundColor: async () => {}, setBadgeTextColor: async () => {}, setBadgeText: async () => {}, openPopup: async () => void did.push('popup') },
     commands: { onCommand: on('key') },
     contextMenus: { removeAll: async () => {}, create: ({ title }: { title?: string }) => void did.push(title), onClicked: on('click') },
-    tabs: { get: async () => ({ id: 7, url: 'https://shop.example/' }), query: async () => [], sendMessage: async (_: number, order: object) => void tell(order), onActivated: on('front'), onUpdated: on('page') },
+    tabs: { get: async () => ({ id: 7, url: 'https://shop.example/' }), query: async () => [], sendMessage: async (_: number, order: object) => void tell(order), onActivated: on('front'), onUpdated: on('page'), onRemoved: on('closed') },
     windows: { get: async () => ({ type: 'normal' }), getAll: async () => windows, onRemoved: on('window') },
     publicSuffix: { getDomain: (host: string) => host.split('.').slice(-2).join('.') },
   })
@@ -164,6 +164,16 @@ test('what is typed waits for five minutes, only with an address to save it for,
   expect(Math.round((alarms.get('typed 7')!.scheduledTime - Date.now()) / 60_000)).toBe(5)
   await heard.alarm!({ name: 'typed 7' })
   expect(Object.keys(storage.session.kept)).toEqual(['key'])
+})
+
+test('nothing of a page is kept once its tab is closed', async () => {
+  const { heard, storage, visit, type, waits } = browser
+  await visit('username')
+  type({ username: 'ada' })
+  await expect.poll(waits).toMatchObject({ alone: 'ada' })
+  expect(JSON.stringify(storage.session.kept)).toContain('https://shop.example/login')
+  heard.closed!(7)
+  await expect.poll(() => Object.keys(storage.session.kept)).toEqual(['key'])
 })
 
 test('a username that comes alone is for the password after it, and takes the place of none', async () => {
@@ -476,11 +486,11 @@ test('an edit that is not finished is locked with the vault, and opens with it',
 test('a vault that is taken off this device leaves nothing of the person, and the choices stay', async () => {
   const { storage, ask } = browser
   Object.assign(storage.session.kept, { draft: { id: 'one' }, 'typed 7': { password: 'secret' } })
-  Object.assign(storage.local.kept, { never: ['https://clinic.example'], lockAfter: 15 })
+  Object.assign(storage.local.kept, { never: ['https://clinic.example'], blocked: ['bank.example'], lockAfter: 15 })
   await ask('forget')
   expect(await ask('status')).toMatchObject({ value: { vault: false, open: false } })
   expect(Object.keys(storage.session.kept)).toEqual([])
-  expect(storage.local.kept).toEqual({ never: [], lockAfter: 15 })
+  expect(storage.local.kept).toEqual({ never: [], blocked: [], lockAfter: 15 })
 })
 
 test('every quarter of an hour it sends what waits, and asks FKN for nothing else', async () => {

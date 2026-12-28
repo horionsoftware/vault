@@ -81,6 +81,7 @@ export const startMenu = (vault: Pick<Vault, 'key' | 'status' | 'memory' | 'keep
     hear,
     read,
     show,
+    drop: (tabId: number) => chrome.storage.session.remove(nameOf(tabId)),
     turn: ({ tabId, documentId }: Where, token: string, isOpen: boolean) =>
       chrome.scripting[isOpen ? 'insertCSS' : 'removeCSS']({ target: { tabId, documentIds: [documentId] }, css: alone(token), origin: 'USER' }).catch(() => {}),
     pick: async (tab: chrome.tabs.Tab, field: Field, id: string) => {
