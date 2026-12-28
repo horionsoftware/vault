@@ -11,7 +11,7 @@ import type { Values } from '../../../../src/extension/page/fill'
 import type { Order } from '../../../../src/extension/page/page'
 import type { Seen } from '../../../../src/extension/page/tab'
 import type { Entry } from '../../../../src/vault/entry'
-import { openChromium } from '../chromium'
+import { openChromium, pressAt } from '../chromium'
 import { openFirefox } from '../firefox'
 import type { Given } from './background'
 
@@ -53,7 +53,7 @@ const chromium = async (build: string) => {
     go: (url) => expect(() => web.goto(url, { waitUntil: 'domcontentloaded' })).toPass(),
     press: async (x, y, host) => {
       const corner = host && (await (await frameOf(host).frameElement()).boundingBox())
-      return web.mouse.click(x + (corner ? corner.x : 0), y + (corner ? corner.y : 0))
+      return pressAt(web, x + (corner ? corner.x : 0), y + (corner ? corner.y : 0))
     },
     touch: (x, y) => web.touchscreen.tap(x, y),
     key: (key) => web.keyboard.press(key),

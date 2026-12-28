@@ -8,7 +8,7 @@ import { resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 
 import { standInPasskey, type Touch } from '../../hands'
-import { openChromium } from '../chromium'
+import { openChromium, pressAt } from '../chromium'
 import { openFirefox } from '../firefox'
 
 type Evaluate = (expression: string) => Promise<any>
@@ -102,7 +102,7 @@ const chromium = async (isAllowed: boolean): Promise<Browser> => {
         documents: () => documents(page),
         // again when it was cut off by a form on its way
         go: (url) => expect(() => page.goto(url)).toPass(),
-        press: (x, y) => page.mouse.click(x, y),
+        press: (x, y) => pressAt(page, x, y),
         type: async (text) => {
           for (const key of text) await page.keyboard.press(KEYS_OF[key] ?? key)
         },

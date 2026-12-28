@@ -1,8 +1,15 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { setTimeout } from 'node:timers/promises'
 
 import { chromium, type Page } from '@playwright/test'
+
+/**
+ * A press closes our menu, and Chromium (159) may never say that it came to a frame that is gone since then. So this waits only a moment, and the tests look
+ * at what came of it.
+ */
+export const pressAt = (page: Page, x: number, y: number) => Promise.race([page.mouse.click(x, y), setTimeout(2000)])
 
 /** The built extension in a fresh Chromium profile. */
 export const openChromium = async ({ build = 'build/chrome', args = [] as string[] } = {}) => {
