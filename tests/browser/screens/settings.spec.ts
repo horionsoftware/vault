@@ -30,7 +30,7 @@ const EXTENSION: Choices = {
     'Clear the clipboard': ['clear', { 'After 10 seconds': 10, 'After 20 seconds': 20, 'After 30 seconds': 30, 'After 1 minute': 60, 'After 2 minutes': 120, 'After 5 minutes': 300, Never: 0 }],
     'Default match detection': ['rule', RULE],
   },
-  Notifications: { 'Ask to save a new login': ['offers'], 'Ask to update a login': ['updates'] },
+  Notifications: { 'Ask to save a new login': ['offers'], 'Ask to update a login': ['updates'], 'Ask to save and use passkeys': ['passkeys'] },
   Appearance: { Theme: ['theme', THEME], 'Website icons': ['icons'], 'Number of suggestions on the button': ['count'] },
 }
 const WEBSITE: Choices = {

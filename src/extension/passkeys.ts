@@ -98,8 +98,9 @@ export const startPasskeys = (vault: Pick<Vault, 'key' | 'status' | 'set' | 'use
       const waits: Waits = { ...where, ...asked, passkey, rpId, turn: newId() }
       const isQuiet = 'get' in waits && waits.isQuiet
       if ('create' in waits) {
-        const { pubKeyCredParams: kinds } = waits.create
-        if (kinds.length && !kinds.some(({ alg }) => alg === ALGORITHM)) return { native: true }
+        const { pubKeyCredParams: kinds, user } = waits.create
+        // a name of 1 to 64 bytes, or the browser says what is wrong with it
+        if ((kinds.length && !kinds.some(({ alg }) => alg === ALGORITHM)) || !/^.{1,86}$/.test(user.id)) return { native: true }
       } else if (!isQuiet && vault.key() && !(await fitting(waits)).length) return { native: true }
       if (before) await end(before, { refused: 'AbortError' })
       await write(waits)

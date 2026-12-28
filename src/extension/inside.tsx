@@ -125,12 +125,12 @@ const Paper = ({ title, close, children }: { title: string, close: () => unknown
   )
 }
 
-/** Saves something new, in a folder where there are some. */
-const Save = ({ name = 'Save', folders, save }: { name?: string, folders: string[], save: (folder: string) => unknown }) => {
+/** Saves something new, in a folder where there are some. `isOther`: it could go into a login that is there. */
+const Save = ({ isOther, folders, save }: { isOther?: boolean, folders: string[], save: (folder: string) => unknown }) => {
   const [folder, setFolder] = useState('')
   return (
     <footer>
-      <button type="button" class="main" onClick={() => void save(folder)}>{name}</button>
+      <button type="button" class={isOther ? undefined : 'main'} onClick={() => void save(folder)}>{isOther ? 'Save as new login' : 'Save'}</button>
       {folders.length > 0 && <Pick label="Folder" value={folder} set={setFolder} from={[['', 'No folder'], ...folders.map((name) => [name, name] as const)]} />}
     </footer>
   )
@@ -188,7 +188,7 @@ const Asks = ({ question: { isNew, isShut, isThere, rows, login, folders }, icon
           {login && !rows.length && <li><div class="row">{face(login)}</div></li>}
         </ul>
       )}
-      {login && <Save name={rows.length ? 'Save as new login' : 'Save'} folders={folders} save={(folder) => save({ folder })} />}
+      {login && <Save isOther={!!rows.length} folders={folders} save={(folder) => save({ folder })} />}
       {said && <p class="refusal" role="alert">{said}</p>}
       <footer><button type="button" class="quiet" onClick={() => void ask.answer('leave')}>Use your device or hardware key</button></footer>
     </Paper>

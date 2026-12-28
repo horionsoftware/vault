@@ -41,7 +41,7 @@ const startBrowser = () => {
   const told: unknown[] = []
   const did: unknown[] = []
   // a background of the test before may still take its card away
-  const tell = (order: object) => (JSON.stringify(order) === '{"card":null}' && !told.length) || told.push(order)
+  const tell = (order: { card?: string | null }) => (order.card === null && !told.length) || told.push(order)
   vi.stubGlobal('location', { origin: 'chrome-extension://vault' })
   vi.stubGlobal('chrome', {
     storage: { ...storage, local: { ...storage.local, onChanged: on('choice') } },
@@ -70,7 +70,10 @@ const startBrowser = () => {
   /** Somebody is in such a field there. */
   const visit = (field: string, isNew = false, origin = 'https://shop.example') =>
     heard.message!({ field, isNew, ...(field === 'username' && { part: 'email' }) }, { origin, url: `${origin}/login`, tab, frameId: 0, documentId: 'first' }) as Promise<{ token: string, opens: boolean, isShut: boolean } | undefined>
-  return { heard, storage, alarms, windows, told, did, tab, ask, inside, visit, type, waits: () => storage.session.kept['typed 7'], isOpen: async () => (await ask('status')).value.open }
+  /** What a page of that tab wants, or one of its frames. */
+  const passkey = (asked: object, frameId = 0) =>
+    heard.message!({ passkey: 'one', asked }, { origin: 'https://shop.example', url: 'https://shop.example/login', tab, frameId, documentId: 'first' }) as Promise<object | undefined>
+  return { heard, storage, alarms, windows, told, did, tab, ask, inside, visit, type, passkey, waits: () => storage.session.kept['typed 7'], isOpen: async () => (await ask('status')).value.open }
 }
 
 const startBackground = () => {
@@ -172,13 +175,34 @@ test('what is typed waits for five minutes, only with an address to save it for,
 })
 
 test('nothing of a page is kept once its tab is closed', async () => {
-  const { heard, storage, visit, type, waits } = browser
+  const { heard, storage, visit, type, waits, passkey } = browser
   await visit('username')
   type({ username: 'ada' })
   await expect.poll(waits).toMatchObject({ alone: 'ada' })
   expect(JSON.stringify(storage.session.kept)).toContain('https://shop.example/login')
+  expect(await passkey({ get: { challenge: 'b25l' }, isQuiet: true })).toBeUndefined()
+  expect(storage.session.kept).toMatchObject({ 'passkey 7': { href: 'https://shop.example/login' } })
   heard.closed!(7)
   await expect.poll(() => Object.keys(storage.session.kept)).toEqual(['key'])
+})
+
+test('a page makes and uses passkeys, and its frames leave that to the browser', async () => {
+  const { ask, inside, passkey, storage, told } = browser
+  const create = { challenge: 'b25l', rp: { name: 'The shop' }, user: { id: 'Nw', name: 'ada', displayName: 'Ada' }, pubKeyCredParams: [] }
+  expect(await passkey({ has: true })).toEqual({ has: true })
+  for (const asked of [{ has: true }, { create }, { get: { challenge: 'b25l' }, isQuiet: true }]) expect(await passkey(asked, 3)).toEqual({ native: true })
+  expect(await passkey({ create })).toBeUndefined()
+  const { turn } = storage.session.kept['passkey 7'] as { turn: string }
+  await expect.poll(() => told).toContainEqual({ card: turn, isAsked: true })
+  expect(await inside('another', 'look')).toBeUndefined()
+  expect(await inside('another', 'answer', 'save')).toBeUndefined()
+  expect(await inside(turn, 'look')).toMatchObject({ question: { isNew: true, isShut: false, login: { name: 'The shop', detail: 'ada' } } })
+  expect(await inside(turn, 'answer', 'save')).toBe(true)
+  expect(told).toContainEqual({ passkey: 'one', answer: expect.objectContaining({ type: 'public-key' }) })
+  expect((await ask('list')).value).toMatchObject([{ fields: { name: 'The shop', username: 'ada' } }])
+
+  await ask('forget')
+  expect(await passkey({ has: true }), 'nor without a vault').toEqual({ native: true })
 })
 
 test('a username that comes alone is for the password after it, and takes the place of none', async () => {
