@@ -26,14 +26,14 @@ const PLACE = 'site https://clinic.example'
 
 test('of an erased item only stamps stay, also in a file from before, and nobody brings it back', () => {
   const had = set(set({}, { one: { name: 'Clinic', [PLACE]: true } }, 'a', 10), { one: { deleted: true } }, 'b', 20)
-  const gone = { one: { erased: [[20, 'b'], [10, 'a']] } }
+  const gone: Items = { one: { erased: [[20, 'b'], [10, 'a']] } }
   expect(erase(had, 'one')).toEqual(gone)
   expect(merge(erase(had, 'one'), had), 'a device that had not heard of it').toEqual(gone)
   // until 28 December 2026 the names stayed, each with its stamps
   const before: Items = { one: { name: [[10, 'a']], [PLACE]: [[10, 'a']], deleted: [[20, 'b']] } }
   expect(merge(before, {})).toEqual(gone)
   expect(merge(had, before)).toEqual(gone)
-  expect(erase(gone as Items, 'one')).toEqual(gone)
+  expect(erase(gone, 'one')).toEqual(gone)
 })
 
 test('what was erased comes back from a file, but not from a copy that is older than all that whoever erased it still had', () => {

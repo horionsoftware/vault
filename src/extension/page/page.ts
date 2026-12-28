@@ -1,15 +1,22 @@
 import './once'
 
 import { formWith, isField, kinds } from './fields'
-import { attend, hear, touched } from './layer'
+import { attend, away, hear, touched } from './layer'
 import { type Asked, isControl, read } from './parts'
 import { type Answer, type Asked as Passkey, WAY } from './way'
 
 /**
- * What a page tells the background: a field that somebody is in, with the `part` of an identity that can go into it, that the menu with a token opened or
- * closed, that they want the popup, what they typed to sign in, or a passkey that the page itself wants, by a name. The site is `sender.origin`.
+ * What a page tells the background: a field that somebody is in, with the `part` of an identity that can go into it, that the page with that field is `left`,
+ * that the menu with a token opened or closed, that they want the popup, what they typed to sign in, or a passkey that the page itself wants, by a name. The
+ * site is `sender.origin`.
  */
-export type Message = { field: Asked, isNew: boolean, part?: string } | { menu: string, isOpen: boolean } | { open: true } | { typed: Typed } | { passkey: string, asked: Passkey }
+export type Message =
+  | { field: Asked, isNew: boolean, part?: string }
+  | { left: string }
+  | { menu: string, isOpen: boolean }
+  | { open: true }
+  | { typed: Typed }
+  | { passkey: string, asked: Passkey }
 export type Typed = { username?: string, password?: string, newPassword?: string }
 /** What may show at that field: the icon, and the menu, which `opens` by itself or after a press. `token` is for the frame with the menu. */
 export type Shows = { token: string, opens: boolean, isShut: boolean }
@@ -59,6 +66,10 @@ const send = () => {
 }
 
 window.addEventListener('focusin', onFocus, true)
+/** A page that comes back as it was still has the keyboard in its field, and nothing says so again. */
+let last: HTMLInputElement | undefined
+window.addEventListener('pagehide', () => (last = away()))
+window.addEventListener('pageshow', () => last?.matches(':focus') && void getReady(last))
 window.addEventListener('input', (event) => {
   const [field] = event.composedPath()
   // a page can say this too, of what it put there itself

@@ -80,6 +80,27 @@ inBoth((rig, name) => {
     await expect.poll(async () => (await names())[1]).toEqual(['Three', 'Two', 'One'])
   })
 
+  test('the address of a page is forgotten with the page, and whoever comes back to it finds the icon again', async () => {
+    const { inside, set, visit } = rig()
+    // Chromium keeps no page as it was while a frame of an extension is in it
+    await set({ menu: 'icon' })
+    const page = await visit(form)
+    await page.press('[name=email]')
+    await expect.poll(page.came).toBe(1)
+    const kept = () => inside(`chrome.storage.session.get().then((all) => Object.keys(all).filter((name) => name.startsWith('field ')))`)
+    expect(await kept()).toHaveLength(1)
+    await page.evaluate(`void (wasHere = true, setTimeout(() => (location.href = ${JSON.stringify(page.address('<p>Next</p>'))})))`)
+    await expect.poll(page.text).toContain('Next')
+    await expect.poll(kept).toEqual([])
+    await page.evaluate('void setTimeout(() => history.back())')
+    await expect.poll(page.text).toContain('Sign in')
+    // Firefox loads it again in this test, and then nobody is in a field of it
+    if (name === 'firefox') await page.press('[name=email]')
+    else expect(await page.evaluate('wasHere')).toBe(true)
+    await expect.poll(page.came).toBe(name === 'firefox' ? 1 : 2)
+    await expect.poll(kept).toHaveLength(1)
+  })
+
   test('an item that asks for the main password goes on in the popup, and is filled in after it', async () => {
     const { popup, visit } = rig()
     await saveFor('Safe', { reprompt: true })

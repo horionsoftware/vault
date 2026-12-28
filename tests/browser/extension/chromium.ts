@@ -18,6 +18,8 @@ export const openChromium = async ({ build = 'build/chrome', args = [] as string
   const context = await chromium.launchPersistentContext(profile, {
     channel: 'chromium',
     hasTouch: true,
+    // a page can come back as it was, as it does in the browser of a person
+    ignoreDefaultArgs: ['--disable-back-forward-cache'],
     args: ['--mute-audio', `--disable-extensions-except=${extension}`, `--load-extension=${extension}`, ...args],
   })
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')

@@ -36,6 +36,8 @@ const alone = (token: string) =>
 
 export const toRow = ({ id, name, detail, entry: { type, sites } }: Item): Row => ({ id, type, name, detail, website: sites.find(({ address, rule }) => rule !== 'pattern' && /^https?:/.test(address))?.address })
 
+const drop = (tabId: number) => chrome.storage.session.remove(nameOf(tabId))
+
 /** The background's half of the menu in a page. The other one is a frame of the extension in there, and `token` says which field it belongs to. */
 export const startMenu = (vault: Pick<Vault, 'key' | 'status' | 'memory' | 'keepMade'>, fills: Fills, passkeys: Pick<Passkeys, 'beside'>) => {
   const read = async (tabId: number, token: string) => {
@@ -86,7 +88,9 @@ export const startMenu = (vault: Pick<Vault, 'key' | 'status' | 'memory' | 'keep
     hear,
     read,
     show,
-    drop: (tabId: number) => chrome.storage.session.remove(nameOf(tabId)),
+    drop,
+    /** The page with this field is gone. Another one of the tab can have a field by now. */
+    leave: async (tabId: number, token: string) => void ((await read(tabId, token)) && (await drop(tabId))),
     turn: ({ tabId, documentId }: Where, token: string, isOpen: boolean) =>
       chrome.scripting[isOpen ? 'insertCSS' : 'removeCSS']({ target: { tabId, documentIds: [documentId] }, css: alone(token), origin: 'USER' }).catch(() => {}),
     pick: async (tab: chrome.tabs.Tab, field: Field, id: string) => {

@@ -165,8 +165,20 @@ const follow = () => {
   turn = requestAnimationFrame(follow)
 }
 
+/** The last field of this page that the background knows of. */
+let known: string | undefined
+/** The page goes, and the background forgets the address that it has with that field. Answers the one that somebody is in. */
+export const away = () => {
+  const field = now?.field
+  if (known) void chrome.runtime.sendMessage<Message>({ left: known })
+  known = undefined
+  leave()
+  return field
+}
+
 /** Shows what the background allows for a field that somebody is in. */
 export const attend = (field: HTMLInputElement, shows: Shows) => {
+  known = shows.token
   if (!field.matches(':focus')) return
   leave()
   now = { field, shows, icon: makeIcon(shows), height: 0, moved: 0, isLit: false }

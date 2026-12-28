@@ -202,6 +202,7 @@ chrome.runtime.onMessage.addListener((message: Call | Message, { origin, tab, fr
   if (!origin?.startsWith('http')) return undefined
   const where = { tabId: tab!.id!, documentId: documentId!, origin, href: url?.startsWith(origin) ? url : origin }
   if ('open' in message) void openPopup(tab!).catch(() => {})
+  if ('left' in message) void menu.leave(where.tabId, message.left)
   if ('menu' in message) void menu.turn(where, message.menu, message.isOpen)
   if ('field' in message) {
     return ready.then(lockIfLate).then(() => menu.hear({ kind: message.field, isNew: message.isNew, part: message.part }, where)).catch(() => undefined)
