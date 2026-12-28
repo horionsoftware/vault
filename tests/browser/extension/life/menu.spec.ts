@@ -22,7 +22,7 @@ const drawnIn = (page: Page) =>
     return [...(chrome.dom?.openOrClosedShadowRoot(host) ?? host.openOrClosedShadowRoot).querySelectorAll('path')].map((path) => path.getAttribute('d'))
   }`).catch(() => [])
 
-inBoth((rig) => {
+inBoth((rig, name) => {
   test.beforeEach(async () => {
     await rig().ask('create', PASSWORD)
   })
@@ -112,6 +112,22 @@ inBoth((rig) => {
     await expect.poll(popup.isOpen).toBe(false)
     await expect.poll(() => namesIn(page)).toEqual(['One'])
     expect(await drawnIn(page)).toEqual(MARK.map(([path]) => path))
+  })
+
+  if (name === 'firefox') test('while Firefox asks something itself the popup is a window of its own', async () => {
+    const { ask, inWindow, popup, visit } = rig()
+    await saveFor('One')
+    await ask('lock')
+    const page = await visit(form)
+    await inWindow!(`void PopupNotifications.show(gBrowser.selectedBrowser, 'question', 'Really?', null, { label: 'Yes', accessKey: 'y', callback() {} }, null, { persistent: true })`)
+    await expect.poll(() => inWindow!(`document.getElementById('notification-popup').state`)).toBe('open')
+    await page.press('[name=email]')
+    await page.frame.press('Unlock Vault')
+    const small = await popup.findWindow()
+    await expect.poll(small.text).toContain('Unlock')
+    await small.type('Main password', PASSWORD)
+    await small.press('Unlock')
+    await expect.poll(() => namesIn(page)).toEqual(['One'])
   })
 
   test('where nothing is saved for the website it says so, and begins a login for it', async () => {

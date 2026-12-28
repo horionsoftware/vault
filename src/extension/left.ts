@@ -15,11 +15,14 @@ export const left = {
   write: (left: Left) => chrome.storage.session.set({ left: { ...left, at: Date.now() } }),
 }
 
-/** Opens the popup, at a `place` or where it was left. A window that a website opened for itself has no button of ours, so there the popup is a window as well. */
+/**
+ * Opens the popup, at a `place` or where it was left. A window that a website opened for itself has no button of ours, so there the popup is a window as well.
+ * So it is where the browser opens none, such as Firefox while a question of its own is open.
+ */
 export const openPopup = async ({ id, windowId }: chrome.tabs.Tab, place?: string) => {
   if (place !== undefined) await left.write({ place })
   const { type } = await chrome.windows.get(windowId)
-  await (type === 'normal' ? chrome.action.openPopup({ windowId }) : openWindow(id))
+  await (type === 'normal' ? chrome.action.openPopup({ windowId }).catch(() => openWindow(id)) : openWindow(id))
 }
 export const openWindow = (tabId?: number, stays = false) => chrome.windows.create({ type: 'popup', url: `popup.html?${tabId}${stays ? '&stays' : ''}`, width: 480, height: 640 })
 /** Opens the form of a new item in the popup, with what is known of it. */
