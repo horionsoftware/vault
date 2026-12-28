@@ -330,8 +330,8 @@ const start = async (name: 'chrome' | 'firefox', isAllowed: boolean) => {
       ...screen(inPopup),
       evaluate: inPopup,
       isOpen: (): Promise<boolean> => inPopup('!!view').catch(() => false),
-      /** As the button in the toolbar opens it. */
-      open: () => inside('chrome.action.openPopup()'),
+      /** As the button in the toolbar opens it. Now and then Chromium (159) has no active window for a moment, and then opens none. */
+      open: () => expect(() => inside('chrome.action.openPopup()')).toPass({ timeout: 5000 }),
       close: () => inPopup('void view.setTimeout(() => view.close())').catch(() => {}),
       /** The popup as a window of its own, once it is there. */
       findWindow: async () => {
