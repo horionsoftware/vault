@@ -1,6 +1,8 @@
 import { settings } from './settings'
 
-const nameOf = async (text: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).toHex()
+/** A field gives back plain line breaks, whatever was put into it. */
+const nameOf = async (text: string) =>
+  new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text.replace(/\r\n?/g, '\n')))).toHex()
 
 /** For a part of the extension that has a document. The newer way (`navigator.clipboard`) wants a window with the keyboard. */
 export const use = (work: 'copy' | 'paste', text = '') => {

@@ -17,7 +17,7 @@ const startChrome = () => {
       else {
         now.there = onTheWay ?? now.there
         onTheWay = undefined
-        field.value = now.there
+        field.value = now.there.replace(/\r\n?/g, '\n') // as a text area does it
       }
       return true
     },
@@ -46,6 +46,13 @@ beforeEach(() => void (clipboard = startChrome()))
 test('what is copied is in the clipboard before the document for it is closed, and so is its end', async () => {
   await copy('123456')
   expect(clipboard.there).toBe('123456')
+  await clear()
+  expect(clipboard.there).toBe(' ')
+})
+
+test('so is the end of a text from Windows, with other line breaks', async () => {
+  await copy('one\r\ntwo')
+  expect(clipboard.there).toBe('one\r\ntwo')
   await clear()
   expect(clipboard.there).toBe(' ')
 })
