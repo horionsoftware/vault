@@ -261,7 +261,7 @@ const HANDS = `({
   },
   type(label, text) {
     const field = this.field(label)
-    field.value = text
+    field.value = [...(field.options ?? [])].find((one) => one.text === text)?.value ?? text
     for (const name of ['input', 'change']) field.dispatchEvent(new view.Event(name, { bubbles: true }))
   },
 })`

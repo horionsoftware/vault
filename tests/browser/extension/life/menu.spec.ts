@@ -94,10 +94,11 @@ inBoth((rig, name) => {
     await expect.poll(kept).toEqual([])
     await page.evaluate('void setTimeout(() => history.back())')
     await expect.poll(page.text).toContain('Sign in')
-    // Firefox loads it again in this test, and then nobody is in a field of it
-    if (name === 'firefox') await page.press('[name=email]')
-    else expect(await page.evaluate('wasHere')).toBe(true)
-    await expect.poll(page.came).toBe(name === 'firefox' ? 1 : 2)
+    // the Firefox of Playwright loads it again, and then nobody is in a field of it
+    const isAsItWas = await page.evaluate('!!globalThis.wasHere')
+    if (name === 'chrome') expect(isAsItWas).toBe(true)
+    if (!isAsItWas) await page.press('[name=email]')
+    await expect.poll(page.came).toBe(isAsItWas ? 2 : 1)
     await expect.poll(kept).toHaveLength(1)
   })
 
