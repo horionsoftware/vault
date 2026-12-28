@@ -147,6 +147,31 @@ test('what a website has in hardware keys alone is for the browser, and of the r
   }
 })
 
+test('a website cannot find out which of its accounts has a passkey here', async () => {
+  const shop = await passkeyFor('login.shop.example', '7')
+  items = { shop: loginWith(shop) }
+  const passkeys = start()
+  // by the menu at a field, whose height it sees
+  for (const one of [shop, await passkeyFor('login.shop.example', 'eve')]) {
+    await passkeys.hear('one', get(named(one), true), where())
+    expect((await passkeys.beside(where())).map(({ id }) => id)).toEqual(['shop'])
+  }
+  // by the card, when it wants no second one
+  const cards = []
+  for (const excludeCredentials of [[], named(shop).allowCredentials]) {
+    await passkeys.hear('two', create({ excludeCredentials }), where())
+    const { rows, ...others } = await passkeys.show(waits()!)
+    cards.push({ rows: rows.map((row) => ({ ...row, replaces: undefined })), ...others, login: { ...others.login, id: '' } })
+    expect(rows.map(({ replaces }) => replaces)).toEqual([!excludeCredentials.length])
+  }
+  expect(cards[1]).toEqual(cards[0])
+  told.length = 0
+  expect(await passkeys.save(waits()!, { id: 'shop' })).toBe('there')
+  expect([answers(), did]).toEqual([[], []])
+  await passkeys.decline(waits()!)
+  expect(answers()).toEqual([{ passkey: 'two', refused: 'InvalidStateError' }])
+})
+
 test('Vault signs in in a private window, and makes nothing there', async () => {
   const passkeys = start()
   for (const asked of [create(), { has: true } as const]) expect(await passkeys.hear('one', asked, where(), true)).toEqual({ native: true })

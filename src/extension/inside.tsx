@@ -114,14 +114,14 @@ const List = ({ menu: { isShut, rows, made, makes }, icons, again }: { menu: Men
   )
 }
 
-const Paper = ({ title, close, children }: { title: string, close: () => unknown, children: ComponentChildren }) => {
+const Paper = ({ title, look = '', close, children }: { title: string, look?: string, close: () => unknown, children: ComponentChildren }) => {
   useEffect(() => {
     const hear = ({ key }: KeyboardEvent) => key === 'Escape' && void close()
     addEventListener('keydown', hear)
     return () => removeEventListener('keydown', hear)
   })
   return (
-    <section class="offer" aria-label={title}>
+    <section class={`offer ${look}`} aria-label={title}>
       <header><Logo /><h1>{title}</h1><Press icon={X} label="Close" onClick={() => void close()} /></header>
       {children}
     </section>
@@ -170,14 +170,16 @@ const Offer = ({ card, icons }: { card: Card, icons: boolean }) => {
 }
 
 /** What a website asks: a place for a new passkey, or one to sign in with. */
-const Asks = ({ question: { isNew, isShut, isThere, rows, login, folders }, icons }: { question: Question, icons: boolean }) => {
+const Asks = ({ question: { isNew, isShut, rows, login, folders }, icons }: { question: Question, icons: boolean }) => {
   const [said, say] = useState<string>()
-  const save = async (given: { id?: string, folder?: string }) => void ((await ask.answer('save', given).catch(() => false)) || say('Not saved'))
+  const save = async (given: { id?: string, folder?: string }) => {
+    const done = await ask.answer('save', given).catch(() => false)
+    if (done !== true) say(done ? 'You already have a passkey for this account' : 'Not saved')
+  }
   const face = (row: Row) => <><span class="kind"><Face row={row} icons={icons} /></span><Words {...row} /></>
   const isNone = !isNew && !isShut && !rows.length
   return (
-    <Paper title={isNew ? 'Save passkey' : 'Log in with passkey?'} close={() => ask.answer('decline')}>
-      {isThere && <p class="nothing">You already have a passkey for this account</p>}
+    <Paper title={isNew ? 'Save passkey' : 'Log in with passkey?'} look={isNew ? '' : 'steady'} close={() => ask.answer('decline')}>
       {isNone && <p class="nothing">No passkey for this website</p>}
       {login?.detail && rows.length > 0 && <p class="nothing">For {login.detail}</p>}
       {isShut ? <div class="done"><button type="button" class="main" onClick={() => void ask.unlock()}>Unlock Vault</button></div> : !isNone && (

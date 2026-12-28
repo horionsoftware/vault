@@ -14,7 +14,7 @@ html { min-height: 100%; overflow-y: auto; border-radius: 12px; background: var(
 .nothing + .rows { border-top: 1px solid var(--line) }
 .kind > .clock { margin-inline: -.125rem }
 
-.offer > header { height: 3.25rem; padding-inline: .875rem .5rem }
+.offer > header { height: 3.25rem; padding-inline: .875rem .5rem; background: var(--raised) }
 .offer > header > .logo { flex: none; width: 1.5rem; height: 1.5rem }
 .offer > header > h1 { font-size: 1.143em; font-weight: 600 }
 .offer > .rows { max-height: 15rem; padding: .75rem .75rem 0; overflow-y: auto; background: var(--fill) }
@@ -29,6 +29,11 @@ html { min-height: 100%; overflow-y: auto; border-radius: 12px; background: var(
 .offer > footer > .quiet { margin-inline-start: -.375rem }
 .offer > .nothing { padding-bottom: 0; background: var(--fill); color: inherit }
 .offer > .nothing + .rows { border: 0 }
+/* a website sees how high the card is, and could ask for each of its accounts: so it is as high with passkeys as without */
+.steady { display: flex; flex-direction: column; height: 15.75rem; background: var(--fill) }
+.steady > * { flex: none }
+.steady > .rows { flex: 0 1 auto; max-height: none }
+.steady > :last-child { margin-top: auto }
 .done { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .75rem .875rem; background: var(--fill) }
 .done > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .offer > .refusal { padding: 0 .875rem .75rem; background: var(--fill) }

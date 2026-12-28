@@ -190,19 +190,44 @@ inBoth((rig, name) => {
     await expect.poll(page.outcome).toMatchObject({ id: all[2].id, user: '8' })
   })
 
-  test('a website that wants no second one hears that there is one, and gets only one that it names', async () => {
+  test('a website gets one that it names, and cannot see before a press which of its accounts has one', async () => {
     const page = await open()
     const { id } = await page.answer('#make', 'Save')
     const named = (of: string, id: string) => page.evaluate(`void (more = { ${of}: [{ type: 'public-key', id: Uint8Array.fromBase64('${id}', { alphabet: 'base64url' }) }] })`)
     await named('excludeCredentials', id)
     await page.press('#make')
+    await page.frame.press('Save', 'The shop')
     await expect.poll(page.frame.text).toContain('You already have a passkey for this account')
-    expect(await page.frame.text()).toContain('ada')
     await page.frame.press('Close')
     await expect.poll(page.outcome).toBe('InvalidStateError')
     expect(await list()).toHaveLength(1)
     await named('allowCredentials', id)
     expect(await page.answer('#use', 'The shop')).toMatchObject({ id })
+
+    const heights: Record<string, number[]> = { allowCredentials: [], excludeCredentials: [], field: [] }
+    for (const one of [id, 'AAAA']) {
+      for (const [of, button, title] of [['allowCredentials', '#use', 'Log in'], ['excludeCredentials', '#make', 'Save passkey']] as const) {
+        await named(of, one)
+        await page.press(button)
+        await expect.poll(page.frame.text).toContain(title)
+        await expect.poll(page.frame.isOpen).toBe(true)
+        heights[of]!.push(await page.frame.height())
+        await page.frame.press('Close')
+        await expect.poll(page.frame.isOpen).toBe(false)
+      }
+      await named('allowCredentials', one)
+      await page.evaluate(`void signIn({ mediation: 'conditional' })`)
+      await expect.poll(waiting).toHaveLength(1)
+      await page.press('[name=email]')
+      await expect.poll(page.frame.text).toContain('ada')
+      await expect.poll(page.frame.isOpen).toBe(true)
+      heights.field!.push(await page.frame.height())
+      await page.evaluate('stop.abort()')
+      await expect.poll(waiting).toEqual([])
+      await page.press('h1')
+      await expect.poll(page.frame.isOpen).toBe(false)
+    }
+    for (const [where, [has, hasNot]] of Object.entries(heights)) expect([has! > 40, hasNot], where).toEqual([true, has])
   })
 
   test('a locked vault is opened first, and a login that wants the main password goes on in the popup', async () => {

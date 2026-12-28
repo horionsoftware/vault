@@ -405,6 +405,11 @@ const start = async (name: 'chrome' | 'firefox', isAllowed: boolean) => {
             evaluate,
             /** It is there, and takes a press. Also in a frame of the page. */
             isOpen: async () => (await Promise.all((await tab.documents()).map(({ evaluate }) => evaluate(CORNER).catch(() => {})))).some(Boolean),
+            /** How high it is, as any page can find out. */
+            height: (): Promise<number> => tab.evaluate(`(() => {
+              const [left, top] = ${CORNER}
+              return Array.from({ length: innerHeight }, (_, y) => y).filter((y) => y >= top && (${OURS})(left + 30, y)).length
+            })()`),
             text: (): Promise<string> => inFrame('text()').catch(() => ''),
             type: (label: string, text: string) => inFrame(`type(${JSON.stringify(label)}, ${JSON.stringify(text)})`),
             /** As a person does it, since nothing else counts there, and once it takes a press. */

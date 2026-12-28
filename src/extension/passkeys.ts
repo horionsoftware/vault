@@ -23,10 +23,10 @@ type Waits = Where & { passkey: string, turn: string, href: string, rpId: string
 type Found = { item: Item, passkey: Passkey }
 
 /**
- * What the card in a page asks: where a new passkey goes, which is one of the `rows` or a new `login`, or which of them to sign in with. `isThere`: the
- * website wants a new one only where these are not. In a row that `replaces` one, the new one takes the place of an older one of the same person.
+ * What the card in a page asks: where a new passkey goes, which is one of the `rows` or a new `login`, or which of them to sign in with. In a row that
+ * `replaces` one, the new one takes the place of an older one of the same person.
  */
-export type Question = { isNew: boolean, isShut: boolean, isThere?: boolean, rows: (Row & { replaces?: boolean })[], login?: Row, folders: string[] }
+export type Question = { isNew: boolean, isShut: boolean, rows: (Row & { replaces?: boolean })[], login?: Row, folders: string[] }
 
 /** After this time the website hears that nobody answered. */
 const TIME = 5 * 60_000
@@ -75,7 +75,8 @@ export const startPasskeys = (vault: Pick<Vault, 'key' | 'status' | 'set' | 'use
       .flatMap((item) => passkeysOf(item).map((passkey) => ({ item, passkey })))
       .filter(({ item, passkey }) => !item.deleted && passkey.rpId === rpId && (named.length ? named.some(({ id }) => id === idOf(passkey)) : passkey.discoverable !== 'false'))
       .sort((one, other) => other.item.used - one.item.used || order(nameIn(one), nameIn(other)))
-  const fitting = ({ rpId, get }: Waits & Get) => find(rpId, get.allowCredentials)
+  /** At a field all of the website's, also when it named some: it sees how high the menu is, and could ask for each of its accounts. */
+  const fitting = ({ rpId, get, isQuiet }: Waits & Get) => find(rpId, isQuiet ? [] : get.allowCredentials)
   /** Those that a website does not want a second one of. */
   const excluded = async ({ rpId, ...asked }: Waits) => ('create' in asked && asked.create.excludeCredentials?.length ? find(rpId, asked.create.excludeCredentials) : [])
 
@@ -137,13 +138,12 @@ export const startPasskeys = (vault: Pick<Vault, 'key' | 'status' | 'set' | 'use
       const nothing = { isShut: false, rows: [], folders: [] }
       if (!vault.key()) return { ...nothing, isNew: 'create' in waits, isShut: true }
       if ('get' in waits) return { ...nothing, isNew: false, rows: toRows(await fitting(waits)) }
-      const there = toRows(await excluded(waits))
-      if (there.length) return { ...nothing, isNew: true, isThere: true, rows: there }
+      const isThere = (await excluded(waits)).length > 0
       const { rp, user } = waits.create
       return {
         ...nothing,
         isNew: true,
-        rows: (await fills.fitting(waits.href)).filter(({ entry }) => entry.type === 'login').map((item) => ({ ...toRow(item), replaces: oldOf(item, waits).length > 0 })),
+        rows: (await fills.fitting(waits.href)).filter(({ entry }) => entry.type === 'login').map((item) => ({ ...toRow(item), replaces: !isThere && oldOf(item, waits).length > 0 })),
         login: { id: newId(), type: 'login', name: rp.name || hostOf(waits.origin)!, detail: user.name, website: waits.origin },
         folders: await vault.folders(),
       }
@@ -154,11 +154,15 @@ export const startPasskeys = (vault: Pick<Vault, 'key' | 'status' | 'set' | 'use
       return waits && 'get' in waits && waits.isQuiet && waits.documentId === documentId ? toRows(await fitting(waits)) : []
     },
 
-    /** Saves a new passkey in the login with this id, or in a new one, and only then tells the website. Answers whether it did. */
+    /**
+     * Saves a new passkey in the login with this id, or in a new one, and only then tells the website. Answers whether it did, or `there` when the website
+     * wants no second one. That shows only now, since a website that sees the card change could ask for each of its accounts.
+     */
     save: (waits: Waits, { id, folder }: { id?: string, folder?: string }) =>
       inTurn(waits.tabId, async () => {
         if (!('create' in waits)) return false
         if ((await read(waits.tabId))?.turn !== waits.turn) return true
+        if ((await excluded(waits)).length) return 'there'
         const { rpId, origin, create } = waits
         const { passkey, answer } = await make({ ...create, rp: { ...create.rp, id: rpId } }, origin, (await vault.status()).shared)
         const field = { [`passkey ${passkey.credentialId}`]: passkey }
