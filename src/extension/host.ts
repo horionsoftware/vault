@@ -44,6 +44,10 @@ export const host: Host = {
   },
 }
 
+// Whoever loaded a folder by hand can have a newer build in it by now, while the browser still runs the background from before. That one does not know what
+// these pages ask
+if (import.meta.env.BUILD) void background.build().catch(() => 0).then((build) => build === import.meta.env.BUILD || chrome.runtime.reload())
+
 // opening one of these pages counts too
 void background.use()
 for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => void background.use(), true)

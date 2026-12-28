@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+
 import { expect, test } from '@playwright/test'
 
 import { inBoth, PASSWORD, type Rig } from './rig'
@@ -55,6 +57,21 @@ inBoth((rig, name) => {
     await page.fill({ '[name=email]': 'ada', '[type=password]': 'secret' })
     await page.press('button')
     await expect.poll(asks, 'as it asks on a website').toBe(true)
+  })
+
+  // Firefox reads its background from the folder each time that it starts it
+  if (name === 'chrome') test('another build in its folder runs once somebody opened the popup', async () => {
+    const { ask, build, popup, restart } = rig()
+    await ask('create', PASSWORD)
+    const { value: before } = await ask('build')
+    for (const file of readdirSync(build).filter((name) => name.endsWith('.js'))) {
+      writeFileSync(`${build}/${file}`, readFileSync(`${build}/${file}`, 'utf8').replaceAll(String(before), String(before + 1)))
+    }
+    expect((await ask('build')).value, 'the browser goes on with the one from before').toBe(before)
+    await restart(popup.open)
+    expect((await ask('build')).value).toBe(before + 1)
+    await popup.open()
+    await expect.poll(popup.text).toContain('Main password')
   })
 
   test('the browser gives it the keys that are free there', async () => {

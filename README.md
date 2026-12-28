@@ -30,7 +30,7 @@ With `FIREFOX=<the program>` the extension is checked in that Firefox, as GitHub
 `npm run test:browser -- --project=look` leaves a picture of every screen in `test-results/pictures`.
 
 To try the extension, run `npm run build`. In Chrome, open `chrome://extensions`, turn on Developer mode and load `build/chrome`. In Firefox, open
-`about:debugging#/runtime/this-firefox` and load `build/firefox/manifest.json`.
+`about:debugging#/runtime/this-firefox` and load `build/firefox/manifest.json`. After another build open its popup once: it closes, and then runs that one.
 
 [The vault file](./docs/format.md) is described for other programs.
 

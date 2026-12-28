@@ -11,5 +11,6 @@ export default (env: ConfigEnv): UserConfig => {
   const real = config(env)
   real.build!.outDir = path(`../../../../build/life-${env.mode}`)
   real.resolve = { alias: { './fkn': path('fkn.ts') } }
+  real.define = { 'import.meta.env.BUILD': 20_261_228 }
   return real
 }

@@ -26,6 +26,8 @@ type Tab = {
 type Browser = {
   /** How the addresses of the extension's own pages begin. */
   home: string
+  /** Where its files are. With `isAllowed` no other test has the same ones. */
+  build: string
   /** Every document that is open, in tabs and in frames. */
   documents: () => Promise<Document[]>
   /** The tab whose address begins like that, once it is there. */
@@ -87,6 +89,7 @@ const chromium = async (isAllowed: boolean): Promise<Browser> => {
   await inBackground(`(({ setIcon }) => { chrome.action.setIcon = (given) => { globalThis.icon = given.path[16]; return setIcon(given) } })(chrome.action)`)
   return {
     home: 'chrome-extension://',
+    build,
     documents,
     key: (command) => say('chrome.commands.onCommand', command),
     choose: (menuItemId) => say('chrome.contextMenus.onClicked', { menuItemId }),
@@ -162,6 +165,7 @@ const firefox = async (isAllowed: boolean): Promise<Browser> => {
   return {
     // another one than before the second install, so a tab that was left from there is not taken for a new one
     home: await inWindow(`${EXTENSION}.getURL('')`),
+    build,
     documents,
     find: async (url) => {
       await expect.poll(() => search(url)).toBeTruthy()
@@ -315,9 +319,9 @@ const start = async (name: 'chrome' | 'firefox', isAllowed: boolean) => {
         await own.type(text)
       },
     },
-    /** The extension starts again, as it does for an update. Its tabs are gone then, so it opens another one. */
-    restart: async () => {
-      await inside('chrome.runtime.reload()').catch(() => {})
+    /** The extension starts again, as it does for an update, or because of `what`. Its tabs are gone then, so it opens another one. */
+    restart: async (what = () => inside('chrome.runtime.reload()')) => {
+      await what().catch(() => {})
       await expect.poll(() => inside('true').catch(() => false)).toBe(false)
       await browser.openOwn()
       own = await findOwn()

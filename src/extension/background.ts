@@ -89,6 +89,7 @@ const pin = startPin(all)
 /** What the extension's own pages can ask. The key is not among it. */
 const asked = {
   ...vault,
+  build: (): number => import.meta.env.BUILD,
   status: async () => ({ ...(await vault.status()), pin: await pin.length() }),
   setPin: pin.set,
   openWithPin: pin.open,

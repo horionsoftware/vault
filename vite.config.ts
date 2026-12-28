@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import { defineConfig } from 'vite-plus'
@@ -46,6 +46,8 @@ const inPage = (file: string, name: string) => ({
 const extension = (browser: 'chrome' | 'firefox') => ({
   root: path('src/extension'),
   base: './',
+  // when it was built, for one that somebody loads by hand. A release is built from an archive, and has none
+  define: { 'import.meta.env.BUILD': existsSync(path('.git')) ? Date.now() : 0 },
   build: { target: 'esnext', outDir: path(`build/${browser}`), modulePreload: false },
   environments: {
     client: {
