@@ -1,6 +1,7 @@
 # What the stores ask
 
-For the first version, which Chrome and Edge take only by hand. Mozilla gets the same texts from [`scripts/release.mjs`](../scripts/release.mjs).
+For the first version, which Chrome and Edge take only by hand. Mozilla gets the description and the notes from
+[`scripts/release.mjs`](../scripts/release.mjs), and does not ask for the reasons of the permissions.
 
 | Field | Answer |
 | --- | --- |
@@ -24,33 +25,35 @@ Vault keeps a person's logins, cards and addresses in a locked file and fills th
 
 ## Permissions
 
-- **`storage`**: Keeps the settings. While the vault is open, its key is in the session storage, which is only in memory.
+- **`storage`**: Keeps the settings. The session storage, which is only in memory, has the key while the vault is open, the key locked with a PIN if
+  the person chose one, what was typed to sign in and waits to be saved, and edits that are not saved yet.
 - **`unlimitedStorage`**: Keeps the browser from clearing the locked file when the disk is nearly full.
 - **`alarms`**: Locks the vault after the time that the person chose, forgets a sign-in after five minutes when nobody saved it, clears what was
   copied, and tries again to sync what was not sent.
-- **`idle`**: Locks the vault when the computer is locked.
-- **`scripting`**: Looks which fields of a page are for a login, a card or an address, and fills them in when the person asks for it.
+- **`idle`**: Locks the vault when the computer is locked, if the person chose that or a time after which it locks.
+- **`scripting`**: Looks which fields of a page are for a login, a card or an address, and fills them in when the person asks for it. Also starts Vault
+  in the tabs that were open before it was installed or updated.
 - **`contextMenus`**: Puts Vault into the menu of a right click, to fill in an item, to copy a username, a password or a code, and to make a password.
 - **`clipboardWrite`**: Copies what the person asks for by a right click or a key, and the one-time code of a login that was just filled in.
-- **`clipboardRead`**: Clears what Vault has copied after the time that the person chose, and only if it is still there. Nothing of what it reads
-  is kept.
+- **`clipboardRead`**: Clears what Vault has copied, after five minutes or the time that the person chose, or when the vault locks, and only if it is
+  still there. Also looks right after a copy whether it has arrived. Nothing of what it reads is kept.
 - **`favicon`**: Shows the icon of a website beside its login, out of those that the browser has already. No website is asked for one.
 - **`offscreen`**: The background of an extension has no clipboard in this browser, so a page that nobody sees does the copying.
 - **`publicSuffix`**: Tells which addresses belong to the same site, so that a login is offered only there.
-- **`identity`**: Opens https://vault.fkn.app/carry/ without showing a window. FKN answers only websites, so this page carries the locked file there
-  when the person uses Sync.
+- **`identity`**: Opens https://vault.fkn.app/carry/ without showing a window. FKN answers websites, and of all extensions only its own, so this page
+  carries the locked file there when the person uses Sync.
 - **`tabHide`**: Does the same as `identity` in a browser that has no such window, in a hidden tab.
 - **`privacy`**, asked for later: Turns off the browser's own password saving when the person presses that in the setup.
-- **`*://*/*`**, all sites: People have logins on any site. Vault looks for login fields in every page, shows its icon and a menu at them, fills them
-  in on a press and offers to save what was typed.
+- **`*://*/*`**, all sites: People have logins on any site. Vault looks for fields for logins, cards and addresses in every page, shows its icon and a
+  menu at them, fills them in on a press and offers to save a login that was typed. Its button shows how many logins there are for the page in front.
 
 ## Data
 
 Tick these three, and nothing else:
 
-- **Personally identifiable information**: usernames, and the names and addresses of identities.
+- **Personally identifiable information**: usernames, and the names, addresses, email addresses, phone numbers and numbers of papers of identities.
 - **Financial and payment information**: cards.
-- **Authentication information**: passwords and one-time codes.
+- **Authentication information**: passwords, one-time codes, SSH keys, and passkeys that came with an import.
 
 Also tick the three sentences below them:
 
@@ -59,7 +62,8 @@ Also tick the three sentences below them:
 - It is not used to judge whether somebody can pay, nor for lending.
 
 It has to be declared although it is locked before it leaves the device, and also what never leaves it:
-[Chrome's questions 3 and 4](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq). For Mozilla the manifest says it.
+[Chrome's questions 3 and 4](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq). For Mozilla the manifest
+says that no data is collected, and the notes say what Sync sends.
 
 ## Pictures
 

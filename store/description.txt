@@ -11,12 +11,12 @@ What it does
 Where your vault is
 - On your device, in the locked file. That works with no network and with no account.
 - On your other devices too, if you sign in to FKN (https://fkn.app). The locked file then travels through your account there. FKN cannot open it.
-- The same vault is also a website: https://vault.fkn.app
+- Vault is also a website, https://vault.fkn.app. With Sync it has the same vault.
 
 Good to know
-- Nobody can reset the main password, and nobody can open the vault for you.
-- Vault looks for fields for logins, cards and addresses on the pages you visit, to fill them in and to offer to save what you typed. It keeps no list of the pages, and what you save goes only into the locked file.
-- What you copy is taken out of the clipboard again after a while. Vault reads the clipboard only for that.
+- Nobody can reset the main password for you, and nobody can open the vault for you.
+- Vault looks for fields for logins, cards and addresses on the pages you visit, to fill them in and to offer to save a login that you typed. It keeps no list of the pages, and what you save goes only into the locked file.
+- What you copy is taken out of the clipboard again after five minutes, or the time that you choose, as long as the browser is open. Vault reads the clipboard only for that, and to see that its copy has arrived.
 - When you set it up, Vault asks to turn off the browser's own password saving, so that only one of them offers to save. You can leave that out.
 - It has no ads and no analytics.
 

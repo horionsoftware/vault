@@ -16,19 +16,23 @@
 
     <h2>On your device</h2>
     <ul>
-      <li>Your logins, cards, addresses and notes are in one file, locked with your main password. The main password is not kept anywhere, and nobody can reset it.</li>
-      <li>While the vault is open, its key is in the memory of the browser. It goes when the vault locks or the browser closes.</li>
-      <li>If you switch on <b>Unlock with a passkey</b>, the key is also kept beside that file, locked so that only your passkey opens it. It goes when you switch that off.</li>
-      <li>If you switch on <b>Unlock with a PIN</b> in the extension, the key is also kept in the memory of the browser, locked with that PIN. It goes when you switch that off, after five wrong PINs, and when the browser closes.</li>
-      <li>When you last used something in your vault, and the last 200 passwords that you took from the generator, are kept beside that file and locked like it. They stay on the device.</li>
+      <li>Your logins, cards, addresses and notes are in one file, locked with your main password. The last ten values of each field are in it too, such as earlier passwords, and what you deleted, until you empty the trash.</li>
+      <li>The main password is not kept anywhere, and nobody can reset it for you.</li>
+      <li>While the vault is open, its key is in the memory of the browser. It goes when the vault locks. Unless you choose a time for that, the vault stays open until the browser closes, on this website until its tab does.</li>
+      <li>If you switch on <b>Unlock with a passkey</b>, the key is also kept beside that file, locked so that only your passkey opens it. It goes when you switch that off. The passkey itself stays with your browser or password manager until you delete it there.</li>
+      <li>If you switch on <b>Unlock with a PIN</b> in the extension, the key is also kept in the memory of the browser, locked with that PIN. It goes when you switch that off, after five wrong PINs, and when you quit the browser.</li>
+      <li>An edit that you have not saved waits in the memory of the browser. In the extension it is locked with the vault, and goes when you quit the browser.</li>
+      <li>When you last used something in your vault, what you set in the generator, and the last 200 passwords, passphrases and usernames that you took from it, are kept beside that file and locked like it. They stay on the device.</li>
       <li>Your settings, and the websites that you excluded or blocked, are kept beside that file. They are not locked, and they stay on the device.</li>
-      <li>What you copy goes to the clipboard of your device, where other programs can read it. The extension takes it out again after five minutes, or after the time that you choose, and reads the clipboard only for that. On this website it stays there until something else is copied.</li>
+      <li>What you copy goes to the clipboard of your device, where other programs can read it. After the extension filled in a login, it also copies the one-time code, unless you switch that off.</li>
+      <li>The extension takes what it copied out of the clipboard again, after five minutes or the time that you choose, as long as the browser is open. It reads the clipboard only for that, and to see that its copy has arrived. What you copy on this website stays there until something else is copied.</li>
     </ul>
 
     <h2>On the pages you visit</h2>
     <ul>
-      <li>The extension looks for fields for logins, cards and addresses on every page, so that it can show what fits there and fill it in when you press. A website gets what you fill in, and nothing else of your vault.</li>
-      <li>When you sign in, what you typed waits in memory for about five minutes, so that Vault can offer to save it. It goes into the locked file only when you press <b>Save</b> or <b>Update</b>.</li>
+      <li>The extension looks for fields for logins, cards and addresses on every page, so that it can show what fits there and fill it in when you press. It also reads the address of the page, to know which logins fit.</li>
+      <li>A website gets what you fill in, and can read nothing else of your vault. It can tell that Vault is there, and at a field for a one-time code also whether Vault has one for it.</li>
+      <li>What you type to sign in, or as a new password, waits in memory for up to five minutes, so that Vault can offer to save it. That is so even if you do not send it. It goes into the locked file only when you press <b>Save</b> or <b>Update</b>.</li>
       <li>The icons of websites beside your logins are those that your browser has already. No website is asked for one.</li>
       <li>Vault keeps no list of the pages you visit, and sends none of this anywhere.</li>
     </ul>
@@ -38,6 +42,7 @@
       <li>Your vault leaves the device only when you sign in to <a href="https://fkn.app">FKN</a> for Sync. The locked file then goes to your account there, and on to your other devices.</li>
       <li>It is locked before it leaves the device, with your main password and once more with the key of your FKN account. FKN cannot open it.</li>
       <li>FKN can see that your account has a file of Vault, about how large it is and when it last changed. <a href="https://fkn.app/privacy">FKN's privacy page</a> says what else it keeps about an account.</li>
+      <li>Once you use Sync, Vault asks FKN each time you open it or change something. FKN and Cloudflare then see the IP address of your device.</li>
     </ul>
 
     <h2>On this website</h2>
@@ -48,9 +53,9 @@
 
     <h2>To take everything away</h2>
     <ul>
-      <li>To take everything with you, choose <b>Export</b> in the settings of Vault.</li>
-      <li>From a device: choose <b>Remove from this device</b> in the settings, or remove the extension.</li>
-      <li>From FKN: open <b>Files</b> in your account on fkn.app, and choose <b>Delete files</b> at Vault. The locked file then stays in the trash there for 30 days, unless you choose <b>Delete now</b>.</li>
+      <li>To take everything with you, choose <b>Save a backup</b> in the settings of Vault. That is the whole file, locked. <b>Export</b> gives you one for other password managers. That one is not locked, and the trash is not in it.</li>
+      <li>From a device: choose <b>Remove from this device</b> in the settings, or remove the extension. The extension and this website each have a vault of their own. Neither signs you out of FKN.</li>
+      <li>From FKN: open <b>Files</b> in your account on fkn.app, and choose <b>Delete FKN data</b> or <b>Delete files</b> at vault.fkn.app. The locked file then stays in the trash there for 30 days, unless you choose <b>Delete now</b>.</li>
     </ul>
 
     <h2>Your rights</h2>
