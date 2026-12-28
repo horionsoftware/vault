@@ -58,7 +58,7 @@ test('what the app writes is in the published format', async () => {
     format: 1,
     stamp: [expect.any(Number), 'd3d3d3d3'],
     key: vault.key.toHex(),
-    body: { items: { file: { name: [[1, 'c2c2c2c2', 'Mail']] }, one: { name: [[...later, null], [...typed, 'Café']], password: [[...later, 'second'], [...typed, 'first']] }, two: { name: [typed] } } },
+    body: { items: { file: { name: [[1, 'c2c2c2c2', 'Mail']] }, one: { name: [[...later, null], [...typed, 'Café']], password: [[...later, 'second'], [...typed, 'first']] }, two: { erased: [typed] } } },
   })
 })
 

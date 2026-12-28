@@ -49,7 +49,10 @@ up to a multiple of 4096 bytes, so that the size of the file says little.
 {
   "items": {
     "<id>": {
-      "password": [[1766400000000, "<writer>", "the newest"], [1766300000000, "<writer>", "the one before"], [1766200000000, "<writer>"]]
+      "password": [[1766400000000, "<writer>", "the newest"], [1766300000000, "<writer>", "the one before"]]
+    },
+    "<id of an erased item>": {
+      "erased": [[1766200000000, "<writer>"], [1766100000000, "<writer>"]]
     }
   }
 }
@@ -59,9 +62,9 @@ Every login, note, card, identity and SSH key is an item, under an id that never
 value comes after its [stamp](#stamps), a number and a writer.
 
 - **`null`** as a value says that the field was taken away.
-- **A stamp alone**, without a value, is a value that was erased for good.
+- **The field `erased`** has the stamps of all that was erased of the item for good, without a value, as many as there are. Nothing says what it was.
 
-An item shows the newest value of each field that was not erased, and nothing where that is `null`. An item is shown nowhere once nothing but
+An item shows the newest value of each field, and nothing where that is `null`. An item is shown nowhere once nothing but
 `deleted`, `type`, `folder` and `favourite` is left of it: a device that had not heard that it was erased can have written those.
 
 | Field | Value |
@@ -99,7 +102,7 @@ is new, such as another name in the header or beside `items`, needs a new format
 
 A stamp is a number and a writer. They are ordered by the number, then by the text of the writer.
 
-- **The number** is the clock in milliseconds since 1970, or one more than the highest one that the field has, if that is higher. So a clock that
+- **The number** is the clock in milliseconds since 1970, or one more than the highest one that the field or `erased` has, if that is higher. So a clock that
   is behind never makes an old value win. The main password counts in the same way.
 - **What comes from a file,** an import or a backup, counts in seconds in place of milliseconds. So a later file goes above an earlier one, and no
   file goes above what was typed on another device.
@@ -109,11 +112,12 @@ A stamp is a number and a writer. They are ordered by the number, then by the te
 ## Merging two copies
 
 1. The `password` with the higher stamp stays.
-2. For each field of each item, put both lists together and order them by stamp, the newest first. Of two with the same stamp one stays, the erased
-   one if there is one. Keep ten.
+2. For each item, `erased` gets all stamps that stand alone in either copy, each once, the newest first.
+3. For each other field of it, put both lists and `erased` together and order them by stamp, the newest first. Of two with the same stamp one stays, the
+   erased one if there is one. Keep the first ten, and of those the ones with a value. A field without any goes, with its name.
 
 If the result says the same as one of the two files, that file stays as it is. Two programs that each wrote their own would write over each other
 for ever.
 
-Erasing an item takes the value from every stamp that the item has. The names of its fields stay, and with them its web addresses and the ids of
-its passkeys. What another device typed meanwhile has a stamp of its own, and stays.
+Erasing an item puts every stamp that it has into its `erased`, and leaves nothing else of it: neither a value nor the name of a field, which can be the
+address of a website. By those stamps it goes from every other copy, too. What another device typed meanwhile has a stamp of its own, and stays.

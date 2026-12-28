@@ -243,7 +243,8 @@ const live = async (seed: number) => {
     for (const { id, name, value, write } of valuesIn(await inside(before))) {
       const has = after[id]?.[name] ?? []
       if (left(has).some(([, , other]) => wordOf(id, name, other) === value)) continue
-      const tenNewer = new Set(has.map(([at, by]) => `${at} ${by}`)).size === 10 && compare(write, has[9]!) < 0
+      // what was erased counts as well
+      const tenNewer = [...has, ...(after[id]?.erased ?? [])].filter((other) => compare(other, write) > 0).length >= 10
       if (meant || tenNewer) excused.add(value)
       else if (!excused.has(value)) problem('a copy was replaced by one that lacks something of it')
     }
