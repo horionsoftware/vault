@@ -2,14 +2,15 @@ import '../weak'
 
 import { expect, test } from 'vitest'
 
+import { Refused } from '../../src/vault/file'
 import { startVault, Unreached } from '../../src/vault/vault'
 import { account, computer } from '../fakes'
 
 const begin = async () => {
   const [mine, { store, alone }] = [account(), computer()]
-  const asked = { looks: 0, open: 0, most: 0, reached: true, name: 'Ben', closing: Promise.resolve() }
-  const start = () => startVault(store, alone, async (work) => {
-    if (!asked.reached) throw new Unreached('signed out')
+  const asked = { looks: 0, open: 0, most: 0, reached: true, why: 'signed out' as Unreached['why'], name: 'Ben', closing: Promise.resolve() }
+  const start = (disk = store) => startVault(disk, alone, async (work) => {
+    if (!asked.reached) throw new Unreached(asked.why)
     asked.open += 1
     asked.most = Math.max(asked.most, asked.open)
     const look = async () => ((asked.looks += 1), mine.fkn.look())
@@ -24,7 +25,7 @@ const begin = async () => {
     await vault.sync()
     await vault.replace(null, 'Ben')
   }
-  return { mine, asked, vault, share, start }
+  return { mine, asked, vault, share, start, store }
 }
 
 test('nothing goes to FKN before the first sync, and every change after it goes by itself', async () => {
@@ -73,4 +74,30 @@ test('it says why FKN could not be asked, and goes on later', async () => {
   asked.reached = true
   expect((await vault.sync()).state).toBe('done')
   expect((await vault.status()).unsent).toBe(false)
+})
+
+test('a device knows that somebody is signed in to FKN for as long as they are: longer than any window is open, and than the vault is there', async () => {
+  const { asked, start, store } = await begin()
+  const isIn = async () => (await start().status()).signedIn
+  const asks = async (why?: Unreached['why'], work = (vault: ReturnType<typeof start>): Promise<unknown> => vault.sync()) => {
+    Object.assign(asked, { reached: !why, why })
+    await work(start()).catch((error) => expect(error).toBeInstanceOf(why ? Unreached : Refused))
+    return isIn()
+  }
+  expect([await isIn(), await asks('signed out'), await asks('silent')], 'nobody ever was').toEqual([false, false, false])
+  expect(await asks('shut'), 'with a key that is still shut they are').toBe(true)
+  expect(await asks('silent', (vault) => vault.signOut()), 'and stay it when nobody can be signed out').toBe(true)
+  expect(await asks(undefined, (vault) => vault.signOut())).toBe(false)
+
+  expect(await asks(), 'also where no vault is in their account').toBe(true)
+  expect(await asks('signed out'), 'so it looks when they take back in Firefox that anything may leave').toBe(true)
+  await start().forget()
+  await start().create('another horse battery staple')
+  expect(await isIn()).toBe(true)
+  await asks(undefined, (vault) => vault.signOut())
+  expect(await asks(undefined, (vault) => vault.unlockFrom('no vault is there')), 'whatever FKN was asked').toBe(true)
+
+  // a copy that the disk damaged can be taken off as well
+  await start({ ...store, read: async () => { throw new Refused('damaged') } }).forget()
+  expect(await store.read()).toEqual({})
 })

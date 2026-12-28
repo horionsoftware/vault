@@ -68,7 +68,7 @@ const start = () => {
   return startPasskeys(
     {
       key: () => (isOpen ? new Uint8Array(32) : undefined),
-      status: async () => ({ vault: true, open: isOpen, shared: true, unsent: false, passkey: undefined, last: undefined }),
+      status: async () => ({ vault: true, open: isOpen, shared: true, unsent: false, signedIn: true, passkey: undefined, last: undefined }),
       set: async (id, fields) => {
         onSet()
         items[id] = Object.fromEntries(Object.entries({ ...items[id], ...fields }).filter(([, value]) => value !== null))

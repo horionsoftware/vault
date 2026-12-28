@@ -495,14 +495,31 @@ test('a locked device says that its last changes are lost, when it cannot send t
   await expect(dialog(page)).toContainText('The last changes are only on this device. They will be gone.')
 })
 
-test('whoever removes a vault leaves their account at FKN, and hears when that did not work', async ({ page }) => {
-  await share(page)
-  await fknIs(page, 'silent')
+// Firefox gives nobody a way to FKN once somebody took back that anything may leave, and then it looks as if they were signed out
+for (const why of ['silent', 'signed out'] as const) {
+  test(`whoever removes a vault leaves their account at FKN, and hears when that did not work: ${why}`, async ({ page }) => {
+    await share(page)
+    await fknIs(page, why)
+    await open(page, 'Settings', 'Account security')
+    await press(page, 'Remove from this device')
+    await press(page, 'Remove')
+    await expect(page.locator('.toast')).toHaveText('Still signed in to FKN')
+    await expect(page.getByRole('button', { name: 'Agree' }), 'the vault is gone all the same').toBeVisible()
+  })
+}
+
+test('they leave it as well when their vault never got there', async ({ page }) => {
+  await stand(page, '/?tab')
+  await open(page, 'Settings', 'Vault', 'Sync')
+  await press(page, 'Sign in to FKN')
+  await expect(line(page)).toHaveText('No vault in this account')
+  await press(page, 'Not now')
   await open(page, 'Settings', 'Account security')
   await press(page, 'Remove from this device')
+  await expect(dialog(page)).toContainText('The vault is only on this device. It will be gone.')
   await press(page, 'Remove')
-  await expect(page.locator('.toast')).toHaveText('Still signed in to FKN')
-  await expect(page.getByRole('button', { name: 'Agree' }), 'the vault is gone all the same').toBeVisible()
+  await expect(page.getByRole('button', { name: 'Agree' })).toBeVisible()
+  expect(await calls(page)).toEqual([['signIn'], ['signOut']])
 })
 
 test('FKN hears nothing of a vault that never was there', async ({ page }) => {

@@ -13,9 +13,9 @@ export type Memory = { used: Record<string, number>, choices: Choices, made: { v
 /**
  * All that a device keeps, always written as a whole: its copy of the vault, and which version at FKN is inside it. `end` is how the file of that version
  * ended. Ours ends otherwise as long as something waits here. `locked` is the vault's key under the answer of the passkey, and `memory` is locked under
- * the vault's key.
+ * the vault's key. `signedIn`: somebody signed in to FKN here, which lasts for longer than the vault, until they sign out.
  */
-export type Kept = { file?: Bytes, seen?: { version: string, end: string }, passkey?: Passkey & { locked: Bytes }, memory?: Bytes }
+export type Kept = { file?: Bytes, seen?: { version: string, end: string }, passkey?: Passkey & { locked: Bytes }, memory?: Bytes, signedIn?: true }
 /** Gives back exactly what was written, or throws. */
 export type Store = { read: () => Promise<Kept>, write: (kept: Kept) => Promise<void> }
 /** Runs one piece of work at a time among all windows of the device. */
@@ -73,8 +73,9 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
 
   const begin = (vault: Vault, file: Bytes) =>
     alone(async () => {
-      if ((await store.read()).file) throw new Refused('other')
-      await store.write({ file })
+      const kept = await store.read()
+      if (kept.file) throw new Refused('other')
+      await store.write({ ...kept, file })
       key = vault.key
     })
 
@@ -84,12 +85,12 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
    */
   const take = (theirs: Vault, bytes: Bytes, version: string, own?: Bytes) =>
     alone(async () => {
-      const { file, passkey, memory } = await store.read()
+      const { file, passkey, memory, ...kept } = await store.read()
       if (own && !(await keyOf(file, own))) return undefined
       const both = file ? mergeCopies(await open(file, own ?? theirs.key), theirs) : theirs
       // both belong to the key of the vault that was here
       const stays = (await keyOf(file, theirs.key)) && { passkey, memory }
-      await store.write({ file: same(both, theirs) ? bytes : await save(both), seen: { version, end: end(bytes) }, ...stays })
+      await store.write({ ...kept, file: same(both, theirs) ? bytes : await save(both), seen: { version, end: end(bytes) }, ...stays })
       return both
     })
 
@@ -179,12 +180,13 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
   return {
     sync,
     status: async () => {
-      const { file, seen, passkey } = await store.read()
+      const { file, seen, passkey, signedIn = false } = await store.read()
       return {
         vault: !!file,
         open: !!(await keyOf(file)),
         shared: !!seen,
         unsent: !!file && seen?.end !== end(file),
+        signedIn,
         passkey: passkey && { id: passkey.id, transports: passkey.transports, question: passkey.question },
       }
     },
@@ -248,11 +250,18 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
       if (found.version !== version) throw new Refused('other')
       await goOnWith(found, own)
     },
-    /** Takes the vault off this device. */
+    /** Takes the vault off this device, and leaves only that somebody is signed in to FKN. */
     forget: () =>
       alone(async () => {
-        await store.write({})
+        const { signedIn } = await store.read().catch((): Kept => ({}))
+        await store.write(signedIn ? { signedIn } : {})
         key = undefined
+      }),
+    /** Somebody signed in to FKN here, or out. */
+    noteSignIn: (signedIn?: true) =>
+      alone(async () => {
+        const { signedIn: before, ...kept } = await store.read()
+        if (signedIn !== before) await store.write(signedIn ? { ...kept, signedIn } : kept)
       }),
 
     list: async () => {

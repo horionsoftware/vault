@@ -401,7 +401,7 @@ test('a write that lands in between, and an edit during the upload', async () =>
     mine.race = () => laptop.set('c', { password: 'c' })
   }
   expect((await laptop.sync(mine.fkn)).state).toBe('done')
-  expect(await laptop.status()).toEqual({ vault: true, open: true, shared: true, unsent: false })
+  expect(await laptop.status()).toEqual({ vault: true, open: true, shared: true, unsent: false, signedIn: false })
   await phone.sync(mine.fkn)
   expect(Object.keys(await shows(phone)).sort()).toEqual(['a', 'b', 'bank', 'c'])
 })

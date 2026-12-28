@@ -147,7 +147,7 @@ export const Remove = ({ text, next = '', close }: { text?: string, next?: strin
     await vault.forget()
     if (status.passkey) forgetPasskey(status.passkey.id)
     // or whoever comes next could put a vault of theirs in the place of the copy at FKN
-    if (status.last && status.last.state !== 'signed out') await vault.signOut().catch(() => say('Still signed in to FKN'))
+    if (status.signedIn) await vault.signOut().catch(() => say('Still signed in to FKN'))
     await refresh()
     go(next, true)
   }

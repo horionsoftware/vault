@@ -79,7 +79,12 @@ export const host: Host = {
     ear.onmessage = heard
     return () => ear.close()
   },
-  signIn,
+  signIn: async () => {
+    const isReady = await signIn()
+    // whoever closed the card for FKN's key is signed in all the same, and this device has to know that
+    if (!isReady) void vault.sync().catch(() => {})
+    return isReady
+  },
   // Safari, on a Mac, too, unless Vault is in the Dock or on the Home Screen
   erases: navigator.vendor.startsWith('Apple') && !matchMedia('(display-mode: standalone)').matches,
   settings: {
