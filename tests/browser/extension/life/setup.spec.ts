@@ -10,7 +10,7 @@ const steps = async ({ inside }: Rig): Promise<string[]> => (await inside(`docum
 
 inBoth((rig, name) => {
   test('what is left to do in this browser, until it is done', async () => {
-    const { own, inside, originOf, byHand } = rig()
+    const { own, inside, byHand } = rig()
     const [turnOff, box, key] = [name === 'chrome' ? `Turn off Chrome's password saving` : `Turn off Firefox's password saving`, 'Press Keep Tabs Hidden', 'Set the autofill shortcut']
     await expect.poll(own.text).toContain('Agree')
     await own.press('Agree')
@@ -32,8 +32,10 @@ inBoth((rig, name) => {
       await byHand!('key')
       await expect.poll(own.text).not.toContain(key)
     } else {
-      await inside(`chrome.tabs.create({ active: false, url: '${originOf('vault.fkn.app')}/carry/' }).then(({ id }) => chrome.tabs.hide(id))`)
+      await own.press(box)
       await expect.poll(own.text).not.toContain(box)
+      const hidden = `chrome.tabs.query({ hidden: true }).then((tabs) => tabs.map(({ url, discarded }) => [url.split('#')[0], discarded]))`
+      expect(await inside(hidden), 'nobody is asked for the page that a sync needs').toEqual([['https://vault.fkn.app/carry/', true]])
     }
     await own.press('Done')
     await expect.poll(own.text).toContain('Your vault is empty')

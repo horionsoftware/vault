@@ -95,6 +95,15 @@ for (const name of ['chrome', 'firefox'] as const) {
       const hidden = (): Promise<{ id: number, discarded: boolean, incognito: boolean }[]> => device.evaluate('browser.tabs.query({ hidden: true })')
       const goTo = (id?: number) => device.evaluate(`browser.tabs.update(${id}, { active: true }).then(() => {})`)
 
+      test('its tab can be hidden before the first sync, and nobody is asked for it', async () => {
+        await device.ask('hideTab')
+        const [tab] = await hidden()
+        expect(tab?.discarded).toBe(true)
+        expect(network.asked.filter((host) => host.endsWith('fkn.app'))).toEqual([])
+        expect(await device.ask('sync')).toEqual(signedOut)
+        expect((await hidden()).map(({ id }) => id)).toEqual([tab?.id])
+      })
+
       test('one hidden tab is kept and unloaded, also after an error in it, and after the person went to it', async () => {
         const before = await device.evaluate('browser.tabs.getCurrent()')
         network.gone.push('vault.fkn.app')

@@ -1,6 +1,7 @@
 import { type Reach, Unreached } from '../../../../src/vault/vault'
 
 // Stands in for src/extension/fkn.ts: one account, which a test finds under `fkn` in the storage of the extension
+export { hideTab } from '../../../../src/extension/fkn'
 
 type Account = { why?: Unreached['why'], file?: string, version: number }
 const read = async (): Promise<Account> => (await chrome.storage.local.get<{ fkn?: Account }>('fkn')).fkn ?? { why: 'signed out', version: 0 }

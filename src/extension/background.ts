@@ -5,7 +5,7 @@ import { startBadge } from './badge'
 import { answer, type Call } from './bridge'
 import { clear, copied } from './clipboard'
 import { startFills } from './fills'
-import { reach, signIn } from './fkn'
+import { hideTab, reach, signIn } from './fkn'
 import { openPopup } from './left'
 import { startMenu } from './menu'
 import { startOffers } from './offer'
@@ -97,6 +97,7 @@ const asked = {
   /** Takes with it what was typed and is not saved yet, and the websites that somebody named in the settings, or the next vault on this device would show them. */
   forget: async () => {
     await vault.forget()
+    await clear().catch(() => {})
     await chrome.storage.session.clear()
     await settings.write({ never: [], blocked: [] })
   },
@@ -114,6 +115,7 @@ const asked = {
     const { state } = await vault.sync()
     return !['signed out', 'shut', 'silent'].includes(state)
   },
+  hideTab,
   /** From the tab that asked for a passkey to the page where the person was. When it `opened` the vault, the popup goes on there. */
   goBack: async (own: chrome.tabs.Tab, from: number, opened: boolean) => {
     // they went on to another tab meanwhile

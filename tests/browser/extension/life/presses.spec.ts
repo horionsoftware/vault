@@ -185,6 +185,11 @@ inBoth((rig, name) => {
     await popup.open()
     await enter('Unlock')
     await expect.poll(popup.text).toContain('Autofill suggestions')
+    await close()
+    await choose('password')
+    await expect.poll(clipboard.read).toBe('of One')
+    await ask('forget')
+    await expect.poll(clipboard.read, 'and so does taking the vault off this device').toBe(' ')
   })
 
   test('the popup opens again where it was left, for two minutes', async () => {

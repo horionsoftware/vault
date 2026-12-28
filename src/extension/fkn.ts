@@ -57,13 +57,16 @@ const load = async (tabId: number) => {
 /** What `carry.ts` leaves in the page in Firefox, which waits for the answer. */
 declare const carry: (asked: Asked) => Answer
 
-/** Firefox: a hidden tab, unloaded between runs. A new one each time could blink, and would stand in the list of closed tabs. */
-const openHidden = async () => {
+/** Firefox: a hidden tab, unloaded between runs. A new one each time could blink, and would stand in the list of closed tabs. Answers its id. */
+export const hideTab = async () => {
   const last = await latest()
   const kept = (await ours()).find((tab) => tab.incognito === last?.incognito)
   const tab = kept ?? (await browser.tabs.create({ url: address, windowId: last?.windowId, active: false, discarded: true }))
-  const tabId = tab.id!
-  if (!tab.hidden) await browser.tabs.hide(tabId)
+  if (!tab.hidden) await browser.tabs.hide(tab.id!)
+  return tab.id!
+}
+const openHidden = async () => {
+  const tabId = await hideTab()
   const loaded = load(tabId)
   return {
     ask: async (asked: Asked) => {

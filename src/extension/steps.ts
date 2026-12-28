@@ -20,5 +20,5 @@ export const steps: NonNullable<Host['steps']> = async () => [
   ...((await chrome.action.getUserSettings()).isOnToolbar ? [] : [{ name: 'Pin Vault' }]),
   // Chrome (151 to 160) gives Ctrl+Shift+L to no extension by itself, only a person can
   ...((await host.shortcut!.read()) ? [] : [{ name: 'Set the autofill shortcut', start: host.shortcut!.change }]),
-  ...(isFirefox && !(await hasHidden()) ? [{ name: 'Press Keep Tabs Hidden', start: async () => void (await background.sync()) }] : []),
+  ...(isFirefox && !(await hasHidden()) ? [{ name: 'Press Keep Tabs Hidden', start: async () => void (await background.hideTab()) }] : []),
 ]
