@@ -15,8 +15,8 @@ channel.onmessage = ({ data }) => data === 'lock' && vault.lock()
 
 let isAsked = false
 const told: Store = {
-  read: async () => {
-    const kept = await store.read()
+  read: async (anyway) => {
+    const kept = await store.read(anyway)
     if (kept.file && !isAsked) {
       isAsked = true
       // so that the browser never clears this site when the disk gets full. Firefox asks the person, so nobody waits for the answer
@@ -79,12 +79,7 @@ export const host: Host = {
     ear.onmessage = heard
     return () => ear.close()
   },
-  signIn: async () => {
-    const isReady = await signIn()
-    // whoever closed the card for FKN's key is signed in all the same, and this device has to know that
-    if (!isReady) void vault.sync().catch(() => {})
-    return isReady
-  },
+  signIn: () => vault.signIn(signIn),
   // Safari, on a Mac, too, unless Vault is in the Dock or on the Home Screen
   erases: navigator.vendor.startsWith('Apple') && !matchMedia('(display-mode: standalone)').matches,
   settings: {

@@ -17,24 +17,11 @@ export type Reach = <T>(work: (fkn: Fkn & { name: () => Promise<string>, signOut
 
 /** Everything that a screen can ask of the vault. */
 export const startVault = (store: Store, alone: Alone, reach: Reach) => {
-  /** FKN answers only who is signed in there, also with its key still shut. The device keeps in mind that somebody was, since no window of ours lasts as long. */
-  const ask: Reach = async (work) => {
-    let isIn = true
-    try {
-      return await reach(work)
-    } catch (error) {
-      isIn = !(error instanceof Unreached) || error.why === 'shut'
-      throw error
-    } finally {
-      if (isIn) await noteSignIn(true)
-    }
-  }
-
   let last: Outcome | undefined
   /** `over` and `asked` are the version and the account of the outcome that the person said yes to. */
   const attempt = async (over?: string | null, asked?: string) => {
     try {
-      last = await ask(async (fkn) => {
+      last = await reach(async (fkn) => {
         // an empty account has no version, and somebody else may have signed in since the person was asked
         const isAsked = over !== null || (await fkn.name()) === asked
         const met = await device.sync(fkn, isAsked ? over : undefined)
@@ -70,9 +57,14 @@ export const startVault = (store: Store, alone: Alone, reach: Reach) => {
     sync,
     /** Puts this vault in the place of what a sync met there. */
     replace: attempt,
-    unlockFrom: (password: string) => ask((fkn) => device.unlockFrom(fkn, password)),
-    other: (password: string) => ask((fkn) => device.other(fkn, password)),
-    join: (password: string, version: string) => ask((fkn) => device.join(fkn, password, version)),
+    unlockFrom: (password: string) => reach((fkn) => device.unlockFrom(fkn, password)),
+    other: (password: string) => reach((fkn) => device.other(fkn, password)),
+    join: (password: string, version: string) => reach((fkn) => device.join(fkn, password, version)),
+    /** `show` asks the person. Noted before it does: from then on they can be signed in, also when this window closes or FKN says nothing more. */
+    signIn: async <T>(show: () => Promise<T>) => {
+      await noteSignIn(true)
+      return show()
+    },
     /** Whoever wants to sync here after that has to sign in first. */
     signOut: async () => {
       await reach((fkn) => fkn.signOut())

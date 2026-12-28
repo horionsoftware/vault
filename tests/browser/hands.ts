@@ -81,7 +81,7 @@ export const exchange = (page: Page, by: 'damaged' | 'newer') =>
     await new Promise<void>((done) => {
       indexedDB.open('vault').onsuccess = ({ target }) => {
         const kept = (target as IDBOpenDBRequest).result.transaction('kept', 'readwrite').objectStore('kept')
-        kept.put({ file, sum }, 'kept').onsuccess = () => done()
+        kept.get('kept').onsuccess = ({ target }) => (kept.put({ ...(target as IDBRequest<object>).result, file, sum }, 'kept').onsuccess = () => done())
       }
     })
     new BroadcastChannel('vault').postMessage(null)

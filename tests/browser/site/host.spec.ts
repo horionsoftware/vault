@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
 
-import { PASSWORD, press, stand, test } from '../hands'
+import { exchange, open, PASSWORD, press, stand, test } from '../hands'
 
 // the website with the stand-in of FKN
 test.use({ baseURL: 'http://localhost:4570' })
@@ -36,4 +36,20 @@ test('what waits goes out by itself, also while the vault is locked', async ({ p
   await isLocked()
   const asked = () => page.evaluate(async () => (await standIn.vault.status()).last?.state)
   await expect.poll(asked, 'also when it opens').toBe('signed out')
+})
+
+test('whoever signs in to FKN is signed out with their vault, though the page closed before they were through and the disk damaged the copy', async ({ page }) => {
+  await stand(page, '/')
+  await page.evaluate(() => void (standIn.wait = new Promise(() => {})))
+  await open(page, 'Settings', 'Vault', 'Sync')
+  await press(page, 'Sign in to FKN')
+  await expect.poll(() => page.evaluate(() => standIn.calls)).toEqual([['signIn']])
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Sign in to FKN' })).toBeVisible()
+  await exchange(page, 'damaged')
+  await page.evaluate(() => void (standIn.why = undefined))
+  await press(page, 'Remove from this device')
+  await press(page, 'Remove')
+  await expect(page.getByRole('heading', { name: 'Open my vault' })).toBeVisible()
+  expect(await page.evaluate(() => standIn.calls)).toEqual([['signOut']])
 })

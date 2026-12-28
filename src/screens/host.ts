@@ -95,7 +95,7 @@ export type Page = Place & {
 /** What differs between the places where the screens show: the website, the extension's tab and its popup. */
 export type Host = {
   /** The key stays out of every screen. `pin` is how long the PIN is, when there is one. */
-  vault: Omit<Vault, 'key' | 'status'> & { status: () => Promise<Awaited<ReturnType<Vault['status']>> & { pin?: number }> }
+  vault: Omit<Vault, 'key' | 'status' | 'signIn'> & { status: () => Promise<Awaited<ReturnType<Vault['status']>> & { pin?: number }> }
   /** Calls `heard` when something changed that this window did not do: another window's edit, a sync, a lock. Answers how to stop. */
   listen: (heard: () => void) => () => void
   /** Shows FKN's own sign-in, or its unlock. Answers whether FKN can be asked now. A popup is closed by then. */

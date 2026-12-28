@@ -16,12 +16,12 @@ const opened = () => {
 const sumOf = async (file: Bytes) => new Uint8Array(await crypto.subtle.digest('SHA-256', file)).toHex()
 
 export const store: Store = {
-  read: async () => {
+  read: async (anyway) => {
     const database = await opened()
     const { sum, ...kept } = (await asked<(Kept & { sum?: string }) | undefined>(database.transaction('kept').objectStore('kept').get('kept'))) ?? {}
     database.close()
     // a locked device sends its copy without opening it, and one that came back wrong would take the place of a whole one
-    if (kept.file && (await sumOf(kept.file)) !== sum) throw new Refused('damaged')
+    if (!anyway && kept.file && (await sumOf(kept.file)) !== sum) throw new Refused('damaged')
     return kept
   },
   write: async (kept) => {

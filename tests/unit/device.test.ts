@@ -263,7 +263,7 @@ test('it remembers the last 200, and goes with its vault', async () => {
   await device.join(mine.fkn, 'another one', version)
   expect((await device.memory()).made).toEqual([])
   await device.forget()
-  expect(disk.kept).toEqual({})
+  expect(disk.kept).toEqual({ signedIn: true })
 })
 
 test('a sync takes nothing of it to another device, and nothing away here', async () => {
@@ -401,7 +401,7 @@ test('a write that lands in between, and an edit during the upload', async () =>
     mine.race = () => laptop.set('c', { password: 'c' })
   }
   expect((await laptop.sync(mine.fkn)).state).toBe('done')
-  expect(await laptop.status()).toEqual({ vault: true, open: true, shared: true, unsent: false, signedIn: false })
+  expect(await laptop.status()).toEqual({ vault: true, open: true, shared: true, unsent: false })
   await phone.sync(mine.fkn)
   expect(Object.keys(await shows(phone)).sort()).toEqual(['a', 'b', 'bank', 'c'])
 })

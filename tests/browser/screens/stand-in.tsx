@@ -72,7 +72,7 @@ const extension = (): Host => ({
     standIn.tell = heard
     return () => {}
   },
-  signIn,
+  signIn: () => real.signIn(signIn),
   settings,
   draft: {
     read: async () => (vault.key() && (await session.get<{ draft?: Draft }>()).draft) || undefined,

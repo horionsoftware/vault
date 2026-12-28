@@ -16,8 +16,8 @@ export type Memory = { used: Record<string, number>, choices: Choices, made: { v
  * the vault's key. `signedIn`: somebody signed in to FKN here, which lasts for longer than the vault, until they sign out.
  */
 export type Kept = { file?: Bytes, seen?: { version: string, end: string }, passkey?: Passkey & { locked: Bytes }, memory?: Bytes, signedIn?: true }
-/** Gives back exactly what was written, or throws. */
-export type Store = { read: () => Promise<Kept>, write: (kept: Kept) => Promise<void> }
+/** Gives back exactly what was written, or throws, unless it was asked for `anyway`. */
+export type Store = { read: (anyway?: true) => Promise<Kept>, write: (kept: Kept) => Promise<void> }
 /** Runs one piece of work at a time among all windows of the device. */
 export type Alone = <T>(work: () => Promise<T>) => Promise<T>
 
@@ -180,13 +180,12 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
   return {
     sync,
     status: async () => {
-      const { file, seen, passkey, signedIn = false } = await store.read()
+      const { file, seen, passkey } = await store.read()
       return {
         vault: !!file,
         open: !!(await keyOf(file)),
         shared: !!seen,
         unsent: !!file && seen?.end !== end(file),
-        signedIn,
         passkey: passkey && { id: passkey.id, transports: passkey.transports, question: passkey.question },
       }
     },
@@ -250,19 +249,17 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
       if (found.version !== version) throw new Refused('other')
       await goOnWith(found, own)
     },
-    /** Takes the vault off this device, and leaves only that somebody is signed in to FKN. */
+    /** Takes the vault off this device, also a damaged one. Answers whether somebody is signed in to FKN here, which stays noted until they sign out. */
     forget: () =>
       alone(async () => {
-        const { signedIn } = await store.read().catch((): Kept => ({}))
+        // whoever synced did it signed in
+        const { seen, signedIn = !!seen } = await store.read(true)
         await store.write(signedIn ? { signedIn } : {})
         key = undefined
+        return signedIn
       }),
-    /** Somebody signed in to FKN here, or out. */
-    noteSignIn: (signedIn?: true) =>
-      alone(async () => {
-        const { signedIn: before, ...kept } = await store.read()
-        if (signedIn !== before) await store.write(signedIn ? { ...kept, signedIn } : kept)
-      }),
+    /** Somebody signs in to FKN here, or has signed out. */
+    noteSignIn: (signedIn?: true) => alone(async () => store.write({ ...(await store.read()), signedIn })),
 
     list: async () => {
       const kept = await store.read()

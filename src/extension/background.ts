@@ -101,10 +101,11 @@ const asked = {
   lock,
   /** Takes with it what was typed and is not saved yet, and the websites that somebody named in the settings, or the next vault on this device would show them. */
   forget: async () => {
-    await vault.forget()
+    const isSignedIn = await vault.forget()
     await clear().catch(() => {})
     await chrome.storage.session.clear()
     await settings.write({ never: [], blocked: [] })
+    return isSignedIn
   },
   beside: fills.beside,
   fill: async (...[tabId, id, given]: Parameters<typeof fills.fill>) => (await passkeys.give(tabId, id)) || fills.fill(tabId, id, given),
@@ -116,7 +117,7 @@ const asked = {
     await (typeof lockAfter === 'number' && lockAfter ? chrome.alarms.create('lock', { delayInMinutes: lockAfter }) : chrome.alarms.clear('lock'))
   },
   signIn: async () => {
-    await signIn()
+    await vault.signIn(signIn)
     const { state } = await vault.sync()
     return !['signed out', 'shut', 'silent'].includes(state)
   },

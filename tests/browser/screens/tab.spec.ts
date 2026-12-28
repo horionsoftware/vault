@@ -298,6 +298,8 @@ test('a device that is signed out of FKN gets to a new main password by signing 
   await expect(page.getByRole('alert')).toHaveText('FKN was not reached')
   await page.evaluate(() => void (standIn.whyThen = 'signed out'))
   await signIn.click()
+  // the words before go at once, and it has begun only then
+  await expect.poll(() => calls(page)).toHaveLength(3)
   await expect(page.getByRole('alert'), 'the person closed it').toBeEmpty()
 
   await page.evaluate(() => void (standIn.whyThen = undefined))
