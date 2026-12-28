@@ -275,6 +275,22 @@ test('while the vault is locked there is a card only for a new password, and it 
   expect(await inside(card, 'look')).toMatchObject({ card: { isShut: false, login: { detail: 'ada' } } })
 }, 15_000)
 
+test('a sign-in still gets its card when the vault locks just while it is looked up there', async () => {
+  const { ask, type, waits, told } = browser
+  const { store } = parts.disk
+  const { read } = store
+  let locked: Promise<unknown> | undefined
+  store.read = async () => {
+    if (waits()) await (locked ??= ask('lock'))
+    return read()
+  }
+  await startBackground()
+  type(SIGN_IN)
+  await expect.poll(() => locked).toBeDefined()
+  await ask('unlock', 'correct horse battery staple')
+  await expect.poll(() => told, { timeout: 4000 }).toContainEqual({ card: expect.any(String) })
+}, 15_000)
+
 test('what is typed goes with its tab', async () => {
   const { alarms, type, waits } = browser
   Object.assign(chrome.tabs, { get: () => Promise.reject(new Error('Invalid tab ID: 7')) })

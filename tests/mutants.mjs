@@ -236,6 +236,7 @@ const mutants = [
   ['a wrong PIN does not count', '../extension/pin', 'const wrong = kept.wrong + 1', 'const wrong = kept.wrong'],
   ['what is typed waits for good', '../extension/background', "else if (name !== 'sync') await chrome.storage.session.remove(name)", "else if (name !== 'sync') void name"],
   ['what is typed stays after its tab', '../extension/offer', 'if (!tab) return drop(tabId)', 'if (!tab) return'],
+  ['a sign-in is forgotten when the vault locks while it is looked up', '../extension/offer', 'fills.items().catch(() => undefined)', 'fills.items()'],
   ['what the vault has is offered again', '../extension/offer', 'entry.password === now)) return', 'now === undefined && entry)) return'],
   ['a new password makes a second login', '../extension/offer', 'meant.filter(() => newPassword && !username),', ''],
   ['another service of the same company gets the password', '../extension/offer', "groupOf(entry.sites, page) === 'here'", 'groupOf'],

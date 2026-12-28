@@ -52,7 +52,10 @@ export const startOffers = (vault: Pick<Vault, 'key' | 'status' | 'set' | 'folde
     const typed = await read(tabId)
     if (!vault.key() || !(typed?.password || typed?.newPassword)) return undefined
     const { offers, updates } = await settings.read()
-    const found = compare(typed, await fills.items())
+    const items = await fills.items().catch(() => undefined)
+    // it can lock in the middle of this, too
+    if (!items || !vault.key()) return undefined
+    const found = compare(typed, items)
     if (found && (found.updates.length ? updates : offers)) return { ...found, id: typed.id, site: typed.site }
     await drop(tabId)
     return undefined
@@ -108,7 +111,9 @@ export const startOffers = (vault: Pick<Vault, 'key' | 'status' | 'set' | 'folde
         await chrome.alarms.create(nameOf(tabId), { delayInMinutes: 5 })
         return isWhole ? next : undefined
       })
-      if (heard && (!vault.key() || (await offer(tabId)))) await watch(tabId, heard, documentId)
+      if (!heard) return
+      await offer(tabId)
+      await watch(tabId, heard, documentId)
     },
     waiting,
     show: async (tabId: number): Promise<Card | undefined> => {
