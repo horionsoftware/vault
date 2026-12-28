@@ -4,7 +4,8 @@ import axe from 'axe-core'
 
 import { several } from '../../src/vault/entry'
 import { begin, changed, choose, exchange, field, fill, lockWithPasskey, names, noDisk, open, PASSWORD, press, search, stand, title, unlock } from './hands'
-import { LOGINS, OTHERS } from './logins'
+import { LOGINS } from './logins'
+import { OTHERS } from './others'
 import { again, answer, chooseIn, pick, section, tick, toast } from './screens/rows'
 
 const [SITE, SCREENS] = ['http://localhost:4569', 'http://localhost:4570']

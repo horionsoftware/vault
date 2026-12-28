@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises'
 import { expect, type Page } from '@playwright/test'
 
 import { choose, field, fill, names, open, PASSWORD, press, stand, test, title } from '../hands'
-import { LOGINS, OTHERS } from '../logins'
+import { LOGINS } from '../logins'
+import { OTHERS } from '../others'
 import { answer, calls, dialog, kept, namesIn, pick, section, tick, toast } from './rows'
 
 test.use({ baseURL: 'http://localhost:4570', viewport: { width: 390, height: 844 } })

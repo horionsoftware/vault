@@ -2,7 +2,8 @@ import { expect } from '@playwright/test'
 
 import type { Fields } from '../../../src/vault/items'
 import { choose, field, names, open, press, search, stand, test, title } from '../hands'
-import { LOGINS, OTHERS } from '../logins'
+import { LOGINS } from '../logins'
+import { OTHERS } from '../others'
 import { calls, chooseIn, dialog, kept, namesIn, pick, section, toast } from './rows'
 
 test.use({ baseURL: 'http://localhost:4570' })

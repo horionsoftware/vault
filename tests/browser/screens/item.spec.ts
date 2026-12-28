@@ -2,7 +2,8 @@ import { expect, type Locator, type Page } from '@playwright/test'
 
 import type { Fields } from '../../../src/vault/items'
 import { choose, field, fill, names, open, PASSWORD, press, search, stand, test, title } from '../hands'
-import { LOGINS, OTHERS } from '../logins'
+import { LOGINS } from '../logins'
+import { OTHERS } from '../others'
 import { again, answer, calls, chooseIn, dialog, kept, pick, section, toast, values } from './rows'
 
 // one screen at a time, as on a phone
