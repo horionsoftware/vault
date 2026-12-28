@@ -85,6 +85,11 @@ export type Page = Place & {
    * the person has to agree to first.
    */
   fill: (id: string, given?: Given) => Promise<boolean | string>
+  /**
+   * What the QR code says that shows there. Throws where the browser gives no picture of the page: it does once somebody pressed the button of the
+   * extension there, or its key.
+   */
+  scan: () => Promise<string | undefined>
 }
 
 /** What differs between the places where the screens show: the website, the extension's tab and its popup. */

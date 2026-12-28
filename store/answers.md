@@ -34,6 +34,8 @@ Vault keeps a person's logins, passkeys, cards and addresses in a locked file, f
 - **`idle`**: Locks the vault when the computer is locked, if the person chose that or a time after which it locks.
 - **`scripting`**: Looks which fields of a page are for a login, a card or an address, and fills them in when the person asks for it. Also starts Vault
   in the tabs that were open before it was installed or updated.
+- **`activeTab`**: Takes a picture of the page in front when the person presses "Scan QR code" in the form of a login, to read the key for verification
+  codes in it. The picture is not kept.
 - **`contextMenus`**: Puts Vault into the menu of a right click, to fill in an item, to copy a username, a password or a code, and to make a password.
 - **`clipboardWrite`**: Copies what the person asks for by a right click or a key, and the verification code of a login that was just filled in.
 - **`clipboardRead`**: Clears what Vault has copied, after five minutes or the time that the person chose, or when the vault locks, and only if it is

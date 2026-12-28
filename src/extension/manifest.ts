@@ -22,7 +22,7 @@ export const manifest = (browser: 'chrome' | 'firefox') => ({
     lock: { description: 'Lock Vault' },
   },
   permissions: [
-    'storage', 'unlimitedStorage', 'alarms', 'scripting', 'publicSuffix', 'contextMenus', 'clipboardWrite', 'clipboardRead',
+    'storage', 'unlimitedStorage', 'alarms', 'scripting', 'activeTab', 'publicSuffix', 'contextMenus', 'clipboardWrite', 'clipboardRead',
     ...(browser === 'chrome' ? ['identity', 'idle', 'favicon', 'offscreen'] : ['tabHide']),
   ],
   optional_permissions: ['privacy'],

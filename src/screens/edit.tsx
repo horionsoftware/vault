@@ -1,4 +1,4 @@
-import { CircleMinus, FolderPlus, Pencil, PictureInPicture2, Plus, RefreshCw, Settings2, Star, Trash2 } from 'lucide-preact'
+import { CircleMinus, FolderPlus, Pencil, PictureInPicture2, Plus, RefreshCw, ScanQrCode, Settings2, Star, Trash2 } from 'lucide-preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 
 import { changes, type Entry, type Line, newLineId, RULES, type Rule, several, type Site, toEntry, toFields } from '../vault/entry'
@@ -108,6 +108,14 @@ export const Edit = ({ id, item }: { id: string, item?: Item }) => {
     // a page can wait for its new password already
     if (!item) void keep(id, { id, before, after, origin: page && new URL(page.href).origin })
   }, [])
+
+  const scan = async () => {
+    const found = await page!.scan().catch(() => null)
+    if (found === null) return say('Open Vault with its button to scan')
+    if (!/^otpauth:\/\/totp\//i.test(found ?? '')) return say('No QR code found')
+    set({ code: found })
+    say('Authenticator key added')
+  }
 
   const save = async () => {
     const entry = tidied(after)
@@ -251,7 +259,12 @@ export const Edit = ({ id, item }: { id: string, item?: Item }) => {
                 />
               </div>
             ))}
-            <Secret label="Authenticator key" value={code} set={(code) => set({ code })} />
+            <Secret
+              label="Authenticator key"
+              value={code}
+              set={(code) => set({ code })}
+              beside={page && <Press icon={ScanQrCode} label="Scan QR code" onClick={() => void scan()} />}
+            />
           </Part>
         )}
         {type === 'card' && (

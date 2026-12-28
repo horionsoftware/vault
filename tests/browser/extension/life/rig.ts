@@ -40,6 +40,8 @@ type Browser = {
   key: (command: string) => Promise<unknown>
   /** An entry of its right-click menu over that tab. */
   choose: (entry: string) => Promise<unknown>
+  /** Presses its button in the toolbar over the tab with this address, which is in front. A popup that a script opens may do less. */
+  pressButton: (url: string) => Promise<unknown>
   /** The file with the icon that is on the button now. */
   icon: () => Promise<string>
   /** What comes of each touch from now on. Firefox has a key of its own for tests, which knows only yes and no. */
@@ -74,7 +76,7 @@ const chromium = async (isAllowed: boolean): Promise<Browser> => {
     const manifest = JSON.parse(readFileSync(`${build}/manifest.json`, 'utf8'))
     writeFileSync(`${build}/manifest.json`, JSON.stringify({ ...manifest, permissions: [...manifest.permissions, ...manifest.optional_permissions], optional_permissions: [] }))
   }
-  const { context, documents, page, close } = await openChromium({ build, args: ['--host-resolver-rules=MAP * 127.0.0.1', '--ignore-certificate-errors'] })
+  const { context, documents, page, close } = await openChromium({ build, args: ['--host-resolver-rules=MAP * 127.0.0.1', '--ignore-certificate-errors', '--enable-unsafe-extension-debugging'] })
   const session = await context.newCDPSession(context.pages()[0]!)
   await session.send('ServiceWorker.enable')
   const change = async (expression: string) => {
@@ -96,6 +98,11 @@ const chromium = async (isAllowed: boolean): Promise<Browser> => {
     documents,
     key: (command) => say('chrome.commands.onCommand', command),
     choose: (menuItemId) => say('chrome.contextMenus.onClicked', { menuItemId }),
+    pressButton: async (url) => {
+      const driver = await context.browser()!.newBrowserCDPSession()
+      const { targetInfos } = await driver.send('Target.getTargets', { filter: [{ type: 'tab' }] })
+      await driver.send('Extensions.triggerAction', { id: await inBackground('chrome.runtime.id'), targetId: targetInfos.find((tab) => tab.url === url)!.targetId })
+    },
     icon: () => inBackground('globalThis.icon'),
     find: async (url) => {
       await expect.poll(() => context.pages().some((page) => page.url().startsWith(url))).toBe(true)
@@ -192,6 +199,7 @@ const firefox = async (isAllowed: boolean): Promise<Browser> => {
     sleep: () => inWindow(`${EXTENSION}.extension.terminateBackground()`),
     key: (command) => inWindow(`void ${EXTENSION}.extension.shortcuts.onCommand('${command}')`),
     choose: (menuItemId) => inWindow(`void ${EXTENSION}.extension.emit('webext-menu-menuitem-click', ${JSON.stringify({ menuItemId })}, gBrowser.selectedTab)`),
+    pressButton: () => inWindow(`void document.getElementById('vault_fkn_app-BAP').click()`),
     icon: () => inWindow(`/[\\w-]+-16\\.png/.exec(document.getElementById('vault_fkn_app-BAP').style.getPropertyValue('--webextension-toolbar-image'))[0]`),
     touch: (how) => inWindow(`${KEYS}.setUserVerified('${key}', ${how === 'fine'})`),
     giveKey: async () => {},

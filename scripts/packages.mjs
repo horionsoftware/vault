@@ -36,7 +36,10 @@ for (const [name, patterns] of Object.entries(belongs)) {
     for (const trace of traces) if (content.includes(trace)) refuse(`${name}/${file} holds ${trace}`)
   }
   const licenses = names.filter((file) => file.startsWith('licenses/')).map((file) => files[file]).join('\n')
-  for (const library of Object.keys(dependencies)) if (!licenses.includes(`## ${library} - `)) refuse(`${name} holds no license of ${library}`)
+  for (const library of Object.keys(dependencies)) {
+    // the website sees no other page, and reads no QR code
+    if (!licenses.includes(`## ${library} - `) && !(name === 'site' && library === 'qr')) refuse(`${name} holds no license of ${library}`)
+  }
 
   // by its start page a release knows the website of another version, also when only the headers are new
   const page = name === 'site' ? 'index.html' : 'manifest.json'

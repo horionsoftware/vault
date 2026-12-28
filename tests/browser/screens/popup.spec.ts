@@ -25,6 +25,21 @@ test('a page that is gone or has no field for it is not filled, and the popup sa
   await expect(title(page), 'the person can copy it instead').toHaveText('View login')
 })
 
+test('a QR code on the page gives the key for verification codes, and any other text of one does not', async ({ page }) => {
+  const [before, key] = [LOGINS.shop!.code as string, 'otpauth://totp/Shop:ada?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Shop']
+  await stand(page, '/?popup', { shop: LOGINS.shop! })
+  await section(page, 'All items').getByRole('button', SHOP).click()
+  await press(page, 'Edit')
+  for (const [shows, said] of [[undefined, 'No QR code found'], ['https://shop.example/app', 'No QR code found'], [null, 'Open Vault with its button to scan'], [key, 'Authenticator key added']] as const) {
+    await page.evaluate((shows) => void (standIn.shows = shows), shows)
+    await press(page, 'Scan QR code')
+    await expect(toast(page)).toHaveText(said)
+    await expect(field(page, 'Authenticator key')).toHaveValue(shows === key ? key : before)
+  }
+  await press(page, 'Save')
+  await expect.poll(async () => (await kept(page)).shop?.code).toBe(key)
+})
+
 test('it goes on where it was left', async ({ page }) => {
   await stand(page, '/?popup', { ...LOGINS, bank: { ...LOGINS.bank, folder: 'Money', reprompt: true } })
   await search(page).fill('ban')

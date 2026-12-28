@@ -3,7 +3,7 @@ import { background } from './host'
 import { placeOf } from './near'
 
 /** The web page in a tab. A popup that `stays` does so after a fill, too. */
-export const beside = async ({ id, url }: Partial<chrome.tabs.Tab> = {}, stays = false): Promise<Page | undefined> => {
+export const beside = async ({ id, url, windowId }: Partial<chrome.tabs.Tab> = {}, stays = false): Promise<Page | undefined> => {
   if (!id || !/^https?:/.test(url ?? '')) return undefined
   // a page that is busy with itself does not hold up the popup
   const late = new Promise<undefined>((done) => setTimeout(done, 1000))
@@ -16,5 +16,7 @@ export const beside = async ({ id, url }: Partial<chrome.tabs.Tab> = {}, stays =
       if (isFilled === true && !stays) close()
       return isFilled
     },
+    // only then, since the popup has to open quickly
+    scan: async () => (await import('./scan')).scan(windowId!),
   }
 }

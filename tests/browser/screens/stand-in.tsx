@@ -40,6 +40,10 @@ const page: Page = {
     standIn.calls.push(['fill', id, given])
     return answer
   },
+  scan: async () => {
+    if (standIn.shows === null) throw new Error('no picture')
+    return standIn.shows
+  },
 }
 
 const real = startVault(store, alone, reach)

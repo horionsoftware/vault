@@ -21,7 +21,8 @@
     "@fkn/lib": "0.9.105",
     "@noble/hashes": "2.5.1",
     "lucide-preact": "1.96.0",
-    "preact": "11.3.0"
+    "preact": "11.3.0",
+    "qr": "0.7.2"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

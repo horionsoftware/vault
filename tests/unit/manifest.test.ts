@@ -10,7 +10,7 @@ test('each browser gets the background it knows', () => {
 })
 
 test('it asks for no more than it needs', () => {
-  const both = ['storage', 'unlimitedStorage', 'alarms', 'scripting', 'publicSuffix', 'contextMenus', 'clipboardWrite', 'clipboardRead']
+  const both = ['storage', 'unlimitedStorage', 'alarms', 'scripting', 'activeTab', 'publicSuffix', 'contextMenus', 'clipboardWrite', 'clipboardRead']
   expect(chrome.permissions).toEqual([...both, 'identity', 'idle', 'favicon', 'offscreen'])
   expect(firefox.permissions).toEqual([...both, 'tabHide'])
   for (const one of [chrome, firefox]) {
