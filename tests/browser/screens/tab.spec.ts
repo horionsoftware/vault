@@ -122,12 +122,13 @@ test('a sign-in begins once, and says when FKN was not reached', async ({ page }
   await button.click()
   await expect(button).toBeDisabled()
   await button.click({ force: true })
-  expect(await calls(page), 'in the extension each one opens a tab').toEqual([['signIn']])
+  await expect.poll(() => calls(page)).toEqual([['signIn']])
   await answer(page)
   await expect(line(page)).toHaveText('FKN was not reached')
   await page.evaluate(() => void (standIn.whyThen = undefined))
   await button.click()
   await expect(line(page)).toHaveText('No vault in this account')
+  expect(await calls(page), 'in the extension each one opens a tab').toEqual([['signIn'], ['signIn']])
 
   await press(page, 'Sync with Ben')
   await press(page, 'Done')
@@ -138,7 +139,7 @@ test('a sign-in begins once, and says when FKN was not reached', async ({ page }
   await hold(page)
   await page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')))
   await press(page, 'Sign in')
-  expect(await calls(page), 'also while a sync runs by itself, which can take long').toHaveLength(3)
+  await expect.poll(() => calls(page), 'also while a sync runs by itself, which can take long').toHaveLength(3)
 })
 
 test('another vault is looked at before both are put together', async ({ page }) => {
