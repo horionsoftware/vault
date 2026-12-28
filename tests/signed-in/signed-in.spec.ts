@@ -11,6 +11,7 @@ import { openNetwork } from '../browser/extension/network'
 const web = 'http://localhost:1234'
 const site = 'http://localhost/'
 const main = 'correct horse battery staple'
+const other = 'six other words that nobody knows'
 
 type Device = Awaited<ReturnType<typeof openDevice>>
 type Document = Awaited<ReturnType<Device['documents']>>[number]
@@ -72,8 +73,16 @@ for (const name of ['chrome', 'firefox'] as const) {
     const network = await openNetwork({ rig: true })
     const devices = [await openDevice(name, network, 'rig'), await openDevice(name, network, 'rig'), await openDevice(name, network, 'rig')] as const
     const [first, second, third] = devices
+    /** Firefox stops a background that had nothing to do for 20 seconds, and the one of this test loses its key by that. The other device can take longer. */
+    const change = async (device: Device, id: string, fields: object) => {
+      await get(device, 'unlock', main)
+      await get(device, 'set', id, fields)
+    }
     const sync = async (...all: Device[]) => {
-      for (const device of all) expect(await get(device, 'sync')).toMatchObject({ state: 'done' })
+      for (const device of all) {
+        await get(device, 'unlock', main)
+        expect(await get(device, 'sync')).toMatchObject({ state: 'done' })
+      }
       expect([await first.open(), await second.open()]).toEqual([[], []])
     }
     try {
@@ -90,10 +99,10 @@ for (const name of ['chrome', 'firefox'] as const) {
       expect(await get(second, 'sync')).toMatchObject({ state: 'locked' })
       await get(second, 'unlockFrom', main)
 
-      await get(first, 'set', 'shop', { name: 'shop.example', password: 'one' })
-      await get(second, 'set', 'bank', { name: 'bank.example', password: 'two' })
+      await change(first, 'shop', { name: 'shop.example', password: 'one' })
+      await change(second, 'bank', { name: 'bank.example', password: 'two' })
       await sync(first, second, first)
-      await Promise.all([get(first, 'set', 'shop', { password: 'three' }), get(second, 'set', 'shop', { note: 'four' })])
+      await Promise.all([change(first, 'shop', { password: 'three' }), change(second, 'shop', { note: 'four' })])
       await sync(first, second, first)
       const both = [
         { id: 'bank', deleted: false, fields: { name: 'bank.example', password: 'two' } },
@@ -119,12 +128,38 @@ for (const name of ['chrome', 'firefox'] as const) {
       await get(first, 'signOut')
       expect(await get(first, 'sync')).toEqual({ state: 'signed out', version: null })
 
-      // the website alone, in a browser that has nothing yet
+      // the website alone, in a browser that has nothing yet. Somebody begins a vault there, meets theirs in the account, and leaves it at that
       await third.page(site)
       const says = (words: string) => find(third, site, words)
-      await (await says('Open my vault')).press('Open my vault')
-      await (await says('Sign in to FKN')).press('Sign in to FKN')
+      const presses = async (...names: string[]) => {
+        for (const name of names) await (await says(name)).press(name)
+      }
+      await presses('Create a vault')
+      await type(await says('Again'), { password: other })
+      await presses('Create', 'Sign in to FKN')
       await connect(third, 'Connect your account', 'Sign in and connect')
+      await says('Another vault in this account')
+      await presses('Not now')
+      // the next window knows nothing of that, and takes the vault off again
+      await (await says('Settings')).evaluate('void location.reload()')
+      await type(await says('Unlock'), { password: other })
+      await presses('Unlock', 'Settings', 'Account security', 'Remove from this device', 'Remove')
+      await says('Open my vault')
+      // that signs Vault out of FKN. At fkn.app they are signed in as before, so two presses and no password bring them back
+      await third.page(`${web}/account`)
+      await fkn(third, '/account', account)
+      await presses('Open my vault', 'Sign in to FKN')
+      const card = await fkn(third, '/api', 'Connect your account')
+      await expect(async () => {
+        await card.press('Connect').catch(() => {})
+        await expect.poll(async () => (await third.documents()).some(({ url }) => url.startsWith(`${web}/connect`)), { timeout: 2_000 }).toBe(true)
+      }).toPass()
+      const chooses = async () => {
+        const window = (await third.documents()).find(({ url }) => url.startsWith(`${web}/connect`))
+        await window?.evaluate(`document.querySelector('button.account')?.click()`)
+        return window
+      }
+      await expect.poll(chooses, { message: 'the account that is still signed in there' }).toBeUndefined()
       const locked = await says('Main password')
       await type(locked, { password: main })
       await locked.press('Open')
