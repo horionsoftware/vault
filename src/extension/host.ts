@@ -2,6 +2,7 @@ import type { Draft, Host } from '../screens/host'
 import type { Background } from './background'
 import { far } from './bridge'
 import { iconOf } from './icons'
+import { saving } from './saving'
 import { settings } from './settings'
 
 export const background = far<Background>()
@@ -35,6 +36,7 @@ export const host: Host = {
   },
   copied: (text) => void background.copied(text),
   iconOf,
+  saving,
   shortcut: {
     read: async () => (await chrome.commands.getAll()).find(({ name }) => name === 'login')?.shortcut,
     change: async () => {

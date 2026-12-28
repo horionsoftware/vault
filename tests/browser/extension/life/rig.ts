@@ -257,7 +257,7 @@ const HANDS = `({
   text: () => view.document.body.innerText,
   find: (name, row) => {
     const part = row ? [...view.document.querySelectorAll('li')].find((one) => one.innerText.includes(row)) : view.document.querySelector('dialog') ?? view.document
-    const found = [...part.querySelectorAll('button, a')].find((one) => one.innerText.trim().split('\\n').includes(name) || one.ariaLabel === name)
+    const found = [...part.querySelectorAll('button, a'), ...part.querySelectorAll('.check')].find((one) => one.innerText.trim().split('\\n').includes(name) || one.ariaLabel === name)
     if (!found) throw Error('no button ' + name + ' in: ' + view.document.body.innerText)
     return found
   },

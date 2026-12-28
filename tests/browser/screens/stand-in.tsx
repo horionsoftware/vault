@@ -55,6 +55,8 @@ if (was.place) move(was.place, true)
 const iconOf = (address: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#2a5cab" d="M0 0h16v16H0z"/><text x="8" y="12" font-size="11" text-anchor="middle" fill="#fff">${new URL(address).host[0]}</text></svg>`)}`
 
+/** The first of the steps is among the settings, too. */
+const SAVING = standIn.steps[0]!
 const extension = (): Host => ({
   vault: {
     ...real,
@@ -79,6 +81,14 @@ const extension = (): Host => ({
   copied: (text) => void standIn.calls.push(['copied', text]),
   iconOf,
   shortcut: { read: async () => 'Ctrl+Shift+L', change: async () => void standIn.calls.push(['change']) },
+  saving: {
+    name: SAVING,
+    read: async () => !standIn.steps.includes(SAVING),
+    turn: async (isOff) => {
+      // a browser grants a permission only inside of the press
+      if (event?.isTrusted) standIn.steps = [...(isOff ? [] : [SAVING]), ...standIn.steps.filter((name) => name !== SAVING)]
+    },
+  },
   ...(asked.has('popup') && {
     page: asked.has('alone') ? undefined : page,
     openTab: async (place) => void standIn.calls.push(['openTab', place]),

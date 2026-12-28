@@ -10,7 +10,9 @@ const steps = async ({ inside }: Rig): Promise<string[]> => (await inside(`docum
 
 inBoth((rig, name) => {
   test('what is left to do in this browser, until it is done', async () => {
-    const { own, inside, byHand } = rig()
+    const { own, inside, byHand, inWindow } = rig()
+    // the driver switches it off
+    await inWindow?.(`Services.prefs.setBoolPref('signon.rememberSignons', true)`)
     const [turnOff, box, key] = [name === 'chrome' ? `Turn off Chrome's password saving` : `Turn off Firefox's password saving`, 'Press Keep Tabs Hidden', 'Set the autofill shortcut']
     await expect.poll(own.text).toContain('Agree')
     await own.press('Agree')
@@ -39,11 +41,21 @@ inBoth((rig, name) => {
     }
     await own.press('Done')
     await expect.poll(own.text).toContain('Your vault is empty')
+
+    await own.press('Settings')
+    await own.press('Autofill')
+    const isOn = () => inside(`[...document.querySelectorAll('label')].find(({ innerText }) => innerText === ${JSON.stringify(turnOff)})?.control.checked`)
+    await expect.poll(isOn).toBe(true)
+    await own.press(turnOff)
+    await expect.poll(isOn).toBe(false)
+    expect(await inside(saves), 'as before').toBe(true)
+    await own.press(turnOff)
+    await expect.poll(isOn).toBe(true)
+    expect(await inside(saves)).toBe(false)
   })
 
   if (name === 'firefox') test('it does not ask whether it should keep the main password', async () => {
     const { own, visit, inWindow } = rig()
-    // the driver switches it off
     await inWindow!(`Services.prefs.setBoolPref('signon.rememberSignons', true)`)
     const asks = () => inWindow!(`PopupNotifications.getNotification('password', gBrowser.selectedBrowser)?.dismissed === false`)
     await expect.poll(own.text).toContain('Agree')

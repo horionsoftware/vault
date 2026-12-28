@@ -124,6 +124,8 @@ export type Host = {
   hearsLock?: boolean
   /** Only in the extension: how the keyboard fills in a login, and where the browser changes that. */
   shortcut?: { read: () => Promise<string | undefined>, change?: () => Promise<void> }
+  /** Only in the extension: whether it keeps the browser's own password saving off, and the name of that. */
+  saving?: { name: string, read: () => Promise<boolean>, turn: (isOff: boolean) => Promise<void> }
   /** Only in the extension's tab: what is still to do in this browser after installing, in its own words. A step without `start` is the person's. */
   steps?: () => Promise<{ name: string, start?: () => Promise<void> }[]>
 }

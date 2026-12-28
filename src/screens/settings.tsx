@@ -139,10 +139,18 @@ const Sites = ({ name, of }: { name: string, of: 'never' | 'blocked' }) => {
 }
 
 export const Autofill = () => {
-  const { host: { shortcut }, settings, choose } = useHere()
+  const { host: { shortcut, saving, openTab }, settings, choose } = useHere()
   const act = useAct()
   const [keys, setKeys] = useState<string>()
-  useEffect(() => void shortcut?.read().then(setKeys), [])
+  const [isOff, setOff] = useState(false)
+  useEffect(() => {
+    void shortcut?.read().then(setKeys)
+    void saving?.read().then(setOff)
+  }, [])
+  const turnSaving = async () => {
+    await saving!.turn(!isOff)
+    setOff(await saving!.read())
+  }
   return (
     <Inner title="Autofill">
       {shortcut && (
@@ -156,6 +164,8 @@ export const Autofill = () => {
           <div>
             <Turn name="Suggest cards" of="cards" />
             <Turn name="Suggest identities" of="identities" />
+            {/* the browser closes a popup when it asks for a permission */}
+            {saving && <Check name={saving.name} isOn={isOff} turn={() => void (openTab && !isOff ? openTab('#settings/autofill') : act(turnSaving))} />}
           </div>
         </div>
       )}

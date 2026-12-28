@@ -129,6 +129,23 @@ test('the shortcut is changed in the browser', async ({ page }) => {
   await expect.poll(() => calls(page)).toEqual([['change']])
 })
 
+const SAVING = "Turn off Chrome's password saving"
+test("the browser's own password saving goes off and comes back", async ({ page }) => {
+  await stand(page, '/?tab', {})
+  await open(page, 'Settings', 'Autofill')
+  const steps = () => page.evaluate(() => standIn.steps)
+  await expect(field(page, SAVING)).not.toBeChecked()
+  await field(page, SAVING).click()
+  await expect(field(page, SAVING)).toBeChecked()
+  expect(await steps()).toEqual(['Pin Vault'])
+  await press(page, 'Back')
+  await press(page, 'Autofill')
+  await expect(field(page, SAVING), 'as the browser says it').toBeChecked()
+  await field(page, SAVING).click()
+  await expect(field(page, SAVING)).not.toBeChecked()
+  expect(await steps()).toEqual([SAVING, 'Pin Vault'])
+})
+
 test('about says which version it is, and leads to the page about privacy and to the source', async ({ page }) => {
   const { version } = JSON.parse(await readFile('package.json', 'utf8'))
   await stand(page, '/', {})
@@ -141,6 +158,20 @@ test('about says which version it is, and leads to the page about privacy and to
 
 test.describe('beside a web page', () => {
   test.skip(({ browserName }) => browserName === 'webkit', 'Safari has no extension of ours')
+
+  test("the browser's own password saving goes off in the tab, since the browser asks for that, and comes back in the popup", async ({ page }) => {
+    await stand(page, '/?popup', {})
+    await open(page, 'Settings', 'Autofill')
+    await field(page, SAVING).click()
+    await expect.poll(() => calls(page)).toEqual([['openTab', '#settings/autofill']])
+    await page.evaluate(() => void standIn.steps.shift())
+    await press(page, 'Back')
+    await press(page, 'Autofill')
+    await expect(field(page, SAVING)).toBeChecked()
+    await field(page, SAVING).click()
+    await expect(field(page, SAVING)).not.toBeChecked()
+    expect(await calls(page)).toHaveLength(1)
+  })
 
   test('the choices say what is suggested for a page', async ({ page }) => {
     await stand(page, '/?popup', { shop: shop!, seller: seller!, card: OTHERS.card!, me: OTHERS.me! })
