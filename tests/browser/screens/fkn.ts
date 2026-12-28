@@ -34,7 +34,11 @@ globalThis.standIn = standIn
 export const reach: Reach = async (work) => {
   await standIn.wait
   if (standIn.why) throw new Unreached(standIn.why)
-  return work({ ...standIn.mine.fkn, name: async () => standIn.name })
+  const signOut = async () => {
+    standIn.calls.push(['signOut'])
+    standIn.why = 'signed out'
+  }
+  return work({ ...standIn.mine.fkn, name: async () => standIn.name, signOut })
 }
 
 export const signIn = async () => {

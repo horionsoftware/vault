@@ -134,7 +134,7 @@ const lossOf = ({ shared, unsent, last }: Status) => {
 
 /** Sends what waits here first, so that it says what is really lost. `next` is the place to go on from. */
 export const Remove = ({ text, next = '', close }: { text?: string, next?: string, close: () => void }) => {
-  const { host: { vault }, status, refresh, go } = useHere()
+  const { host: { vault }, status, refresh, go, say } = useHere()
   const [isKnown, setKnown] = useState(!status.shared)
   useEffect(() => {
     if (!isKnown) vault.sync().then(refresh).catch(() => {}).finally(() => setKnown(true))
@@ -142,6 +142,8 @@ export const Remove = ({ text, next = '', close }: { text?: string, next?: strin
   const forget = async () => {
     await vault.forget()
     if (status.passkey) forgetPasskey(status.passkey.id)
+    // or whoever comes next could put a vault of theirs in the place of the copy at FKN
+    if (status.last && status.last.state !== 'signed out') await vault.signOut().catch(() => say('Still signed in to FKN'))
     await refresh()
     go(next, true)
   }

@@ -13,7 +13,7 @@ export class Unreached extends Error {
 export type Outcome = { state: Synced['state'] | Unreached['why'], version: string | null, account?: string }
 
 /** Gives FKN for as long as the work takes. The extension opens a page for that. */
-export type Reach = <T>(work: (fkn: Fkn & { name: () => Promise<string> }) => Promise<T>) => Promise<T>
+export type Reach = <T>(work: (fkn: Fkn & { name: () => Promise<string>, signOut: () => Promise<void> }) => Promise<T>) => Promise<T>
 
 /** Everything that a screen can ask of the vault. */
 export const startVault = (store: Store, alone: Alone, reach: Reach) => {
@@ -60,6 +60,8 @@ export const startVault = (store: Store, alone: Alone, reach: Reach) => {
     unlockFrom: (password: string) => reach((fkn) => device.unlockFrom(fkn, password)),
     other: (password: string) => reach((fkn) => device.other(fkn, password)),
     join: (password: string, version: string) => reach((fkn) => device.join(fkn, password, version)),
+    /** Whoever wants to sync here after that has to sign in first. */
+    signOut: () => reach((fkn) => fkn.signOut()),
   }
 }
 

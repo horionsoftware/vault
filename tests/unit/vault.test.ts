@@ -13,7 +13,7 @@ const begin = async () => {
     asked.open += 1
     asked.most = Math.max(asked.most, asked.open)
     const look = async () => ((asked.looks += 1), mine.fkn.look())
-    const result = await work({ ...mine.fkn, look, name: async () => asked.name })
+    const result = await work({ ...mine.fkn, look, name: async () => asked.name, signOut: async () => {} })
     await asked.closing
     asked.open -= 1
     return result

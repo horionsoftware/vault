@@ -24,6 +24,7 @@ export const reach: Reach = async (work) => {
       return versionOf(next)
     },
     name: async () => 'Ben',
+    signOut: async () => chrome.storage.local.set({ fkn: { ...(await read()), why: 'signed out' } }),
   })
 }
 

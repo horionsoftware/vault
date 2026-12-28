@@ -1,4 +1,4 @@
-import { info, login } from '@fkn/lib/account'
+import { info, login, logout } from '@fkn/lib/account'
 // bytes only: for text this needs the package "buffer", which the build says that it leaves out
 import { encryption, isConflict, isNotFound, list, promises, readFileSealed, unlock } from '@fkn/lib/cloud/fs'
 
@@ -69,6 +69,8 @@ export const fkn = {
     if (!account) throw new Unreached('silent')
     return account.name
   }),
+  /** Only of Vault, in this browser. At fkn.app itself the person stays signed in. */
+  signOut: call(logout),
 }
 
 /** Shows FKN's cards in this page until the person is signed in and FKN's key is open, or closes them. Answers whether FKN can be asked now. */

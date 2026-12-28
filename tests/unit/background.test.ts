@@ -97,7 +97,7 @@ beforeEach(async () => {
   parts.reach = async (work) => {
     fkn.asked += 1
     if (!fkn.isReached) throw new Unreached('silent')
-    return work({ ...mine.fkn, name: async () => 'Ben' })
+    return work({ ...mine.fkn, name: async () => 'Ben', signOut: async () => {} })
   }
   browser = startBrowser()
   await startBackground()

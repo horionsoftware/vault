@@ -495,6 +495,26 @@ test('a locked device says that its last changes are lost, when it cannot send t
   await expect(dialog(page)).toContainText('The last changes are only on this device. They will be gone.')
 })
 
+test('whoever removes a vault leaves their account at FKN, and hears when that did not work', async ({ page }) => {
+  await share(page)
+  await fknIs(page, 'silent')
+  await open(page, 'Settings', 'Account security')
+  await press(page, 'Remove from this device')
+  await press(page, 'Remove')
+  await expect(page.locator('.toast')).toHaveText('Still signed in to FKN')
+  await expect(page.getByRole('button', { name: 'Agree' }), 'the vault is gone all the same').toBeVisible()
+})
+
+test('FKN hears nothing of a vault that never was there', async ({ page }) => {
+  await stand(page, '/?tab')
+  await fknIs(page)
+  await open(page, 'Settings', 'Account security')
+  await press(page, 'Remove from this device')
+  await press(page, 'Remove')
+  await expect(page.getByRole('button', { name: 'Agree' })).toBeVisible()
+  expect(await calls(page)).toEqual([])
+})
+
 test('it sends what waits before it says what is lost', async ({ page }) => {
   await share(page)
   await page.evaluate(async () => {
@@ -526,6 +546,8 @@ test('it sends what waits before it says what is lost', async ({ page }) => {
   })
   await press(page, 'Remove')
   await expect(dialog(page)).toContainText('Not saved')
+  expect(await calls(page)).toEqual([['signIn']])
   await press(page, 'Remove')
   await expect(page.getByRole('button', { name: 'Agree' }), 'as it was after installing').toBeVisible()
+  expect(await calls(page), 'and nobody can go on with their account').toEqual([['signIn'], ['signOut']])
 })

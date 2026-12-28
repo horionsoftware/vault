@@ -115,6 +115,10 @@ for (const name of ['chrome', 'firefox'] as const) {
       await signIn(first, 'Sign in again to open your encrypted files', 'Unlock with account password')
       await sync(first)
 
+      // whoever is still signed in at fkn.app has to sign in once more here
+      await get(first, 'signOut')
+      expect(await get(first, 'sync')).toEqual({ state: 'signed out', version: null })
+
       // the website alone, in a browser that has nothing yet
       await third.page(site)
       const says = (words: string) => find(third, site, words)

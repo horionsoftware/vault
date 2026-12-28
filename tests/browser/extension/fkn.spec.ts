@@ -33,6 +33,7 @@ for (const name of ['chrome', 'firefox'] as const) {
       await new Promise((done) => setTimeout(done, 150))
       expect(await device.ask('other', 'its password')).toEqual({ error: 'Error: signed out' })
       expect(await sync).toEqual(signedOut)
+      expect(await device.ask('signOut'), 'and signing out changes nothing').toEqual({})
       await expect.poll(device.open).toEqual([])
     })
 

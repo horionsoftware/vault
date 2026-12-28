@@ -97,7 +97,7 @@ const run: Reach = async (work) => {
     }) as Calls[Name]
   const write = call('write')
   try {
-    return await work({ look: call('look'), read: call('read'), name: call('name'), write: (file, over) => write(file.toBase64(), over) })
+    return await work({ look: call('look'), read: call('read'), name: call('name'), write: (file, over) => write(file.toBase64(), over), signOut: call('signOut') })
   } finally {
     await close().catch(() => {})
   }

@@ -28,6 +28,7 @@ vi.mock('@fkn/lib/account', () => ({
     if (here.press) here.who = 'Ben'
     return here.press
   },
+  logout: async () => void (here.who = undefined),
 }))
 vi.mock('@fkn/lib/cloud/fs', async () => {
   const mine = () => {
@@ -196,6 +197,14 @@ test('signing in asks for the account, then for its key, and only for what is mi
   Object.assign(here, { press: true, cards: [] })
   expect([await signIn(), here.cards]).toEqual([true, ['Connect your account', 'Open your key']])
   expect(await fkn.look()).toBe(null)
+})
+
+test('signing out leaves the file there', async () => {
+  await fkn.write(bytes(1), null)
+  await fkn.signOut()
+  await expect(fkn.look()).rejects.toEqual(new Unreached('signed out'))
+  here.who = 'Ben'
+  expect(await fkn.read()).toMatchObject({ file: bytes(1) })
 })
 
 test('signing in ends when FKN does not come', async () => {
