@@ -230,7 +230,8 @@ export const App = ({ host }: { host: Host }) => {
             </nav>
           </>
         )}
-        {dialog?.show(dialog.close)}
+        {/* the next one can come before the browser has said that this one is closed, and needs an element of its own */}
+        <Fragment key={dialog}>{dialog?.show(dialog.close)}</Fragment>
         <p class="toast" role="status">{said?.text}</p>
       </div>
     </Context.Provider>

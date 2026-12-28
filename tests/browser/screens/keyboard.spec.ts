@@ -119,6 +119,19 @@ test('a tick for the PIN gets the keyboard back from its dialog', async ({ page 
   await expect(pin).toBeFocused()
 })
 
+test('a dialog opens also while the browser has not said yet that the one before is closed', async ({ page }) => {
+  await stand(page, '/?tab', {})
+  await open(page, 'Settings', 'Account security')
+  const pin = tick(page, 'Unlock with a PIN')
+  await pin.click()
+  await expect(field(page, 'PIN')).toBeFocused()
+  await pin.evaluate((pin: HTMLElement) => {
+    document.querySelector('dialog')!.close()
+    pin.click()
+  })
+  await expect(field(page, 'PIN')).toBeFocused()
+})
+
 test('a filter is chosen and taken back by keys, and the search is next to it', async ({ page }) => {
   await stand(page, '/?tab', ITEMS)
   await openMenu(page, 'Folder')
