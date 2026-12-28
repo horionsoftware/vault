@@ -20,8 +20,8 @@ const standIn = {
   calls: [] as unknown[][],
   /** Whether the page takes what is filled in, or the site of a frame that the person has to agree to first. */
   fills: true as boolean | string,
-  /** What a QR code on the page says, or `null` when the browser gives no picture of it. */
-  shows: undefined as string | undefined | null,
+  /** A picture of the page as a data address, or nothing when the browser gives none. */
+  shows: undefined as string | undefined | Promise<string | undefined>,
   steps: ["Turn off Chrome's password saving", 'Pin Vault'],
   vault: undefined as unknown as Vault,
 }

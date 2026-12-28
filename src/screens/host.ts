@@ -86,8 +86,8 @@ export type Page = Place & {
    */
   fill: (id: string, given?: Given) => Promise<boolean | string>
   /**
-   * What the QR code says that shows there. Throws where the browser gives no picture of the page: it does once somebody pressed the button of the
-   * extension there, or its key.
+   * The key for verification codes in a QR code that shows there, if there is one. Throws where the browser gives no picture of the page: it does once
+   * somebody pressed the button of the extension there, or its key.
    */
   scan: () => Promise<string | undefined>
 }

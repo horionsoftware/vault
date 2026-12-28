@@ -109,12 +109,15 @@ export const Edit = ({ id, item }: { id: string, item?: Item }) => {
     if (!item) void keep(id, { id, before, after, origin: page && new URL(page.href).origin })
   }, [])
 
+  // somebody can type on, or go, while the page is looked at
+  const latest = useRef(after)
+  latest.current = after
   const scan = async () => {
     const found = await page!.scan().catch(() => null)
-    if (found === null) return say('Open Vault with its button to scan')
-    if (!/^otpauth:\/\/totp\//i.test(found ?? '')) return say('No QR code found')
-    set({ code: found })
-    say('Authenticator key added')
+    if (!form.current) return
+    if (!found) return say(found === null ? 'Open Vault with its button to scan' : 'No QR code found')
+    put({ ...latest.current, code: found })
+    say(code ? 'Authenticator key replaced' : 'Authenticator key added')
   }
 
   const save = async () => {
@@ -263,7 +266,7 @@ export const Edit = ({ id, item }: { id: string, item?: Item }) => {
               label="Authenticator key"
               value={code}
               set={(code) => set({ code })}
-              beside={page && <Press icon={ScanQrCode} label="Scan QR code" onClick={() => void scan()} />}
+              beside={page && <Press icon={ScanQrCode} label="Scan QR code" onClick={() => void run(scan)} />}
             />
           </Part>
         )}

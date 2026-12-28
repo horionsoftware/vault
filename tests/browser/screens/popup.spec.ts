@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import encode from 'qr'
 
 import type { Left } from '../../../src/screens/host'
 import { choose, field, fill, lockWithPasskey, names, open, PASSWORD, press, search, stand, test, title, unlock } from '../hands'
@@ -25,19 +26,44 @@ test('a page that is gone or has no field for it is not filled, and the popup sa
   await expect(title(page), 'the person can copy it instead').toHaveText('View login')
 })
 
-test('a QR code on the page gives the key for verification codes, and any other text of one does not', async ({ page }) => {
-  const [before, key] = [LOGINS.shop!.code as string, 'otpauth://totp/Shop:ada?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Shop']
+/** A picture of a page with these QR codes on it, each with so many pixels `by` cell. */
+const show = (page: Page, [width, height]: [number, number], ...codes: { text: string, x: number, y: number, by: number }[]) =>
+  page.evaluate(({ width, height, codes }) => {
+    const canvas = Object.assign(document.createElement('canvas'), { width, height })
+    const pen = canvas.getContext('2d')!
+    pen.fillStyle = '#fff'
+    pen.fillRect(0, 0, width, height)
+    pen.fillStyle = '#000'
+    for (const { cells, x, y, by } of codes) cells.forEach((row, down) => row.forEach((isDark, across) => isDark && pen.fillRect(x + across * by, y + down * by, by, by)))
+    standIn.shows = canvas.toDataURL()
+  }, { width, height, codes: codes.map(({ text, ...at }) => ({ ...at, cells: encode(text, 'raw', { border: 4 }) })) })
+
+test('a QR code on the page gives the key for verification codes, wherever it is, and no other one does', async ({ page }) => {
+  const key = 'otpauth://totp/Shop:ada?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Shop'
+  const app = { text: 'https://shop.example/app', x: 4300, y: 2500, by: 4 }
   await stand(page, '/?popup', { shop: LOGINS.shop! })
   await section(page, 'All items').getByRole('button', SHOP).click()
   await press(page, 'Edit')
-  for (const [shows, said] of [[undefined, 'No QR code found'], ['https://shop.example/app', 'No QR code found'], [null, 'Open Vault with its button to scan'], [key, 'Authenticator key added']] as const) {
-    await page.evaluate((shows) => void (standIn.shows = shows), shows)
+  const scan = async (said: string) => {
     await press(page, 'Scan QR code')
     await expect(toast(page)).toHaveText(said)
-    await expect(field(page, 'Authenticator key')).toHaveValue(shows === key ? key : before)
   }
+  await scan('Open Vault with its button to scan')
+  await show(page, [1280, 800], { text: 'otpauth://totp/Shop?secret=1890', x: 100, y: 100, by: 4 }, { text: 'otpauth://hotp/Shop?secret=GEZDGNBV&counter=1', x: 600, y: 100, by: 4 })
+  await scan('No QR code found')
+  await expect(field(page, 'Authenticator key')).toHaveValue(LOGINS.shop!.code as string)
+  // a window on a large screen
+  await show(page, [5120, 2880], app, { text: key, x: 4700, y: 2500, by: 4 })
+  await page.evaluate(() => {
+    const { shows } = standIn
+    standIn.shows = new Promise((done) => setTimeout(() => done(shows), 500))
+  })
+  await press(page, 'Scan QR code')
+  await fill(page, 'Username', 'eve')
+  await expect(toast(page)).toHaveText('Authenticator key replaced')
+  await expect(field(page, 'Authenticator key')).toHaveValue(key)
   await press(page, 'Save')
-  await expect.poll(async () => (await kept(page)).shop?.code).toBe(key)
+  await expect.poll(async () => (await kept(page)).shop).toMatchObject({ code: key, username: 'eve' })
 })
 
 test('it goes on where it was left', async ({ page }) => {

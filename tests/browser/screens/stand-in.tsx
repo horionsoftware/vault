@@ -3,6 +3,7 @@ import { render } from 'preact'
 
 import { left } from '../../../src/extension/left'
 import { startPin } from '../../../src/extension/pin'
+import { scan } from '../../../src/extension/scan'
 import { settings } from '../../../src/extension/settings'
 import { App } from '../../../src/screens/app'
 import type { Draft, Host, Left, Page } from '../../../src/screens/host'
@@ -23,7 +24,8 @@ const area = (of: string) => {
     remove: async (names: string | string[]) => write(Object.fromEntries(Object.entries(all()).filter(([name]) => ![names].flat().includes(name)))),
   }
 }
-Object.assign(globalThis, { chrome: { storage: { local: area('local'), session: area('session') } } })
+const captureVisibleTab = async () => (await standIn.shows) ?? Promise.reject(new Error("Either the '<all_urls>' or 'activeTab' permission is required."))
+Object.assign(globalThis, { chrome: { storage: { local: area('local'), session: area('session') }, tabs: { captureVisibleTab } } })
 const { session } = chrome.storage
 
 const asked = new URLSearchParams(location.search)
@@ -40,10 +42,7 @@ const page: Page = {
     standIn.calls.push(['fill', id, given])
     return answer
   },
-  scan: async () => {
-    if (standIn.shows === null) throw new Error('no picture')
-    return standIn.shows
-  },
+  scan: () => scan(1),
 }
 
 const real = startVault(store, alone, reach)
