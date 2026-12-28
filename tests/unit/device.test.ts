@@ -787,7 +787,7 @@ test('a copy here that does not open is not blamed on the one at FKN', async () 
   await tab.unlock(PASSWORD)
   await laptop.set('bank', { password: 'second' })
   await laptop.sync(mine.fkn)
-  disk.kept.file!.set([0], disk.kept.file!.length - 1)
+  disk.kept.file![disk.kept.file!.length - 1]! ^= 1
   await expect(tab.sync(mine.fkn)).rejects.toThrow(refused('damaged'))
 })
 

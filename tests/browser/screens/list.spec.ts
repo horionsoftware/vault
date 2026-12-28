@@ -179,8 +179,11 @@ test('a website opens out of its row, and only one that a browser can open', asy
 test('a section that somebody closed stays closed, but shows what they look for', async ({ page }) => {
   await stand(page, '/?tab', { ...LOGINS, bank: favourite(LOGINS.bank) })
   const all = section(page, 'All items')
+  // the browser shows it at once, and says so only afterwards
+  const closed = () => page.evaluate(async () => (await chrome.storage.local.get<{ closed?: string[] }>()).closed?.length)
   await page.getByRole('heading', { name: 'All items' }).click()
   await expect(all.getByRole('button', SHOP)).toBeHidden()
+  await expect.poll(closed).toBe(1)
   await page.reload()
   await expect(section(page, 'Favorites').getByRole('button', { name: 'Bank 40291177', exact: true })).toBeVisible()
   await expect(all.getByRole('button', SHOP)).toBeHidden()
@@ -190,6 +193,7 @@ test('a section that somebody closed stays closed, but shows what they look for'
   await expect(all.getByRole('button', SHOP)).toBeHidden()
   await page.getByRole('heading', { name: 'All items' }).click()
   await expect(all.getByRole('button', SHOP)).toBeVisible()
+  await expect.poll(closed).toBe(0)
   await page.reload()
   await expect(all.getByRole('button', SHOP)).toBeVisible()
 })
