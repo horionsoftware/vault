@@ -328,6 +328,8 @@ test('a wide window has the filters at its side and the item beside the list', a
   const now = page.getByRole('navigation').locator('[aria-current]')
   await expect(side).toHaveText(['Vault', 'Favorites', 'Login', 'Card', 'Identity', 'Note', 'SSH key', 'Money', 'Cards', 'No folder', 'Trash', 'Generator', 'Settings'])
   await expect(page.getByRole('button', { name: 'Filters' }), 'there is no second place for them').toHaveCount(0)
+  const right = (selector: string) => page.locator(selector).first().evaluate((one) => one.getBoundingClientRect().right)
+  expect(await right('.find .box'), 'the search ends where the rows do').toBe(await right('.rows'))
   await expect(now).toHaveText('Vault')
   for (const [filter, inside] of [
     ['Favorites', ['Bank']],
