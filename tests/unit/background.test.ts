@@ -208,6 +208,17 @@ test('on a blocked website nothing waits that is typed, and no card shows of wha
   await expect.poll(() => told, { timeout: 4000 }).toEqual([{ card: expect.any(String) }])
 })
 
+test('the address of a page goes with the page, and one that says so late takes nothing of the next one', async () => {
+  const { heard, storage, tab, visit } = browser
+  const leave = (token: string) => heard.message!({ left: token }, { origin: 'https://shop.example', tab, documentId: 'first' })
+  const [before, now] = [(await visit('username'))!.token, (await visit('username'))!.token]
+  leave(before)
+  await new Promise((done) => setTimeout(done, 50))
+  expect(storage.session.kept).toMatchObject({ 'field 7': { token: now, href: 'https://shop.example/login' } })
+  leave(now)
+  await expect.poll(() => Object.keys(storage.session.kept)).toEqual(['key'])
+})
+
 test('nothing of a page is kept once its tab is closed', async () => {
   const { heard, storage, visit, type, waits, passkey } = browser
   await visit('username')
