@@ -460,7 +460,7 @@ test('a press in the menu fills that document, and what wants the main password 
   expect(storage.session.kept.left).toMatchObject({ place: `edit/${id}` })
 })
 
-test('of a private window nothing is written down: neither what was used there nor what was made', async () => {
+test('of a private window nothing is written down: neither what was used there nor what was made, which waits in memory until the browser closes', async () => {
   const { heard, storage, ask, inside, passkey, tab, visit } = browser
   await ask('set', 'one', LOGIN)
   await passkey({ create: { challenge: 'b25l', rp: { name: 'Shop' }, user: { id: 'Nw', name: 'ada', displayName: 'Ada' }, pubKeyCredParams: [] } })
@@ -483,9 +483,25 @@ test('of a private window nothing is written down: neither what was used there n
     return [Object.keys(used), Object.keys(memory.used), memory.made.length]
   }
   tab.incognito = parts.isPrivate = true
-  expect(await goThrough()).toEqual([[], [], 0])
+  expect(await goThrough()).toEqual([[], [], 2])
+  expect((await parts.disk.store.read()).memory).toBeUndefined()
+  expect(JSON.stringify(storage.session.kept)).not.toContain('a new password')
   tab.incognito = parts.isPrivate = false
-  expect(await goThrough()).toEqual([['one'], ['one'], 2])
+  expect(await goThrough()).toEqual([['one'], ['one'], 4])
+  await storage.session.remove('made')
+  const memory = async () => (await ask('memory')).value as unknown as { choices: object, made: { value: string }[] }
+  const made = async () => (await memory()).made.map(({ value }) => value)
+  expect(await made()).toHaveLength(2)
+  for (const [value, isPrivate] of [['first', true], ['second', false], ['third', true]] as const) {
+    pass(1)
+    await ask('keepMade', value, isPrivate)
+  }
+  await ask('remember', { choices: (await memory()).choices })
+  expect(await made()).toEqual(['third', 'second', 'first', expect.any(String), 'a new password'])
+  await ask('remember', { made: [] })
+  expect(await made()).toEqual([])
+  storage.session.kept.made = '00'.repeat(60)
+  expect(await made(), 'of another vault, which was here before').toEqual([])
 })
 
 test('the keyboard and a right click fill what is clear, and leave the rest to the popup', async () => {

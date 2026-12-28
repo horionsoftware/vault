@@ -7,6 +7,7 @@ import { clear, copied } from './clipboard'
 import { startFills } from './fills'
 import { hideTab, reach, signIn } from './fkn'
 import { openPopup } from './left'
+import { startMade } from './made'
 import { manifest } from './manifest'
 import { startMenu } from './menu'
 import { startOffers } from './offer'
@@ -26,7 +27,7 @@ const tell = async () => {
   ])
 }
 
-const { key, ...vault } = startVault(
+const { key, ...own } = startVault(
   {
     read: store.read,
     write: async (kept) => {
@@ -37,6 +38,7 @@ const { key, ...vault } = startVault(
   alone,
   (work) => reach(work).finally(tell),
 )
+const vault = { ...own, ...startMade({ key, ...own }) }
 
 /** The edits that are not finished have passwords in them. So they are locked with the vault, as one text, and open with it. */
 const turnDraft = async (before?: string, now?: string) => {

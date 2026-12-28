@@ -8,6 +8,7 @@ import { hostOf } from '../vault/tidy'
 import type { Vault } from '../vault/vault'
 import type { Fills } from './fills'
 import { openForm, openPopup } from './left'
+import type { Made } from './made'
 import type { Order, Shows } from './page/page'
 import type { Asked } from './page/parts'
 import { isPrivate, look, type, type Where } from './page/tab'
@@ -39,7 +40,7 @@ export const toRow = ({ id, name, detail, entry: { type, sites } }: Item): Row =
 const drop = (tabId: number) => chrome.storage.session.remove(nameOf(tabId))
 
 /** The background's half of the menu in a page. The other one is a frame of the extension in there, and `token` says which field it belongs to. */
-export const startMenu = (vault: Pick<Vault, 'key' | 'status' | 'memory' | 'keepMade'>, fills: Fills, passkeys: Pick<Passkeys, 'beside'>) => {
+export const startMenu = (vault: Pick<Vault, 'key' | 'status'> & Pick<Made, 'memory' | 'keepMade'>, fills: Fills, passkeys: Pick<Passkeys, 'beside'>) => {
   const read = async (tabId: number, token: string) => {
     const { [nameOf(tabId)]: field } = await chrome.storage.session.get<Record<string, Field>>(nameOf(tabId))
     return field?.token === token ? field : undefined
@@ -106,7 +107,7 @@ export const startMenu = (vault: Pick<Vault, 'key' | 'status' | 'memory' | 'keep
     take: async (field: Field, password: string) => {
       await end(field)
       await type(field, { password, before: '' })
-      if (!(await isPrivate(field.tabId))) await vault.keepMade(password)
+      await vault.keepMade(password, await isPrivate(field.tabId))
       // the card offers to save it before the page can lose it
       await tell(field, { typed: true })
     },

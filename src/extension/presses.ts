@@ -4,6 +4,7 @@ import type { Vault } from '../vault/vault'
 import { copy } from './clipboard'
 import type { Fills } from './fills'
 import { openPopup } from './left'
+import type { Made } from './made'
 import { settings } from './settings'
 
 /**
@@ -24,13 +25,13 @@ export const showEntries = async () => {
 }
 
 /** What the keyboard and a right click start in a web page. Where the person has to say more, it goes on in the popup. */
-export const startPresses = (vault: Pick<Vault, 'key' | 'memory' | 'keepMade'>, fills: Fills, lock: () => Promise<void>) => {
+export const startPresses = (vault: Pick<Vault, 'key'> & Pick<Made, 'memory' | 'keepMade'>, fills: Fills, lock: () => Promise<void>) => {
   const makeOne = async (tab?: chrome.tabs.Tab) => {
     if (!vault.key()) return
     const { choices } = await vault.memory()
     const made = await make({ ...choices, kind: choices.kind === 'words' ? 'words' : 'password' })
     await copy(made)
-    if (!tab?.incognito) await vault.keepMade(made)
+    await vault.keepMade(made, tab?.incognito)
   }
   const fill = async (tab: chrome.tabs.Tab, id: string) => {
     // a frame of another site needs a yes

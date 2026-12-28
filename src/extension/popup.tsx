@@ -4,7 +4,7 @@ import { App } from '../screens/app'
 import type { Left } from '../screens/host'
 import { move, placeNow } from '../screens/place'
 import { beside } from './beside'
-import { host } from './host'
+import { background, host } from './host'
 import { left, openWindow } from './left'
 
 // first of all, since the background may lock the vault while this waits
@@ -31,8 +31,8 @@ const popOut = async () => {
   close()
 }
 
-/** Beside a private window nothing is written to the disk by itself: neither what somebody used nor what the generator made. */
-const quiet = { use: async () => {}, keepMade: async () => {} }
+/** Beside a private window nothing is written to the disk by itself: neither what somebody used nor what the generator made, which only waits in memory. */
+const quiet = { use: async () => {}, keepMade: (made: string) => background.keepMade(made, true) }
 const vault: typeof host.vault = tab?.incognito ? Object.assign(Object.create(host.vault), quiet) : host.vault
 
 render(<App host={{ ...host, vault, openTab, popOut: asked === '' ? popOut : undefined, left: was, leave, page: await beside(tab, !!stays) }} />, document.getElementById('app')!)
