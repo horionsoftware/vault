@@ -16,7 +16,7 @@ export const beginning = () => ({
   github: {} as Record<string, string>,
   cloudflare: { assets: {} as Record<string, string>, live: undefined as Site | undefined },
   chrome: { uploading: false, draft: '', submitted: undefined as Revision | undefined, published: undefined as Revision | undefined },
-  mozilla: { uploads: {} as Record<string, { version: string; looks: number }>, versions: {} as Record<string, string | null> },
+  mozilla: { uploads: {} as Record<string, { version: string; looks: number }>, versions: {} as Record<string, string | null>, notes: '' },
   /** Every time something was published or handed in for review. */
   sent: [] as string[],
 })
@@ -177,6 +177,7 @@ const hosts: Record<string, (asked: Asked, world: World, keys: Keys) => Answer |
       const why = refusal(upload.version, '7')
       if (why) return no(409, why)
       mozilla.versions[upload.version] = null
+      mozilla.notes = made.approval_notes
       sent.push('firefox')
       return { body: {} }
     }

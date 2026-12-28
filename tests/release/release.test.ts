@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { afterAll, beforeAll, expect, test, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 
 import { beginning, type Keys, type Meet, serve, type World } from './stand-ins'
 
@@ -33,7 +33,7 @@ const build = `
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
-const license = '## made-up-library - 1.0.0 (MIT)'
+const license = '## @fkn/lib - 1.0.0 (MIT)'
 const manifest = JSON.stringify({ name: 'Vault', description: 'Made up.', version, browser_specific_settings: { gecko: { id: 'vault@fkn.app' } } })
 const files = {
   'site/_headers': "/*\\n  content-security-policy: default-src 'none'\\n  cache-control: no-transform\\n",
@@ -55,7 +55,7 @@ for (const [name, content] of Object.entries(files)) {
   writeFileSync('build/' + name, content.replace('<its folder>', process.cwd()))
 }
 `
-const project = { name: 'made-up', version: '0.0.0', dependencies: { 'made-up-library': 'file:library' } }
+const project = { name: 'made-up', version: '0.0.0', dependencies: { '@fkn/lib': 'file:library' } }
 
 const all = mkdtempSync(join(tmpdir(), 'vault-release-'))
 const home = join(all, 'home')
@@ -85,8 +85,8 @@ fetch(process.env.STAND_INS + '/https://api.github.com/' + process.argv[3], { he
 beforeAll(() => {
   const packages = {
     '': project,
-    library: { name: 'made-up-library', version: '1.0.0' },
-    'node_modules/made-up-library': { resolved: 'library', link: true },
+    library: { name: '@fkn/lib', version: '1.0.0' },
+    'node_modules/@fkn/lib': { resolved: 'library', link: true },
   }
   write(all, {
     'home/gitconfig': '[user]\n  name = Somebody\n  email = somebody@made-up.example\n[init]\n  defaultBranch = main\n',
@@ -106,14 +106,23 @@ beforeAll(() => {
     'store/notes.txt': 'How to try it.',
   })
   git(all, 'clone', '--quiet', '--bare', 'start', 'origin')
+  mkdirSync(join(all, 'fkn'))
+  git(join(all, 'fkn'), 'init', '--quiet')
+  commit(join(all, 'fkn'), { 'lib/src/index.ts': 'the version before' })
+  commit(join(all, 'fkn'), { 'lib/src/index.ts': 'as it is read', 'platform-policy/src/index.ts': '', 'web/index.ts': 'nobody asked for this' })
+  git(join(all, 'fkn'), 'tag', '@fkn/lib@1.0.0')
+  commit(join(all, 'fkn'), { 'lib/src/index.ts': 'the next version' })
 })
+const reviewers = join(home, '.config/vault/reviewers.txt')
+beforeEach(() => write(home, { '.config/vault/reviewers.txt': 'The account for Sync.' }))
 afterAll(() => rmSync(all, { recursive: true, force: true }))
 
 /** A checkout with its origin and the servers of the stores, all as they were at some moment. */
 const computer = (world: World = beginning(), before = join(all, 'origin')) => {
   const folder = mkdtempSync(join(all, 'computer-'))
-  const [origin, checkout, temporary] = [join(folder, 'origin'), join(folder, 'vault'), join(folder, 'tmp')] as const
+  const [origin, checkout, temporary] = [join(folder, 'vault.git'), join(folder, 'vault'), join(folder, 'tmp')] as const
   cpSync(before, origin, { recursive: true })
+  git(all, 'clone', '--quiet', '--bare', 'fkn', join(folder, 'fkn-client.git'))
   git(folder, 'clone', '--quiet', origin, checkout)
   mkdirSync(temporary)
   const leftovers = () => readdirSync(temporary).filter((name) => name.startsWith('vault-'))
@@ -173,8 +182,14 @@ test('publishes a version everywhere, goes on from wherever it was stopped, and 
   expect(code).toBe(0)
   expectReleased(first)
   expect(git(first.checkout, 'rev-parse', 'HEAD')).toBe(git(first.origin, 'rev-parse', 'main'))
-  const packed = execFileSync('unzip', ['-Z1', join(first.checkout, 'build/release/vault-0.1.0-chrome.zip')], { encoding: 'utf8' })
-  expect(packed.trim().split('\n').toSorted()).toEqual(['licenses/client.txt', 'manifest.json', 'page.js'])
+  const unzip = (what: string, how: string, ...files: string[]) =>
+    execFileSync('unzip', [how, join(first.checkout, `build/release/vault-0.1.0-${what}.zip`), ...files], { encoding: 'utf8' })
+  const namesIn = (what: string) => unzip(what, '-Z1').trim().split('\n').toSorted()
+  expect(namesIn('chrome')).toEqual(['licenses/client.txt', 'manifest.json', 'page.js'])
+  expect(namesIn('source')).toContain('build.mjs')
+  expect(namesIn('source').filter((name) => name.startsWith('fkn-lib/'))).toEqual(['fkn-lib/lib/src/index.ts', 'fkn-lib/platform-policy/src/index.ts'])
+  expect(unzip('source', '-p', 'fkn-lib/lib/src/index.ts'), 'of the version that is in Vault').toBe('as it is read')
+  expect(first.world.mozilla.notes).toBe('How to try it.\nThe account for Sync.')
 
   expect((await first.release()).code).toBe(0)
   expectReleased(first)
@@ -188,7 +203,8 @@ test('publishes a version everywhere, goes on from wherever it was stopped, and 
   }
 })
 
-test('tries a version without sending anything', async () => {
+test('tries a version without sending anything, also before there is an account for the reviewers', async () => {
+  rmSync(reviewers)
   const { world, origin, release } = computer()
   const asked = new Set<string>()
   const { code, output } = await release(['0.1.0', '--try'], {
@@ -198,6 +214,7 @@ test('tries a version without sending anything', async () => {
       return answer()
     },
   })
+  expect(output).toContain(`The account for the reviewers is missing in ${reviewers}`)
   expect(output.split('\n').slice(-5)).toEqual([
     'Website: build/release/site to https://dash.cloudflare.com',
     'Chrome: build/release/vault-0.1.0-chrome.zip to https://chrome.google.com/webstore/devconsole',
@@ -229,6 +246,8 @@ const more = (files: Record<string, string>) => (it: Computer) => change(it, { '
 const headers = "/*\n  content-security-policy: default-src 'none'\n"
 
 test.each<[why: string, words: string, before: (it: Computer) => void, args?: string[], input?: string]>([
+  ['no account for the reviewers', `missing in ${reviewers}`, () => rmSync(reviewers)],
+  ['more notes than Mozilla reads', 'with the account there are 3000', (it) => change(it, { 'store/notes.txt': 'x'.repeat(2978) })],
   ['a version that is none', 'node scripts/release.mjs 0.1.0 [--try]', () => {}, ['0.1']],
   ['a word that it does not know', 'node scripts/release.mjs 0.1.0 [--try]', () => {}, ['0.1.0', '--tyr']],
   ['no keys', 'The keys have to come as JSON', () => {}, ['0.1.0'], ''],
@@ -284,7 +303,7 @@ test.each<[why: string, words: string, before: (it: Computer) => void, args?: st
   ['a website that may be changed on the way', 'site/_headers has to say no-transform', more({ 'site/_headers': headers })],
   ['a website that does not say its version', 'site/index.html is not of 0.1.0', more({ 'site/index.html': 'Vault' })],
   ['another version', 'chrome/manifest.json is not of 0.1.0', more({ 'chrome/manifest.json': '{ "version": "0.0.9" }' })],
-  ['a library without its license', 'firefox holds no license of made-up-library', more({ 'firefox/licenses/client.txt': '# Licenses' })],
+  ['a library without its license', 'firefox holds no license of @fkn/lib', more({ 'firefox/licenses/client.txt': '# Licenses' })],
 ])('stops at %s before anything leaves', async (_, words, before, args, input) => {
   const it = computer()
   before(it)

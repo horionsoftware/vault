@@ -7,7 +7,7 @@
 
 import { execFile } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { text } from 'node:stream/consumers'
 import { fileURLToPath } from 'node:url'
@@ -62,8 +62,30 @@ const commitOf = async (version, clone) => {
   return run(clone, 'git', 'rev-parse', 'HEAD')
 }
 
+/** What the stores' reviewers sign in to FKN with. It stands in no public place, so it is on this computer alone. */
+const accountOf = (isTry) => {
+  const file = join(homedir(), '.config/vault/reviewers.txt')
+  try {
+    return readFileSync(file, 'utf8')
+  } catch {
+    const words = `The account for the reviewers is missing in ${file}: docs/release.md`
+    if (!isTry) throw new Error(words)
+    say(words)
+    return ''
+  }
+}
+
+/** The source of FKN's library, which Mozilla has to be able to read: its package at npm has short names in it, and its repository is not public. */
+const addFkn = async (tree, zip, work) => {
+  const { version } = JSON.parse(readFileSync(join(tree, 'node_modules/@fkn/lib/package.json'), 'utf8'))
+  const origin = (await run(here, 'git', 'remote', 'get-url', 'origin')).replace(/vault(?=(\.git)?$)/, 'fkn-client')
+  await run(work, 'git', 'clone', '--quiet', '--depth', '1', '--branch', `@fkn/lib@${version}`, origin, 'fkn-lib')
+  await run(work, 'zip', '-qrXD', zip, 'fkn-lib/lib/src', 'fkn-lib/platform-policy/src')
+}
+
 /** Builds from the archive that Mozilla gets, so that it is sure to give the same packages, and puts all of them into build/release. */
-const packagesOf = async (version, clone, tree) => {
+const packagesOf = async (version, clone, work) => {
+  const tree = join(work, 'tree')
   const out = join(here, 'build/release')
   rmSync(out, { recursive: true, force: true })
   mkdirSync(out, { recursive: true })
@@ -73,6 +95,7 @@ const packagesOf = async (version, clone, tree) => {
   await run(tree, 'npm', 'ci')
   await run(tree, 'npm', 'run', 'build')
   await run(tree, 'node', 'scripts/packages.mjs')
+  await addFkn(tree, zip('source'), work)
 
   cpSync(join(tree, 'build/site'), join(out, 'site'), { recursive: true })
   for (const browser of ['chrome', 'firefox']) await run(join(tree, 'build', browser), 'zip', '-qrXD', zip(browser), '.')
@@ -105,10 +128,13 @@ const publish = async (places) => {
 }
 
 const release = async (version, isTry, work) => {
+  const account = accountOf(isTry)
   const clone = join(work, 'clone')
   const commit = await commitOf(version, clone)
   say(`Building ${version} from ${commit}`)
-  const it = { version, commit, ...(await packagesOf(version, clone, join(work, 'tree'))) }
+  const it = { version, commit, ...(await packagesOf(version, clone, work)) }
+  it.notes += `\n${account}`
+  if (it.notes.length >= 3000) throw new Error(`Mozilla reads 3,000 characters of notes, and with the account there are ${it.notes.length}`)
   // not before: a build runs programs of many others, and they could read the keys from the memory of this one
   const keys = isTry ? {} : await readKeys()
   const places = [

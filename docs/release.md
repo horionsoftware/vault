@@ -18,7 +18,8 @@ builds and checks everything, and says what would go where. This publishes it, w
 ```
 
 1. It stops unless everything is committed and pushed, and GitHub's check of it is green.
-2. It makes the commit `release 0.1.0`, builds from the archive that Mozilla gets, and looks through the packages.
+2. It makes the commit `release 0.1.0`, builds from the archive that Mozilla gets, and looks through the packages. Then it adds the source of FKN's
+   library to that archive, which is not public and goes only to Mozilla's reviewers.
 3. It pushes the commit with the tag `v0.1.0`, and waits until GitHub has checked it.
 4. It hands everything over, and then publishes: the website, Chrome, and at the end Firefox.
 5. It says what is where now, and which file has to go to which page **by hand**: to Edge each time, and to any place without a key.
@@ -63,6 +64,15 @@ for name in vault nobody-has-this; do curl -so /dev/null -w "$name %{http_code} 
 What is left is its key: **Account API tokens** > **Create token**, a custom one with **Cloudflare Pages: Edit**. It opens every Pages project of the
 account. And whoever else may change the projects of this account can change Vault's website, without the YubiKey below.
 
+**FKN**
+
+The stores' reviewers want to try Sync, with an account at FKN that nobody uses for anything else. In a private window, make one at
+[fkn.app](https://fkn.app/register) with the address and the password in `~/.config/vault/reviewers.txt` on this computer, open the link in the mail,
+and keep its recovery code beside that file.
+
+The command puts what stands in this file behind the notes for Mozilla, and stops without it. There is room for 250 characters: the address, the
+password, and what to press when a reviewer before left a vault in the account. Keep it out of every public place.
+
 **Mozilla**
 
 1. An account at [addons.mozilla.org](https://addons.mozilla.org).
@@ -85,7 +95,7 @@ account. And whoever else may change the projects of this account can change Vau
 They take it only by hand, after the command:
 
 1. Chrome: **Add new item**. Edge: **Create new extension**. Both get `build/release/vault-0.1.0-chrome.zip`.
-2. Fill in the pages from [answers.md](../store/answers.md), with its pictures, and send them off.
+2. Fill in the pages from [answers.md](../store/answers.md), with its pictures and the account for the reviewers, and send them off.
 3. Make Chrome's key for the next versions: in the [Google Cloud console](https://console.cloud.google.com) make a project, enable the **Chrome Web
    Store API**, and make a **service account** with a JSON key. Add its address in the dashboard, under **Account**.
 4. Take "There is nothing to install yet" out of the [README](../README.md).
