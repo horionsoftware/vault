@@ -2,6 +2,7 @@ import '../weak'
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
+import type { Row } from '../../src/extension/menu'
 import type { Seen } from '../../src/extension/page/tab'
 import { toFields } from '../../src/vault/entry'
 import { type Reach, Unreached } from '../../src/vault/vault'
@@ -363,6 +364,11 @@ test('a field gets the menu that belongs to it, and only the frame with its toke
   expect(await names('username', false, 'https://nobody.example'), 'a website without a login').toEqual([['Me'], 'login', undefined])
   expect(await names('password', false, 'https://nobody.example')).toEqual([[], 'login', undefined])
   expect(await names('code')).toEqual([['Shop'], undefined, undefined])
+  const codeOf = async () => (await inside((await visit('code'))!.token, 'look')).menu.rows.map(({ detail, code }: Row) => [detail, code?.code])
+  expect(await codeOf()).toEqual([['ada', expect.stringMatching(/^\d{6}$/)]])
+  await ask('set', 'one', { reprompt: true })
+  expect(await codeOf(), 'not before the main password').toEqual([['ada', undefined]])
+  await ask('set', 'one', { reprompt: null })
   expect(await names('newPassword')).toEqual([[], undefined, expect.stringMatching(/^\S{20}$/)])
   const first = (await visit('username'))!
   expect(JSON.stringify(await inside(first.token, 'look'))).not.toMatch(/secret|JBSWY3DPEHPK3PXP/)

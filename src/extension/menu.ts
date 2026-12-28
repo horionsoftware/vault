@@ -66,8 +66,9 @@ export const startMenu = (vault: Pick<Vault, 'key' | 'status' | 'memory' | 'keep
     const all = await fills.fitting(href)
     const of = (type: string) => all.filter(({ entry }) => entry.type === type)
     if (kind === 'code') {
-      const rows = of('login').map(async (item) => ({ ...toRow(item), code: item.entry.code ? await code(item.entry.code).catch(() => undefined) : undefined }))
-      return { isShut: false, rows: (await Promise.all(rows)).filter(({ code }) => code) }
+      const logins = await Promise.all(of('login').map(async (item) => ({ item, now: await code(item.entry.code ?? '').catch(() => undefined) })))
+      // one that wants the main password first shows no code before it
+      return { isShut: false, rows: logins.filter(({ now }) => now).map(({ item, now }) => ({ ...toRow(item), code: item.entry.reprompt ? undefined : now })) }
     }
     const keys = makes === 'login' ? await passkeys.beside(field) : []
     // one with nothing else to fill in is there once
