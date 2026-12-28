@@ -170,6 +170,7 @@ test('what the browser would close a popup for opens in the tab', async ({ page 
   await page.goto('/?popup')
   await press(page, 'Create a vault')
   await press(page, 'Open my vault')
+  await expect(page.getByRole('link'), 'the tab had it beside Agree').toHaveCount(0)
   await expect.poll(() => calls(page)).toEqual([['openTab', '#create'], ['openTab', '#open']])
   await stand(page, '/?popup', {})
   await open(page, 'Settings', 'Vault')

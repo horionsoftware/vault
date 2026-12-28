@@ -20,6 +20,8 @@ const lockAfter15Minutes = async (page: Page) => {
 
 test('the first visit makes a vault', async ({ page, browserName }) => {
   await page.goto('/')
+  const privacy = page.getByRole('link', { name: 'Privacy', exact: true })
+  await expect(privacy).toHaveAttribute('href', 'https://vault.fkn.app/privacy/')
   await press(page, 'Create a vault')
   await expect(field(page, 'Main password')).toBeFocused()
   for (const [password, again, refusal] of [
@@ -53,6 +55,7 @@ test('the first visit makes a vault', async ({ page, browserName }) => {
   await expect(account(page)).toHaveAccessibleName(`Account, ${alone}`)
   await expect(status, 'over the list only where somebody has to do something about it').toHaveCount(erases ? 1 : 0)
   await page.reload()
+  await expect(privacy).toBeVisible()
   await unlock(page, words)
   await expect(page.getByText('Your vault is empty')).toBeVisible()
 })

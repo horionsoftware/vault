@@ -7,22 +7,26 @@ import { Area, Ask, Choose, Field, Form, Front, Refusal, Screen, Secret, useWork
 import { forgetPasskey, unlockWithPasskey } from './passkey'
 import { back } from './place'
 
+const Privacy = () => <a class="quiet" href="https://vault.fkn.app/privacy/" target="_blank" rel="noreferrer">Privacy</a>
+
 /** Chrome's store wants this said in the extension itself, with a yes to it, before it handles anything. */
 export const Agree = ({ agree }: { agree: () => void }) => (
   <Front>
     <p>Vault looks for fields for logins, cards and addresses on the pages you visit, to fill them in and to offer to save the logins that you type. It also offers to save and use passkeys there.</p>
     <p>What you save stays in a locked file on this device, and in your FKN account when you sync.</p>
     <button type="button" class="main" onClick={agree}>Agree</button>
-    <a class="quiet" href="https://vault.fkn.app/privacy/" target="_blank" rel="noreferrer">Privacy</a>
+    <Privacy />
   </Front>
 )
 
 export const Start = () => {
-  const { go } = useHere()
+  const { host: { shortcut }, go } = useHere()
   return (
     <Front>
       <button type="button" class="main" onClick={() => go('create')}>Create a vault</button>
       <button type="button" onClick={() => go('open')}>Open my vault</button>
+      {/* nobody presses Agree on the website */}
+      {!shortcut && <Privacy />}
     </Front>
   )
 }
@@ -178,7 +182,7 @@ const Pin = ({ length, open }: { length: number, open: (pin: string) => Promise<
 }
 
 export const Unlock = () => {
-  const { host: { vault, openTab, signIn, pin }, status, refresh, go, ask, say } = useHere()
+  const { host: { vault, openTab, signIn, pin, shortcut }, status, refresh, go, ask, say } = useHere()
   const work = useWork()
   const [password, setPassword] = useState('')
   const [wantsPassword, setWants] = useState(false)
@@ -234,6 +238,7 @@ export const Unlock = () => {
       {status.pin && <button type="button" onClick={() => setWants(byPin)}>{byPin ? 'Use the main password' : 'Use the PIN'}</button>}
       {status.passkey && <button type="button" onClick={() => (openTab ? go('passkey') : askPasskey())}>Use a passkey</button>}
       <button type="button" class="quiet" onClick={() => void ask((close) => <Remove close={close} />)}>Remove from this device</button>
+      {!shortcut && <Privacy />}
     </Front>
   )
 }
