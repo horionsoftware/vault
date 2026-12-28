@@ -175,6 +175,36 @@ test('what is typed waits for five minutes, only with an address to save it for,
   expect(Object.keys(storage.session.kept)).toEqual(['key'])
 })
 
+test('a password waits no longer because a username alone came after it', async () => {
+  const { alarms, type, waits } = browser
+  const end = () => alarms.get('typed 7')!.scheduledTime
+  type(SIGN_IN)
+  await expect.poll(waits).toMatchObject(SIGN_IN)
+  const before = end()
+  pass(4)
+  type({ username: 'ada@mail.example' })
+  await expect.poll(waits).toMatchObject({ alone: 'ada@mail.example' })
+  expect(end()).toBe(before)
+  type({ password: 'another' })
+  await expect.poll(waits).toMatchObject({ password: 'another' })
+  expect(end(), 'a new one has its own time').toBeGreaterThan(before)
+})
+
+test('on a blocked website nothing waits that is typed, and no card shows of what was typed elsewhere', async () => {
+  const { storage, told, type, waits } = browser
+  storage.local.kept.blocked = ['shop.example']
+  type(SIGN_IN)
+  type(SIGN_IN, 'https://www.shop.example')
+  await new Promise((done) => setTimeout(done, 100))
+  expect(waits()).toBeUndefined()
+  type(SIGN_IN, 'https://accounts.example') // and then the tab is at the blocked one
+  await expect.poll(waits).toMatchObject({ site: 'https://accounts.example' })
+  await new Promise((done) => setTimeout(done, 3500))
+  expect(told).toEqual([])
+  storage.local.kept.blocked = []
+  await expect.poll(() => told, { timeout: 4000 }).toEqual([{ card: expect.any(String) }])
+})
+
 test('nothing of a page is kept once its tab is closed', async () => {
   const { heard, storage, visit, type, waits, passkey } = browser
   await visit('username')

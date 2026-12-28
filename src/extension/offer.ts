@@ -1,7 +1,7 @@
 import { newId } from '../vault/entry'
 import type { Fields } from '../vault/items'
 import type { Item } from '../vault/shown'
-import { groupOf } from '../vault/site'
+import { groupOf, isBlocked } from '../vault/site'
 import { hostOf } from '../vault/tidy'
 import type { Vault } from '../vault/vault'
 import type { Fills } from './fills'
@@ -78,7 +78,8 @@ export const startOffers = (vault: Pick<Vault, 'key' | 'status' | 'set' | 'folde
         other !== documentId && isNear(origin, site) && kinds.includes('password') && !kinds.includes('newPassword'))
       if (asksAgain && !newPassword) await drop(tabId)
       // a page that still asks did not take the password, or not yet. One for a new password often stays as it is
-      calm = tab.url?.startsWith('http') && (newPassword || !seen.length) ? calm + 1 : 0
+      const isFree = tab.url?.startsWith('http') && !isBlocked((await settings.read()).blocked, tab.url)
+      calm = isFree && (newPassword || !seen.length) ? calm + 1 : 0
       // while the vault is locked nobody can tell whether a sign-in is new
       if (calm < 2 || !(vault.key() ? await offer(tabId) : newPassword)) continue
       await tell(tabId, { card: turn })
@@ -97,8 +98,8 @@ export const startOffers = (vault: Pick<Vault, 'key' | 'status' | 'set' | 'folde
     /** Takes in what a document says. */
     hear: async (typed: Typed, site: string, tabId: number, documentId: string) => {
       const heard = await navigator.locks.request('typed', async () => {
-        const { offers, updates, never } = await settings.read()
-        if (!(offers || updates) || never.includes(site) || !(await vault.status()).vault) return undefined
+        const { offers, updates, never, blocked } = await settings.read()
+        if (!(offers || updates) || never.includes(site) || isBlocked(blocked, site) || !(await vault.status()).vault) return undefined
         const before = await read(tabId)
         const turn = newId()
         const isWhole = typed.password || typed.newPassword
@@ -108,7 +109,8 @@ export const startOffers = (vault: Pick<Vault, 'key' | 'status' | 'set' | 'folde
         // another one that comes alone leaves the sign-in that waits as it is: the next page can ask for one more address
         const next: Waiting = isWhole ? { id: waits.id, username: waits.alone ?? waits.username, ...typed, site, turn } : { ...waits, alone: typed.username }
         await chrome.storage.session.set({ [nameOf(tabId)]: next })
-        await chrome.alarms.create(nameOf(tabId), { delayInMinutes: 5 })
+        // and a password does not wait longer because of it
+        if (isWhole || !(next.password || next.newPassword)) await chrome.alarms.create(nameOf(tabId), { delayInMinutes: 5 })
         return isWhole ? next : undefined
       })
       if (!heard) return
