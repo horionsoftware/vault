@@ -39,7 +39,7 @@ const drop = (tabId: number) => chrome.storage.session.remove(nameOf(tabId))
 const tell = ({ tabId, documentId }: Where, order: Order) => chrome.tabs.sendMessage(tabId, order, { documentId }).then(() => true, () => false)
 /** One after the other: a page can ask twice at once, and somebody can press twice. */
 const inTurn = <Result>(tabId: number, work: () => Promise<Result>) => navigator.locks.request(nameOf(tabId), work)
-/** The website waits no longer, and hears the answer once the card is gone: the browser refuses its own passkeys to a page without the keyboard. */
+/** The website waits no longer. The card goes first, so that it is not beside what the browser shows then. Answers whether the page is still there. */
 const end = async (waits: Waits, answer?: Answer) => {
   await drop(waits.tabId)
   const isThere = await tell(waits, { card: null, isAsked: true })
