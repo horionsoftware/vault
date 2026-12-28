@@ -10,11 +10,11 @@ What runs in web pages
 - page.js, on all but vault.fkn.app, also in tabs that were open before: finds fields for logins, cards and addresses, and puts the icon and the frame below there. It hands what was typed to sign in to the background at Enter, at a press beside the fields or in the menu, and when the page goes.
 - passkeys.js, in the world of https pages and localhost, but not vault.fkn.app and fkn.app: replaces navigator.credentials.create and get for passkeys, and the two functions that say whether there can be any. It asks Vault through page.js, and one is made or used only on a press.
 - inside.html, in a frame over the page: the menu under a field, and the card that offers to save or asks about a passkey. No website can read it. In Firefox a style hides the popovers of the page meanwhile.
-- fill.js, in the tab to fill in, and in one where a sign-in waits to be saved: says which of these fields are there, and fills in what was pressed.
+- fill.js, in the tab Vault is used on, and in one where a sign-in waits to be saved: says which of these fields are there, and fills in what was pressed.
 - carry.js, only on https://vault.fkn.app/carry/, an empty page: carries the locked file to FKN and back, since FKN answers websites, and no extension but its own. It opens unseen, in Firefox in one hidden tab that stays, and in front only to sign in. FKN's other code runs in a frame of that page, as a website.
 
 Data
-- Nothing of the vault leaves the device until the person signs in to FKN for Sync. Then the locked file goes to their own account there. Neither we nor FKN can open it. The manifest names it as optional data, and Firefox asks for that first.
+- Nothing of the vault leaves the device until the person signs in to FKN for Sync. Then the locked file goes to their own account there. Neither we nor FKN can open it. Firefox's manifest names it as optional data, and Firefox asks for that first.
 - Nothing is kept of what is typed on a page in a private window.
 - The clipboard is read only to clear what Vault copied, and to see that a copy arrived.
 

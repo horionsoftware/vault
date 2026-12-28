@@ -62,7 +62,8 @@ Every login, note, card, identity and SSH key is an item, under an id that never
 value comes after its [stamp](#stamps), a number and a writer.
 
 - **`null`** as a value says that the field was taken away.
-- **The field `erased`** has the stamps of all that was erased of the item for good, without a value, as many as there are. Nothing says what it was.
+- **The field `erased`** has the stamps of all that was erased of the item for good, without a value, as many as there are. Nothing else stays but the
+  id, which for a login from a CSV file is made from its website and username.
 
 An item shows the newest value of each field, and nothing where that is `null`. An item is shown nowhere once nothing but
 `deleted`, `type`, `folder` and `favourite` is left of it: a device that had not heard that it was erased can have written those.
