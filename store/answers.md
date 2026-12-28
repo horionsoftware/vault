@@ -21,13 +21,15 @@ For the first version, which Chrome and Edge take only by hand. Mozilla gets the
 
 ## Single purpose
 
-Vault keeps a person's logins, passkeys, cards and addresses in a locked file, fills them in on websites, and makes and uses the passkeys there.
+Vault keeps a person's logins, passkeys, cards and addresses in a locked file. On websites it fills in the logins, cards and addresses, and makes and
+uses the passkeys.
 
 ## Permissions
 
 - **`storage`**: Keeps the settings. The session storage, which is only in memory, has the key while the vault is open, the key locked with a PIN if
-  the person chose one, what was typed to sign in and waits to be saved, edits that are not saved yet, a hash of what was copied last, and for an open
-  tab the address of the last page whose field had the menu, and of a page that waits for a passkey, with what it asked.
+  the person chose one, what was typed to sign in and waits to be saved, edits that are not saved yet, where the popup was left and what was searched
+  for in it, a hash of what was copied last, and for an open tab the address of the last page whose field had the menu, and of a page that waits for a
+  passkey, with what it asked.
 - **`unlimitedStorage`**: Keeps the browser from clearing the locked file when the disk is nearly full.
 - **`alarms`**: Locks the vault after the time that the person chose, forgets a sign-in after five minutes when nobody saved it, clears what was
   copied, and tries again to sync what was not sent.

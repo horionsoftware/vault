@@ -70,7 +70,7 @@ An item shows the newest value of each field that was not erased, and nothing wh
 | `name`, `username`, `password`, `notes`, `folder` | text |
 | `code` | the secret of the one-time codes: Base32 text or a whole `otpauth://totp/` address, or what else another program had there |
 | `favourite` | `true` |
-| `reprompt` | `true`: an app asks for the main password before it shows the item, fills it in or signs in with a passkey of it. The value is locked no better than the others |
+| `reprompt` | `true`: an app asks for the main password before it opens the item, shows a code of it, fills it in or signs in with a passkey of it. The value is locked no better than the others |
 | `deleted` | `true`: the item stands under the deleted ones, until somebody restores or erases it |
 | `site <address>` | one field for each web address. `true`, or the rule for the pages that it stands for: `domain`, `host`, `start` (what begins like it), `exact`, `pattern` (it is a regular expression) or `never` |
 | `line <id>` | `{ "name", "value", "hidden", "type" }`, one field for each further line, in the order of their ids. `type` is missing for text. `checkbox` has the value `true` or `false`, and `linked` the name of what goes into the field of a web page that is called like the line |

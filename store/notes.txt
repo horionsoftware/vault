@@ -1,22 +1,22 @@
 Only Sync needs an account at FKN.
 
 To try it
-1. Installing opens a tab. Press "Agree" and "Create a vault", type a main password of 12 or more characters twice, press "Create", then "Done".
-2. Sign in on a website where you have an account. Once it has let you in, a card at the top right says "Save login". Press "Save".
-3. Open that sign-in page again and press into its field. The menu under it shows the login. Press it, and Vault fills it in.
-4. At https://webauthn.io type a name, press "Register", "Save" and "Authenticate".
+1. A tab opens. Press "Agree" and "Create a vault", type a main password of 12 or more characters twice, press "Create" and "Done".
+2. Sign in on a website where you have an account. Then a card at the top right says "Save login". Press "Save".
+3. Open that sign-in page again and press into its field. Press the login in the menu, and Vault fills it in.
+4. At https://webauthn.io type a name, press "Register", and "Save" in the card. Press "Authenticate", and the passkey in the card.
 
 To try Sync, open "Settings", "Vault", "Sync", sign in to https://fkn.app (it is free), and press "Sync with" and the name of the account.
 
 What runs in web pages
-- page.js, on every page but ours, also in tabs that were open before: finds fields for logins, cards and addresses, and puts the icon and the frame below there. What was typed to sign in it hands to the background at Enter, at a press outside of the fields, and when the page goes.
-- passkeys.js, in the world of https pages and localhost, but not ours or FKN's: takes the place of navigator.credentials. It asks Vault through page.js, and a passkey is made or used only on a press. The browser goes on when the person wants that.
-- inside.html, in a frame over the page: the menu under a field, and the card that offers to save, or asks about a passkey. It is a page of the extension, so no website can read it. In Firefox a style hides other popovers of the page while the menu is open.
+- page.js, on every page but ours, also in tabs that were open before: finds fields for logins, cards and addresses, and puts the icon and the frame below there. It hands what was typed to sign in to the background at Enter, at a press beside the fields, and when the page goes.
+- passkeys.js, in the world of https pages and localhost, but not vault.fkn.app and fkn.app: replaces navigator.credentials.create and get for passkeys, and the two functions that say whether there can be any. It asks Vault through page.js, and one is made or used only on a press. The browser goes on where the person wants that, or Vault takes no part.
+- inside.html, in a frame over the page: the menu under a field, and the card that offers to save or asks about a passkey. It is a page of the extension, so no website can read it. In Firefox a style hides other popovers of the page while the menu is open.
 - fill.js, in the tab in front, and in one where a sign-in waits to be saved: says which of these fields are there, and fills in what was pressed.
-- carry.js, only on https://vault.fkn.app/carry/, an empty page of ours. FKN answers websites, and of all extensions only its own, so this page carries the locked file between the extension and FKN. It opens without being seen, in Firefox in one hidden tab that stays, and in front only to sign in. FKN's own code runs in a frame of that page, as a website, and reaches nothing of the extension.
+- carry.js, only on https://vault.fkn.app/carry/, an empty page of ours. FKN answers websites, and no extension but its own, so this page carries the locked file to FKN and back. It opens unseen, in Firefox in one hidden tab that stays, and in front only to sign in. FKN's library, @fkn/lib, is in carry.js, under a license of its own. FKN's other code runs in a frame of that page, as a website, and reaches nothing of the extension.
 
 Data
-- Nothing of the vault leaves the device until the person signs in to FKN for Sync. Then the locked file goes to their own account there. Only their main password opens it, not we and not FKN. So Firefox's manifest says that no data is collected.
+- Nothing of the vault leaves the device until the person signs in to FKN for Sync. Then the locked file goes to their own account there. Only their main password opens it, not we or FKN. So Firefox's manifest says that no data is collected.
 - Nothing is kept of what is typed in a private window.
 - The clipboard is read only to clear what Vault copied, and to see that a copy arrived. None of that is kept.
 
@@ -24,5 +24,4 @@ The code
 - https://github.com/horionsoftware/vault, MIT, in TypeScript, built by Vite. It is minified, not obfuscated.
 - To build build/chrome and build/firefox: "npm ci" and "npm run build", with the Node of .node-version.
 - The libraries come unchanged from npm, in the versions of package-lock.json. The folder "licenses" names them.
-- @fkn/lib, only in carry.js, is FKN's library for websites, under a license of its own.
-- One use of innerHTML is in Preact, for something that Vault does not use.
+- The one use of innerHTML is in Preact, for what Vault does not use.
