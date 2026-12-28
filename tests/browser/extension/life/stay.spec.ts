@@ -48,18 +48,29 @@ inBoth((rig, name) => {
 
   // Chromium keeps its private windows from the scripts of a test
   if (name === 'firefox') test('a private window has the same vault, and nothing of it is kept', async () => {
-    const { ask, inside, visit, originOf } = rig()
+    const { ask, inside, popup, visit, originOf } = rig()
     await ask('create', PASSWORD)
     await ask('set', 'one', { name: 'Shop', username: 'ada', password: 'secret', [`site ${originOf('shop.example')}`]: true })
     const page = await visit(form, { window: { incognito: true } })
     await page.press('[name=email]')
     await page.frame.press('Shop')
     await expect.poll(page.values).toEqual(['ada', 'secret'])
+    const make = async () => {
+      await popup.open()
+      await expect.poll(popup.text).toContain('Generator')
+      await popup.press('Generator')
+      await expect(() => popup.press('Copy')).toPass()
+      await expect.poll(popup.text).toContain('copied')
+      await popup.close()
+      return (await ask('memory')).value
+    }
+    expect(await make()).toMatchObject({ used: {}, made: [] })
     await page.fill({ '[type=password]': 'er' })
     await page.press('button')
     await expect.poll(page.text).toContain('Welcome')
     // the same in another window has a card
     const other = await visit(form, { window: {} })
+    expect((await make()).made).toHaveLength(1)
     await other.fill({ '[name=email]': 'eve', '[type=password]': 'secret' })
     await other.press('button')
     await expect.poll(other.frame.text).toContain('Save login')

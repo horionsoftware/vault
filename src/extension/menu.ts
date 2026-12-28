@@ -10,7 +10,7 @@ import type { Fills } from './fills'
 import { openForm, openPopup } from './left'
 import type { Order, Shows } from './page/page'
 import type { Asked } from './page/parts'
-import { look, type, type Where } from './page/tab'
+import { isPrivate, look, type, type Where } from './page/tab'
 import type { Passkeys } from './passkeys'
 import { settings } from './settings'
 
@@ -106,7 +106,7 @@ export const startMenu = (vault: Pick<Vault, 'key' | 'status' | 'memory' | 'keep
     take: async (field: Field, password: string) => {
       await end(field)
       await type(field, { password, before: '' })
-      await vault.keepMade(password)
+      if (!(await isPrivate(field.tabId))) await vault.keepMade(password)
       // the card offers to save it before the page can lose it
       await tell(field, { typed: true })
     },

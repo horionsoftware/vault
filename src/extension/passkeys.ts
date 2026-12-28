@@ -9,7 +9,7 @@ import { openPopup } from './left'
 import { type Row, toRow } from './menu'
 import { isNear } from './near'
 import type { Order } from './page/page'
-import type { Where } from './page/tab'
+import { isPrivate, type Where } from './page/tab'
 import type { Answer, Asked } from './page/way'
 import { settings } from './settings'
 
@@ -97,7 +97,7 @@ export const startPasskeys = (vault: Pick<Vault, 'key' | 'status' | 'set' | 'use
     const next = count ? { ...passkey, counter: String(count + 1) } : passkey
     if (count) await vault.set(item.id, { [`passkey ${passkey.credentialId}`]: next })
     const isThere = await end(waits, { answer: await use(next, waits.get, waits.origin, (await vault.status()).shared) })
-    await vault.use(item.id)
+    if (!(await isPrivate(waits.tabId))) await vault.use(item.id)
     return isThere
   }
 

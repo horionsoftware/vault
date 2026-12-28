@@ -12,11 +12,12 @@ import { account, computer } from '../fakes'
 
 const fkn = { asked: 0, isReached: true }
 type Doc = Pick<Seen, 'documentId' | 'origin' | 'kinds'>
-const parts = vi.hoisted(() => ({}) as { disk: ReturnType<typeof computer>, reach: Reach, seen: Doc[], filled: unknown[] })
+const parts = vi.hoisted(() => ({}) as { disk: ReturnType<typeof computer>, reach: Reach, seen: Doc[], filled: unknown[], isPrivate: boolean })
 vi.mock('../../src/vault/disk', () => ({ get store() { return parts.disk.store }, get alone() { return parts.disk.alone } }))
 vi.mock('../../src/extension/fkn', () => ({ get reach() { return parts.reach }, signIn: async () => {}, hideTab: async () => 1 }))
 vi.mock('../../src/extension/page/tab', () => ({
   isSignIn: () => true,
+  isPrivate: async () => parts.isPrivate,
   look: async () => parts.seen,
   type: async (...given: unknown[]) => (parts.filled.push(given), ['newPassword']),
   typeItem: async ({ documentId }: Doc, { name }: { name: string }) => (parts.filled.push([documentId, name]), ['password']),
@@ -54,6 +55,7 @@ const startBrowser = () => {
       onAlarm: on('alarm'),
     },
     idle: { onStateChanged: on('idle') },
+    offscreen: { createDocument: async () => {}, closeDocument: async () => {} },
     action: { setIcon: async () => {}, setBadgeBackgroundColor: async () => {}, setBadgeTextColor: async () => {}, setBadgeText: async () => {}, openPopup: async () => void did.push('popup') },
     commands: { onCommand: on('key') },
     contextMenus: { removeAll: async () => {}, create: ({ title }: { title?: string }) => void did.push(title), onClicked: on('click') },
@@ -91,6 +93,7 @@ beforeEach(async () => {
   parts.disk = computer()
   parts.seen = []
   parts.filled = []
+  parts.isPrivate = false
   parts.reach = async (work) => {
     fkn.asked += 1
     if (!fkn.isReached) throw new Unreached('silent')
@@ -444,6 +447,34 @@ test('a press in the menu fills that document, and what wants the main password 
   const [{ id, after }] = storage.session.kept.draft as [{ id: string, after: object }]
   expect(after).toMatchObject({ type: 'login', name: 'shop.example', sites: [{ address: 'https://shop.example' }] })
   expect(storage.session.kept.left).toMatchObject({ place: `edit/${id}` })
+})
+
+test('of a private window nothing is written down: neither what was used there nor what was made', async () => {
+  const { heard, storage, ask, inside, passkey, tab, visit } = browser
+  await ask('set', 'one', LOGIN)
+  await passkey({ create: { challenge: 'b25l', rp: { name: 'Shop' }, user: { id: 'Nw', name: 'ada', displayName: 'Ada' }, pubKeyCredParams: [] } })
+  await inside((storage.session.kept['passkey 7'] as { turn: string }).turn, 'answer', 'save', { id: 'one' })
+  const goThrough = async () => {
+    parts.filled = []
+    await passkey({ get: { challenge: 'b25l' }, isQuiet: true }, { incognito: tab.incognito })
+    const { token } = (await visit('username'))!
+    const [row] = (await inside(token, 'look')).menu.rows
+    await inside(token, 'usePasskey', row.passkey)
+    expect(storage.session.kept).not.toHaveProperty('passkey 7')
+    const { used } = (await ask('memory')).value as unknown as { used: object }
+    await inside(token, 'pick', 'one')
+    await inside((await visit('newPassword', true))!.token, 'take', 'a new password')
+    delete storage.session.kept.copied
+    heard.key!('make', tab)
+    await expect.poll(() => storage.session.kept.copied).toBeDefined()
+    expect(parts.filled).toHaveLength(2)
+    const memory = (await ask('memory')).value as unknown as { used: object, made: object[] }
+    return [Object.keys(used), Object.keys(memory.used), memory.made.length]
+  }
+  tab.incognito = parts.isPrivate = true
+  expect(await goThrough()).toEqual([[], [], 0])
+  tab.incognito = parts.isPrivate = false
+  expect(await goThrough()).toEqual([['one'], ['one'], 2])
 })
 
 test('the keyboard and a right click fill what is clear, and leave the rest to the popup', async () => {

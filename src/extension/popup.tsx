@@ -31,7 +31,11 @@ const popOut = async () => {
   close()
 }
 
-render(<App host={{ ...host, openTab, popOut: asked === '' ? popOut : undefined, left: was, leave, page: await beside(tab, !!stays) }} />, document.getElementById('app')!)
+/** Beside a private window nothing is written to the disk by itself: neither what somebody used nor what the generator made. */
+const quiet = { use: async () => {}, keepMade: async () => {} }
+const vault: typeof host.vault = tab?.incognito ? Object.assign(Object.create(host.vault), quiet) : host.vault
+
+render(<App host={{ ...host, vault, openTab, popOut: asked === '' ? popOut : undefined, left: was, leave, page: await beside(tab, !!stays) }} />, document.getElementById('app')!)
 
 // Firefox does not always hand the keyboard to a popup that was opened by a script. Asked again it does: 18 times of 18, against 10
 if (import.meta.env.MODE === 'firefox') {

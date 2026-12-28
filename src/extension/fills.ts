@@ -5,7 +5,7 @@ import { groupOf, isBlocked } from '../vault/site'
 import type { Vault } from '../vault/vault'
 import { copy } from './clipboard'
 import { isNear, placeOf } from './near'
-import { isSignIn, look, typeItem, type Where } from './page/tab'
+import { isPrivate, isSignIn, look, typeItem, type Where } from './page/tab'
 import type { Asked } from './page/parts'
 import { settings } from './settings'
 
@@ -30,7 +30,7 @@ export const startFills = (vault: Pick<Vault, 'key' | 'list' | 'use'>) => {
   const into = async (all: Where[], { id, entry }: Item, before?: string) => {
     const filled = (await Promise.all(all.map((where) => typeItem(where, entry, before).catch(() => [])))).flat()
     if (!filled.length) return false
-    await vault.use(id)
+    if (!(await isPrivate(all[0]!.tabId))) await vault.use(id)
     const now = entry.code && !filled.includes('code') && (await settings.read()).copyCode && (await code(entry.code).catch(() => undefined))
     if (now) await copy(now.code)
     return true

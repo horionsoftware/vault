@@ -25,12 +25,12 @@ export const showEntries = async () => {
 
 /** What the keyboard and a right click start in a web page. Where the person has to say more, it goes on in the popup. */
 export const startPresses = (vault: Pick<Vault, 'key' | 'memory' | 'keepMade'>, fills: Fills, lock: () => Promise<void>) => {
-  const makeOne = async () => {
+  const makeOne = async (tab?: chrome.tabs.Tab) => {
     if (!vault.key()) return
     const { choices } = await vault.memory()
     const made = await make({ ...choices, kind: choices.kind === 'words' ? 'words' : 'password' })
     await copy(made)
-    await vault.keepMade(made)
+    if (!tab?.incognito) await vault.keepMade(made)
   }
   const fill = async (tab: chrome.tabs.Tab, id: string) => {
     // a frame of another site needs a yes
@@ -42,7 +42,7 @@ export const startPresses = (vault: Pick<Vault, 'key' | 'memory' | 'keepMade'>, 
     /** A `command` of the manifest: the item of this type that was used last, and pressed again soon after that the next one. */
     key: async (command: string, tab?: chrome.tabs.Tab) => {
       if (command === 'lock') return lock()
-      if (command === 'make') return makeOne()
+      if (command === 'make') return makeOne(tab)
       if (!tab || !isWeb(tab)) return
       if (!vault.key()) return openPopup(tab, `fill/${command}`)
       const item = await fills.next(tab, command)
@@ -51,7 +51,7 @@ export const startPresses = (vault: Pick<Vault, 'key' | 'memory' | 'keepMade'>, 
     /** The one item that fits. When there are more, or none, the popup has them. */
     click: async (entry: string, tab?: chrome.tabs.Tab) => {
       if (!tab || !isWeb(tab)) return
-      if (entry === 'make' && vault.key()) return makeOne()
+      if (entry === 'make' && vault.key()) return makeOne(tab)
       const isFill = ['login', 'card', 'identity'].includes(entry)
       const all = (await fills.fitting(tab.url!)).filter(({ entry: { type, [entry as 'username']: value } }) => (isFill ? type === entry : type === 'login' && value))
       const [item] = all

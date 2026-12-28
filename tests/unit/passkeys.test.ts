@@ -52,7 +52,7 @@ beforeEach(() => {
   ;[items, used, isOpen, session, choices, told, did, onSet] = [{}, {}, true, {}, {}, [], [], () => {}]
   vi.stubGlobal('chrome', {
     storage: { session: area(() => session), local: area(() => choices as Record<string, unknown>) },
-    tabs: { sendMessage: async (_: number, order: object, { documentId }: { documentId: string }) => {
+    tabs: { get: async () => ({ incognito: false }), sendMessage: async (_: number, order: object, { documentId }: { documentId: string }) => {
       if (documentId !== 'first') throw new Error('Could not establish connection')
       told.push(order)
     } },

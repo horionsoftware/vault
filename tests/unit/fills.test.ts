@@ -8,6 +8,7 @@ const parts = vi.hoisted(() => ({}) as { seen: Seen[], filled: [origin: string, 
 const isSignIn = vi.hoisted(() => (kind: string) => !['card', 'identity'].includes(kind))
 vi.mock('../../src/extension/page/tab', () => ({
   isSignIn,
+  isPrivate: async () => false,
   look: async (_: number, isWanted: (kind: string) => boolean = isSignIn) => parts.seen.filter(({ kinds }) => kinds.some(isWanted)),
   typeItem: async ({ origin }: Seen, { name }: { name: string }, before?: string) => {
     parts.filled.push([origin, name, before])

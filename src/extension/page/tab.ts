@@ -7,6 +7,9 @@ export type Where = { tabId: number, documentId: string, origin: string }
 /** A document of a tab, and what it asks for. `isUsed`: somebody pressed or typed something in it. */
 export type Seen = Where & { href: string, isUsed: boolean, kinds: Asked[] }
 
+/** Of a private window nothing is written to the disk, unless somebody saves it. A tab that is gone does not say whether it was in one. */
+export const isPrivate = (tabId: number) => chrome.tabs.get(tabId).then(({ incognito }) => incognito, () => true)
+
 export const isSignIn = (kind: Asked) => kind !== 'card' && kind !== 'identity'
 
 /** Puts the script there first, since a tab can be older than the extension. */
