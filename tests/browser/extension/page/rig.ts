@@ -69,7 +69,7 @@ const KEYS: Record<string, string> = {
 const firefox = async (build: string) => {
   // its own list of what was sent before opens over a field at the second press there, and takes the first Escape
   const prefs = { 'network.dns.forceResolve': '127.0.0.1', 'browser.formfill.enable': false }
-  const { send, evaluate, inWindow, page, close } = await openFirefox({ build, prefs })
+  const { send, go, evaluate, inWindow, page, close } = await openFirefox({ build, prefs })
   const inside = await page('test.html')
   const [{ context }] = (await send('browsingContext.getTree')).contexts
   const sleep: Sleep = () => inWindow('WebExtensionPolicy.getByID("vault@fkn.app").extension.terminateBackground()')
@@ -91,7 +91,7 @@ const firefox = async (build: string) => {
       // the test build gives the keyboard to every page. The official one only to the tab in front, and there Tab can lead out of the page
       await inWindow('void (window.focus(), gBrowser.selectedTab = gBrowser.tabs[0], gBrowser.selectedBrowser.focus())')
       last = context
-      await send('browsingContext.navigate', { context, url, wait: 'interactive' })
+      await go(context, url, 'interactive')
     },
     press: async (x, y, host) => {
       last = await contextOf(host)

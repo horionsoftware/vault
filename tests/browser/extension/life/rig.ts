@@ -139,7 +139,7 @@ const EXTENSION = 'WebExtensionPolicy.getByID("vault@fkn.app")'
 const KEYS = `Cc['@mozilla.org/webauthn/service;1'].getService(Ci.nsIWebAuthnService)`
 const firefox = async (isAllowed: boolean): Promise<Browser> => {
   const build = 'build/life-firefox'
-  const { send, evaluate, inWindow, allow, documents, close } = await openFirefox({
+  const { send, go, evaluate, inWindow, allow, documents, close } = await openFirefox({
     build,
     prefs: {
       'network.dns.forceResolve': '127.0.0.1',
@@ -179,7 +179,7 @@ const firefox = async (isAllowed: boolean): Promise<Browser> => {
       return {
         evaluate: (expression) => evaluate(context, expression),
         documents: () => documents(context),
-        go: (url) => send('browsingContext.navigate', { context, url, wait: 'complete' }),
+        go: (url) => go(context, url),
         press: (x, y) => act('pointer', [{ type: 'pointerMove', x: Math.round(x), y: Math.round(y) }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }]),
         type: async (text) => act('key', [...text].flatMap((value) => [{ type: 'keyDown', value }, { type: 'keyUp', value }]), await withKeyboard(context)),
         picture: async () => Buffer.from((await send('browsingContext.captureScreenshot', { context })).data, 'base64'),

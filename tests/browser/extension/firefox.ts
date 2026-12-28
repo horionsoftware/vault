@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-import { firefox } from '@playwright/test'
+import { expect, firefox } from '@playwright/test'
 
 const id = '6f0f5f6e-6d0b-4c3b-9a55-2d6a4d0f7c11'
 
@@ -50,6 +50,11 @@ export const openFirefox = async ({ build = 'build/firefox', prefs = {} } = {}) 
 
   await send('session.new', { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } })
   await send('webExtension.install', { extensionData: { type: 'path', path: resolve(build) }, 'moz:allowPrivateBrowsing': true })
+  /** Again when a form on its way came first: the official Firefox (162) says nothing of that, and never answers. */
+  const go = (context: string, url: string, wait: 'interactive' | 'complete' = 'complete') => expect(() => Promise.race([
+    send('browsingContext.navigate', { context, url, wait }),
+    new Promise((_, reject) => setTimeout(reject, 5000, Error(`Firefox did not go to ${url}`))),
+  ])).toPass()
   const evaluate = async (context: string, expression: string) => {
     const { result, exceptionDetails } = await send('script.evaluate', { target: { context }, awaitPromise: true, expression: `(async () => JSON.stringify(await (${expression})))()` })
     if (exceptionDetails) throw Error(exceptionDetails.text)
@@ -69,6 +74,7 @@ export const openFirefox = async ({ build = 'build/firefox', prefs = {} } = {}) 
   const all = (contexts: Context[]): Context[] => contexts.flatMap((one) => [one, ...all(one.children)])
   return {
     send,
+    go,
     evaluate,
     /** Runs in the window of the browser itself. */
     inWindow,
