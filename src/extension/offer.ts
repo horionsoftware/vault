@@ -67,6 +67,7 @@ export const startOffers = (vault: Pick<Vault, 'key' | 'status' | 'set' | 'folde
     let isShown = false
     for (let calm = 0; (await read(tabId))?.turn === turn; await new Promise((done) => setTimeout(done, 1000))) {
       const tab = await chrome.tabs.get(tabId).catch(() => undefined)
+      // a page also says what was typed while its tab closes, and that can come after the browser said that it is closed
       if (!tab) return drop(tabId)
       const seen = await look(tabId)
       // another page of this website that wants the password again: it did not take this one
