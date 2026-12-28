@@ -13,7 +13,7 @@ const fkn = { asked: 0, isReached: true }
 type Doc = Pick<Seen, 'documentId' | 'origin' | 'kinds'>
 const parts = vi.hoisted(() => ({}) as { disk: ReturnType<typeof computer>, reach: Reach, seen: Doc[], filled: unknown[] })
 vi.mock('../../src/vault/disk', () => ({ get store() { return parts.disk.store }, get alone() { return parts.disk.alone } }))
-vi.mock('../../src/extension/fkn', () => ({ get reach() { return parts.reach }, signIn: async () => {} }))
+vi.mock('../../src/extension/fkn', () => ({ get reach() { return parts.reach }, signIn: async () => {}, hideTab: async () => 1 }))
 vi.mock('../../src/extension/page/tab', () => ({
   isSignIn: () => true,
   look: async () => parts.seen,
