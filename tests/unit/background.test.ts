@@ -460,7 +460,7 @@ test('a press in the menu fills that document, and what wants the main password 
   expect(storage.session.kept.left).toMatchObject({ place: `edit/${id}` })
 })
 
-test('of a private window nothing is written down: neither what was used there nor what was made, which waits in memory until the browser closes', async () => {
+test('of a private window neither what was used nor what was made is written down, and what was made waits in memory', async () => {
   const { heard, storage, ask, inside, passkey, tab, visit } = browser
   await ask('set', 'one', LOGIN)
   await passkey({ create: { challenge: 'b25l', rp: { name: 'Shop' }, user: { id: 'Nw', name: 'ada', displayName: 'Ada' }, pubKeyCredParams: [] } })
@@ -498,6 +498,8 @@ test('of a private window nothing is written down: neither what was used there n
   }
   await ask('remember', { choices: (await memory()).choices })
   expect(await made()).toEqual(['third', 'second', 'first', expect.any(String), 'a new password'])
+  await Promise.all(['fourth', 'fifth'].map((value) => ask('keepMade', value, true)))
+  expect(await made(), 'two at the same moment').toHaveLength(7)
   await ask('remember', { made: [] })
   expect(await made()).toEqual([])
   storage.session.kept.made = '00'.repeat(60)
@@ -640,10 +642,17 @@ test('a vault that is taken off this device leaves nothing of the person, and th
   const { storage, ask } = browser
   Object.assign(storage.session.kept, { draft: { id: 'one' }, 'typed 7': { password: 'secret' } })
   Object.assign(storage.local.kept, { never: ['https://clinic.example'], blocked: ['bank.example'], lockAfter: 15 })
-  await ask('forget')
+  expect(await ask('forget'), 'nobody is signed in to FKN').toEqual({ value: false })
   expect(await ask('status')).toMatchObject({ value: { vault: false, open: false } })
   expect(Object.keys(storage.session.kept)).toEqual([])
   expect(storage.local.kept).toEqual({ never: [], blocked: [], lockAfter: 15 })
+})
+
+test('whoever signed in to FKN is noted, also when it says nothing after that', async () => {
+  const { ask } = browser
+  fkn.isReached = false
+  await ask('signIn')
+  expect(await ask('forget')).toEqual({ value: true })
 })
 
 test('every quarter of an hour it sends what waits, and asks FKN for nothing else', async () => {

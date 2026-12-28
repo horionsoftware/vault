@@ -8,6 +8,10 @@ import { settings } from './settings'
 
 export const background = far<Background>()
 
+/** Beside a private window nothing is written to the disk by itself: neither what somebody used nor what the generator made, which only waits in memory. */
+const quiet: Host['vault'] = Object.assign(Object.create(background), { use: async () => {}, keepMade: (made: string) => background.keepMade(made, true) })
+export const vaultFor = (isPrivate?: boolean): Host['vault'] => (isPrivate ? quiet : background)
+
 /** What the popup and the tab have in common. */
 export const host: Host = {
   vault: background,

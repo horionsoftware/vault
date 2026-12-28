@@ -47,21 +47,31 @@ inBoth((rig, name) => {
   })
 
   // Chromium keeps its private windows from the scripts of a test
-  if (name === 'firefox') test('a private window has the same vault, and nothing of it is written down', async () => {
-    const { ask, inside, popup, visit, originOf } = rig()
+  if (name === 'firefox') test('a private window has the same vault, and neither what is used nor what is made there is written down', async () => {
+    const { ask, find, home, inside, popup, visit, originOf } = rig()
     await ask('create', PASSWORD)
     await ask('set', 'one', { name: 'Shop', username: 'ada', password: 'secret', [`site ${originOf('shop.example')}`]: true })
     const page = await visit(form, { window: { incognito: true } })
     await page.press('[name=email]')
     await page.frame.press('Shop')
     await expect.poll(page.values).toEqual(['ada', 'secret'])
-    const make = async () => {
+    const inPopup = async () => {
       await popup.open()
       await expect.poll(popup.text).toContain('Generator')
       await popup.press('Generator')
       await expect(() => popup.press('Copy')).toPass()
       await expect.poll(popup.text).toContain('copied')
       await popup.close()
+    }
+    const inTab = async () => {
+      await inside(`chrome.windows.create({ incognito: true, url: 'tab.html#generator' }).then(() => {})`)
+      const tab = await find(`${home}tab.html#generator`)
+      await expect(() => tab.evaluate(`[...document.querySelectorAll('button')].find((one) => one.ariaLabel === 'Copy').click()`)).toPass()
+      await expect.poll(() => tab.evaluate('document.body.innerText')).toContain('copied')
+      await tab.evaluate('void chrome.tabs.getCurrent().then(({ id }) => chrome.tabs.remove(id))')
+    }
+    const make = async (press: () => Promise<void>) => {
+      await press()
       // what was used and made is in one part of what is on the disk
       const isWritten = await inside(`new Promise((done) => {
         indexedDB.open('vault').onsuccess = ({ target: { result } }) => {
@@ -70,13 +80,15 @@ inBoth((rig, name) => {
       })`)
       return [(await ask('memory')).value.made.length, isWritten]
     }
-    expect(await make(), 'until the browser closes it is in the history').toEqual([1, false])
+    expect(await make(inPopup), 'until the browser closes it is in the history').toEqual([1, false])
+    expect(await make(inTab), 'and so is what the tab of the extension makes there').toEqual([2, false])
+    await page.show()
     await page.fill({ '[type=password]': 'er' })
     await page.press('button')
     await expect.poll(page.text).toContain('Welcome')
     // the same in another window has a card
     const other = await visit(form, { window: {} })
-    expect(await make()).toEqual([2, true])
+    expect(await make(inPopup)).toEqual([3, true])
     await other.fill({ '[name=email]': 'eve', '[type=password]': 'secret' })
     await other.press('button')
     await expect.poll(other.frame.text).toContain('Save login')
