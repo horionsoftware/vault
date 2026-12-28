@@ -139,7 +139,7 @@ const EXTENSION = 'WebExtensionPolicy.getByID("vault@fkn.app")'
 const KEYS = `Cc['@mozilla.org/webauthn/service;1'].getService(Ci.nsIWebAuthnService)`
 const firefox = async (isAllowed: boolean): Promise<Browser> => {
   const build = 'build/life-firefox'
-  const { send, documents, close } = await openFirefox({
+  const { send, evaluate, inWindow, allow, documents, close } = await openFirefox({
     build,
     prefs: {
       'network.dns.forceResolve': '127.0.0.1',
@@ -150,16 +150,9 @@ const firefox = async (isAllowed: boolean): Promise<Browser> => {
       'security.webauthn.enable_macos_passkeys': false,
     },
   })
-  const evaluateIn = async (context: string, expression: string) => {
-    const { result, exceptionDetails } = await send('script.evaluate', { target: { context }, awaitPromise: true, expression: `(async () => JSON.stringify(await (${expression})))()` })
-    if (exceptionDetails) throw Error(exceptionDetails.text)
-    return JSON.parse(result.value ?? 'null')
-  }
-  const inWindow = async (expression: string) => evaluateIn((await send('browsingContext.getTree', { 'moz:scope': 'chrome' })).contexts[0].context, expression)
   // the driver starts an extension twice in a row to allow private windows. Installed by a person, who allows them there, it starts once
   await send('webExtension.uninstall', { extension: 'vault@fkn.app' })
-  await inWindow(`ChromeUtils.importESModule('resource://gre/modules/ExtensionPermissions.sys.mjs')
-    .ExtensionPermissions.add('vault@fkn.app', { permissions: ['internal:privateBrowsingAllowed'], origins: [] })`)
+  await allow('add', { permissions: ['internal:privateBrowsingAllowed'] })
   await send('webExtension.install', { extensionData: { type: 'path', path: resolve(build) } })
 
   const key = await inWindow(`${KEYS}.addVirtualAuthenticator('ctap2_1', 'usb', true, true, true, true)`)
@@ -170,7 +163,7 @@ const firefox = async (isAllowed: boolean): Promise<Browser> => {
   const withKeyboard = async (root: string): Promise<string> => {
     const [{ children }] = (await send('browsingContext.getTree', { root })).contexts as [Context]
     for (const { context } of children) {
-      if (await evaluateIn(context, 'document.hasFocus() && document.activeElement !== document.body').catch(() => false)) return withKeyboard(context)
+      if (await evaluate(context, 'document.hasFocus() && document.activeElement !== document.body').catch(() => false)) return withKeyboard(context)
     }
     return root
   }
@@ -184,7 +177,7 @@ const firefox = async (isAllowed: boolean): Promise<Browser> => {
       const context = (await search(url))!
       const act = (type: string, actions: object[], where = context) => send('input.performActions', { context: where, actions: [{ type, id: type, actions }] })
       return {
-        evaluate: (expression) => evaluateIn(context, expression),
+        evaluate: (expression) => evaluate(context, expression),
         documents: () => documents(context),
         go: (url) => send('browsingContext.navigate', { context, url, wait: 'complete' }),
         press: (x, y) => act('pointer', [{ type: 'pointerMove', x: Math.round(x), y: Math.round(y) }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }]),

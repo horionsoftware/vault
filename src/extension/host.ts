@@ -3,6 +3,7 @@ import type { Background } from './background'
 import { far } from './bridge'
 import { iconOf } from './icons'
 import { saving } from './saving'
+import { SENT } from './sent'
 import { settings } from './settings'
 
 export const background = far<Background>()
@@ -17,7 +18,8 @@ export const host: Host = {
     chrome.runtime.onMessage.addListener(hear)
     return () => chrome.runtime.onMessage.removeListener(hear)
   },
-  signIn: background.signIn,
+  // the question comes first after the press, or Firefox does not ask the person
+  signIn: async () => (import.meta.env.MODE !== 'firefox' || (await browser.permissions.request({ data_collection: SENT }))) && background.signIn(),
   pin: { set: background.setPin, open: background.openWithPin },
   hearsLock: !!chrome.idle,
   settings: {

@@ -96,11 +96,22 @@ for (const name of ['chrome', 'firefox'] as const) {
       const hidden = (): Promise<{ id: number, discarded: boolean, incognito: boolean }[]> => device.evaluate('browser.tabs.query({ hidden: true })')
       const goTo = (id?: number) => device.evaluate(`browser.tabs.update(${id}, { active: true }).then(() => {})`)
 
+      const ofFkn = () => network.asked.filter((host) => host.endsWith('fkn.app'))
+
+      test('nothing leaves without the yes of the person, who can take it back', async () => {
+        await device.agree('remove')
+        expect(await device.ask('sync')).toEqual(signedOut)
+        expect([ofFkn(), await hidden()]).toEqual([[], []])
+        await device.agree('add')
+        expect(await device.ask('sync')).toEqual(signedOut)
+        expect(ofFkn()).toContain('fkn.app')
+      })
+
       test('its tab can be hidden before the first sync, and nobody is asked for it', async () => {
         await device.ask('hideTab')
         const [tab] = await hidden()
         expect(tab?.discarded).toBe(true)
-        expect(network.asked.filter((host) => host.endsWith('fkn.app'))).toEqual([])
+        expect(ofFkn()).toEqual([])
         expect(await device.ask('sync')).toEqual(signedOut)
         expect((await hidden()).map(({ id }) => id)).toEqual([tab?.id])
       })

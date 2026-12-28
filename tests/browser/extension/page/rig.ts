@@ -69,11 +69,10 @@ const KEYS: Record<string, string> = {
 const firefox = async (build: string) => {
   // its own list of what was sent before opens over a field at the second press there, and takes the first Escape
   const prefs = { 'network.dns.forceResolve': '127.0.0.1', 'browser.formfill.enable': false }
-  const { send, evaluate, page, close } = await openFirefox({ build, prefs })
+  const { send, evaluate, inWindow, page, close } = await openFirefox({ build, prefs })
   const inside = await page('test.html')
   const [{ context }] = (await send('browsingContext.getTree')).contexts
-  const [{ context: window }] = (await send('browsingContext.getTree', { 'moz:scope': 'chrome' })).contexts
-  const sleep: Sleep = () => evaluate(window, 'WebExtensionPolicy.getByID("vault@fkn.app").extension.terminateBackground()')
+  const sleep: Sleep = () => inWindow('WebExtensionPolicy.getByID("vault@fkn.app").extension.terminateBackground()')
   const contextOf = async (host?: string) => {
     const [{ children }] = (await send('browsingContext.getTree', { root: context })).contexts
     return host ? children.find(({ url }: { url: string }) => url.includes(`/${host}`)).context : context
@@ -90,7 +89,7 @@ const firefox = async (build: string) => {
     evaluate: async (expression, host) => evaluate(await contextOf(host), expression),
     go: async (url) => {
       // the test build gives the keyboard to every page. The official one only to the tab in front, and there Tab can lead out of the page
-      await evaluate(window, 'void (window.focus(), gBrowser.selectedTab = gBrowser.tabs[0], gBrowser.selectedBrowser.focus())')
+      await inWindow('void (window.focus(), gBrowser.selectedTab = gBrowser.tabs[0], gBrowser.selectedBrowser.focus())')
       last = context
       await send('browsingContext.navigate', { context, url, wait: 'interactive' })
     },
@@ -100,7 +99,7 @@ const firefox = async (build: string) => {
     },
     touch: (x, y) => press(x, y, 'touch'),
     key: (key) => act('key', ['keyDown', 'keyUp'].map((type) => ({ type, value: KEYS[key] ?? key }))),
-    forceColours: (on) => evaluate(window, `Services.prefs.setIntPref('browser.display.document_color_use', ${on ? 2 : 0})`),
+    forceColours: (on) => inWindow(`Services.prefs.setIntPref('browser.display.document_color_use', ${on ? 2 : 0})`),
   }
   return { inside: inside.evaluate, tab, sleep, close }
 }

@@ -64,11 +64,18 @@ export const openFirefox = async ({ build = 'build/firefox', prefs = {} } = {}) 
     const actions = [{ type: 'pointerMove', x, y }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }]
     await send('input.performActions', { context, actions: [{ type: 'pointer', id: 'mouse', actions }] })
   }
+  const inWindow = async (expression: string) => evaluate((await send('browsingContext.getTree', { 'moz:scope': 'chrome' })).contexts[0].context, expression)
   type Context = { context: string, url: string, children: Context[] }
   const all = (contexts: Context[]): Context[] => contexts.flatMap((one) => [one, ...all(one.children)])
   return {
     send,
     evaluate,
+    /** Runs in the window of the browser itself. */
+    inWindow,
+    /** The person agrees to something of the extension, or takes that back in the browser's list. Nobody can press the browser's own question in a test. */
+    allow: (what: 'add' | 'remove', given: { permissions?: string[], data_collection?: string[] }) =>
+      inWindow(`ChromeUtils.importESModule('resource://gre/modules/ExtensionPermissions.sys.mjs')
+        .ExtensionPermissions.${what}('vault@fkn.app', ${JSON.stringify({ permissions: [], origins: [], data_collection: [], ...given })}, WebExtensionPolicy.getByID('vault@fkn.app')?.extension)`),
     page: async (name: string) => {
       const { context } = await send('browsingContext.create', { type: 'window' })
       await send('browsingContext.navigate', { context, url: new URL(name, `moz-extension://${id}/`).href, wait: 'complete' })

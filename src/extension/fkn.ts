@@ -1,5 +1,6 @@
 import { type Reach, Unreached } from '../vault/vault'
 import type { Answer, Asked, Calls } from './carry'
+import { SENT } from './sent'
 
 /** An empty page of the vault's site. FKN talks only to websites, so `carry.ts` runs there and asks it for the extension. */
 const page = 'https://vault.fkn.app/carry/'
@@ -84,7 +85,11 @@ const silent = () => {
   throw new Unreached('silent')
 }
 
+/** In Firefox only after the person agreed to it, which they can take back at any time in its list of extensions. */
+const mayLeave = async () => import.meta.env.MODE !== 'firefox' || browser.permissions.contains({ data_collection: SENT })
+
 const run: Reach = async (work) => {
+  if (!(await mayLeave())) throw new Unreached('signed out')
   const { ask, close } = await open().catch(silent)
   const call = <Name extends keyof Calls>(name: Name) =>
     (async (...asked: unknown[]) => {

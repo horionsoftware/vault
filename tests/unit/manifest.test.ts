@@ -16,6 +16,9 @@ test('it asks for no more than it needs', () => {
   for (const one of [chrome, firefox]) {
     expect([one.host_permissions, one.optional_permissions]).toEqual([['*://*/*'], ['privacy']])
   }
+  // nothing leaves before somebody uses Sync
+  const data_collection_permissions = { required: ['none'], optional: ['authenticationInfo', 'personallyIdentifyingInfo', 'financialAndPaymentInfo', 'browsingActivity'] }
+  expect(firefox).toMatchObject({ browser_specific_settings: { gecko: { data_collection_permissions } } })
 })
 
 test('a website can show one page of it and call none, and its pages load nothing from anywhere', () => {

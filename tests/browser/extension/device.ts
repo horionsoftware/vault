@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test'
 
+import { SENT } from '../../../src/extension/sent'
 import { openChromium } from './chromium'
 import { openFirefox } from './firefox'
 import type { openNetwork } from './network'
@@ -11,6 +12,9 @@ export const openDevice = async (name: 'chrome' | 'firefox', { args, prefs }: Aw
       ? await openChromium({ build: `build/${build}-chrome`, args })
       : // shorter than FKN may take, so that a background that does not stay awake is noticed
         await openFirefox({ build: `build/${build}-firefox`, prefs: { ...prefs, 'extensions.background.idle.timeout': 20_000 } })
+  /** Only Firefox asks the person whether anything may leave for FKN. */
+  const agree = async (what: 'add' | 'remove') => void ('allow' in browser && (await browser.allow(what, { data_collection: SENT })))
+  await agree('add')
   const page = await browser.page('page.html')
   const evaluate = (expression: string): Promise<any> => page.evaluate(expression)
   // Playwright knows no page without a tab. Chrome does, and names one twice. The session is in a page that stays when the extension is loaded again
@@ -19,6 +23,7 @@ export const openDevice = async (name: 'chrome' | 'firefox', { args, prefs }: Aw
 
   return {
     ...browser,
+    agree,
     evaluate,
     /** The addresses of our pages at the vault's site that are loaded, seen or not. */
     open: async () => {

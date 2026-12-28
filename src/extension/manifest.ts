@@ -1,4 +1,5 @@
 import { description, version } from '../../package.json'
+import { SENT } from './sent'
 
 const everywhere = ['*://*/*']
 const icons = Object.fromEntries([16, 32, 48, 128].map((size) => [size, `icon-${size}.png`]))
@@ -50,6 +51,6 @@ export const manifest = (browser: 'chrome' | 'firefox') => ({
     { browser_specific_settings: { gecko: {
       id: 'vault@fkn.app',
       strict_min_version: '153.0',
-      data_collection_permissions: { required: ['none'] },
+      data_collection_permissions: { required: ['none'], optional: SENT },
     } } }),
 })

@@ -2,7 +2,35 @@ import { expect, test } from '@playwright/test'
 
 import { inBoth, PASSWORD } from './rig'
 
-inBoth((rig) => {
+inBoth((rig, name) => {
+  if (name === 'firefox') test('the browser asks the person before anything leaves it, and nothing does after a no', async () => {
+    const { own, inside, inWindow } = rig()
+    const question = `(PopupNotifications.getNotification('addon-webext-permissions', gBrowser.selectedBrowser) && document.getElementById('addon-webext-permissions-notification'))`
+    /** The browser takes no press in the first moment of it. */
+    const answer = async (button: 'button' | 'secondaryButton') => {
+      await expect.poll(() => inWindow!(`${question}?.textContent`)).toContain(
+        'wants to collect: authentication information, personally identifying information, financial and payment information, browsing activity',
+      )
+      await expect.poll(() => inWindow!(`(${question}?.${button}.click(), !!${question})`)).toBe(false)
+    }
+    await expect.poll(own.text).toContain('Agree')
+    await own.press('Agree')
+    await own.press('Create a vault')
+    await own.type('Main password', PASSWORD)
+    await own.type('Again', PASSWORD)
+    await own.press('Create')
+    await expect.poll(own.text).toContain('Import')
+    await own.press('Sync')
+    await own.press('Sign in to FKN')
+    await answer('secondaryButton')
+    await expect.poll(() => inside(`!!document.querySelector('[aria-disabled=true]')`)).toBe(false)
+    expect(await own.text()).toContain('Only on this device')
+    expect(await inside(`chrome.storage.local.get('fkn')`), 'nobody asked FKN').toEqual({})
+    await own.press('Sign in to FKN')
+    await answer('button')
+    await expect.poll(own.text).toContain('Sync with Ben')
+  })
+
   test('a change goes to FKN by itself, and what had to wait goes when the popup opens and after unlocking', async () => {
     const { ask, inside, popup, sleep } = rig()
     const version = () => inside(`chrome.storage.local.get('fkn').then(({ fkn }) => fkn.version)`)
