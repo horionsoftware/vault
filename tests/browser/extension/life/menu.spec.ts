@@ -217,8 +217,8 @@ inBoth((rig) => {
 
   test('a field for a code has the one of this moment, for as long as it holds, and nothing when no login has one', async () => {
     const { visit } = rig()
-    await saveFor('One')
-    const none = await visit(code)
+    await saveFor('Two', {}, 'bank.example')
+    const none = await visit(code, { host: 'bank.example' })
     await none.press('input')
     // a code that holds for three seconds
     await saveFor('One', { code: 'otpauth://totp/One?secret=JBSWY3DPEHPK3PXP&period=3' })

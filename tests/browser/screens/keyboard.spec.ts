@@ -112,6 +112,7 @@ test('a tick for the PIN gets the keyboard back from its dialog', async ({ page 
   await page.keyboard.press('Escape')
   await expect(pin).toBeFocused()
   await page.keyboard.press('Space')
+  await expect(field(page, 'PIN')).toBeFocused()
   await page.keyboard.type('2468')
   await page.keyboard.press('Enter')
   await expect(pin).toBeChecked()
