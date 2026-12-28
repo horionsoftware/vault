@@ -28,7 +28,8 @@ websites it offers to save a login, fills in the logins, cards and addresses, an
 
 - **`storage`**: Keeps the settings. The session storage, which is only in memory, has the key while the vault is open, the key locked with a PIN if
   the person chose one, what was typed to sign in and waits to be saved, edits that are not saved yet, where the popup was left and what was searched
-  for in it, a hash of what was copied last, and the address of an open page whose field had the menu or that waits for a passkey, with what it asked.
+  for in it, a hash of what was copied last, what the generator made in a private window, locked like the file, and the address of an open page whose
+  field had the menu or that waits for a passkey, with what it asked.
 - **`unlimitedStorage`**: Keeps the browser from clearing the locked file when the disk is nearly full.
 - **`alarms`**: Locks the vault after the time that the person chose, forgets a sign-in after five minutes when nobody saved it, clears what was
   copied, and tries again to sync what was not sent.

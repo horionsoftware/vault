@@ -48,10 +48,11 @@ Mozilla signs within a day, or later when a person looks at it. Edge takes up to
 For the owner. Vault gets its own account at each store: GitHub holds keys of FKN's accounts, and such a key can publish all that is in one.
 
 **The first release needs** the account at FKN, the one at Mozilla, Cloudflare's key and [the two YubiKeys](#the-keys). Without a key for Chrome the
-command sends the website and Firefox, and leaves the rest.
+command sends the website and Firefox, and leaves the rest. Once they are out, take "There is nothing to install yet" out of the
+[README](../README.md).
 
-**Chrome and Edge come later,** once the company has an address that may be public. Both show the publisher's to everybody, and its own stands in no
-store and on no page.
+**Chrome and Edge come later,** once the company has an address that may be public. Its own stands in no store and on no page, Chrome shows a trader's to
+everybody, and Edge has a field for one that customers see.
 
 The publisher is `Horion Corporation` everywhere. Make a browser profile only for these accounts, with no extension in it, since whatever reads or
 drives your daily browser could publish there too. Give each account a two-step sign-in, and keep its recovery codes on paper, so that a lost phone or
@@ -89,8 +90,8 @@ password, and what to press when a reviewer before left a vault in the account. 
 
 1. A plain Google account. One of a company often may not make the key below.
 2. [The dashboard](https://chrome.google.com/webstore/devconsole): agree, and pay the fee, once.
-3. **Account**: the publisher's name, and whether you are a trader, as for FKN's own extension. A company most likely is one, and a trader's name, address
-   and telephone number are shown to everybody. That number has to
+3. **Account**: the publisher's name, and whether you are a trader. A company most likely is one, and a trader's name, address and telephone number are
+   shown to everybody. That number has to
    [take a text message](https://developer.chrome.com/docs/webstore/program-policies/trader-verification-faq), and Google wants a payments profile.
    The field for an address is shown as well, also when you are no trader. Only the address that may be public goes in there, or none.
 
@@ -110,7 +111,6 @@ They take it only by hand, after the command:
 2. Fill in the pages from [answers.md](../store/answers.md), with its pictures and the account for the reviewers, and send them off.
 3. Make Chrome's key for the next versions: in the [Google Cloud console](https://console.cloud.google.com) make a project, enable the **Chrome Web
    Store API**, and make a **service account** with a JSON key. Add its address in the dashboard, under **Account**.
-4. Take "There is nothing to install yet" out of the [README](../README.md).
 
 Mozilla takes the first version from the command.
 
