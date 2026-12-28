@@ -1,4 +1,4 @@
-No account is needed for any of this.
+No account at FKN is needed, except to try Sync.
 
 To try it
 1. Installing opens a tab. Press "Agree" and "Create a vault", type a main password of 12 or more characters twice, press "Create", then "Done".

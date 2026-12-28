@@ -26,7 +26,8 @@ Vault keeps a person's logins, cards and addresses in a locked file and fills th
 ## Permissions
 
 - **`storage`**: Keeps the settings. The session storage, which is only in memory, has the key while the vault is open, the key locked with a PIN if
-  the person chose one, what was typed to sign in and waits to be saved, and edits that are not saved yet.
+  the person chose one, what was typed to sign in and waits to be saved, edits that are not saved yet, a hash of what was copied last, and for an open
+  tab the address of the page whose field has the menu.
 - **`unlimitedStorage`**: Keeps the browser from clearing the locked file when the disk is nearly full.
 - **`alarms`**: Locks the vault after the time that the person chose, forgets a sign-in after five minutes when nobody saved it, clears what was
   copied, and tries again to sync what was not sent.
@@ -34,7 +35,7 @@ Vault keeps a person's logins, cards and addresses in a locked file and fills th
 - **`scripting`**: Looks which fields of a page are for a login, a card or an address, and fills them in when the person asks for it. Also starts Vault
   in the tabs that were open before it was installed or updated.
 - **`contextMenus`**: Puts Vault into the menu of a right click, to fill in an item, to copy a username, a password or a code, and to make a password.
-- **`clipboardWrite`**: Copies what the person asks for by a right click or a key, and the one-time code of a login that was just filled in.
+- **`clipboardWrite`**: Copies what the person asks for by a right click or a key, and the verification code of a login that was just filled in.
 - **`clipboardRead`**: Clears what Vault has copied, after five minutes or the time that the person chose, or when the vault locks, and only if it is
   still there. Also looks right after a copy whether it has arrived. Nothing of what it reads is kept.
 - **`favicon`**: Shows the icon of a website beside its login, out of those that the browser has already. No website is asked for one.
@@ -51,9 +52,10 @@ Vault keeps a person's logins, cards and addresses in a locked file and fills th
 
 Tick these three, and nothing else:
 
-- **Personally identifiable information**: usernames, and the names, addresses, email addresses, phone numbers and numbers of papers of identities.
+- **Personally identifiable information**: usernames, and the names, addresses, email addresses, phone numbers, and
+  passport and licence numbers of identities.
 - **Financial and payment information**: cards.
-- **Authentication information**: passwords, one-time codes, SSH keys, and passkeys that came with an import.
+- **Authentication information**: passwords, verification codes, SSH keys, and passkeys that came with an import.
 
 Also tick the three sentences below them:
 
@@ -81,6 +83,6 @@ npm run build && node scripts/pictures.mjs
 | `made.png`, a made password at a new account | 1280 x 800 | the same |
 | `save.png`, "Save login" | 1280 x 800 | the same |
 | `list.png`, the popup | 1280 x 800 | the same |
-| `item.png`, a login with its one-time code | 1280 x 800 | the same |
+| `item.png`, a login with its verification code | 1280 x 800 | the same |
 
 The two tiles (440 x 280 and 1400 x 560) can stay away.

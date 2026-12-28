@@ -111,4 +111,5 @@ A stamp is a number and a writer. They are ordered by the number, then by the te
 If the result says the same as one of the two files, that file stays as it is. Two programs that each wrote their own would write over each other
 for ever.
 
-Erasing an item takes the value from every stamp that the item has. What another device typed meanwhile has a stamp of its own, and stays.
+Erasing an item takes the value from every stamp that the item has. The names of its fields stay, and with them its web addresses. What another
+device typed meanwhile has a stamp of its own, and stays.

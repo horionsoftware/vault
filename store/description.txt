@@ -1,7 +1,7 @@
 Vault keeps your logins, cards and addresses in one file on your device, locked with your main password.
 
 What it does
-- Shows the logins of a site right under its fields, and one press fills one in. The same goes for one-time codes, cards and addresses.
+- Shows the logins of a site right under its fields, and one press fills one in. The same goes for verification codes, cards and addresses.
 - Offers to save a login when you sign in, and the new password when you change one.
 - Makes passwords, passphrases and usernames.
 - Keeps notes and SSH keys too, with folders, favorites and fields of your own.
@@ -16,7 +16,7 @@ Where your vault is
 Good to know
 - Nobody can reset the main password for you, and nobody can open the vault for you.
 - Vault looks for fields for logins, cards and addresses on the pages you visit, to fill them in and to offer to save a login that you typed. It keeps no list of the pages, and what you save goes only into the locked file.
-- What you copy is taken out of the clipboard again after five minutes, or the time that you choose, as long as the browser is open. Vault reads the clipboard only for that, and to see that its copy has arrived.
+- What you copy from Vault is taken out of the clipboard again after five minutes, or the time that you choose, as long as the browser is open. Vault reads the clipboard only for that, and to see that its copy has arrived.
 - When you set it up, Vault asks to turn off the browser's own password saving, so that only one of them offers to save. You can leave that out.
 - It has no ads and no analytics.
 
