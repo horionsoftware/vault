@@ -177,7 +177,9 @@ const inside = (tab: chrome.tabs.Tab, token: string) => {
     decline: () => offers.drop(tabId),
 
     usePasskey: async (id: string) => {
-      if ((await field()) || (await website())) await passkeys.pick(tab, id)
+      const at = await field()
+      if (at) await say({ token, end: 'field' })
+      if (at || (await website())) await passkeys.pick(tab, id)
     },
     /** What the card says to a website that waits: a new passkey is saved, the browser has one, or there is none. */
     answer: async (how: 'save' | 'leave' | 'decline', given: { id?: string, folder?: string } = {}) => {
@@ -195,19 +197,17 @@ chrome.runtime.onMessage.addListener((message: Call | Message, { origin, tab, fr
     const table = (frameId ? inside(tab!, message.token!) : asked) as Record<string, (...given: unknown[]) => unknown>
     return ready.then(lockIfLate).then(() => answer(() => table[message.call]!(...message.given))).finally(keep)
   }
-  // a frame that its page has locked in has no address of its own, so nothing can be filled in or saved there
+  // a frame of a page is left to the browser, and what a page has locked in has no address of its own, so nothing can be filled in or saved there
+  if ('passkey' in message && (frameId || !origin?.startsWith('http'))) return Promise.resolve({ native: true })
   if (!origin?.startsWith('http')) return undefined
-  const where = { tabId: tab!.id!, documentId: documentId!, origin }
+  const where = { tabId: tab!.id!, documentId: documentId!, origin, href: url?.startsWith(origin) ? url : origin }
   if ('open' in message) void openPopup(tab!).catch(() => {})
   if ('menu' in message) void menu.turn(where, message.menu, message.isOpen)
   if ('field' in message) {
-    return ready.then(lockIfLate).then(() => menu.hear({ kind: message.field, isNew: message.isNew, part: message.part }, { ...where, href: url!.startsWith(origin) ? url! : origin })).catch(() => undefined)
+    return ready.then(lockIfLate).then(() => menu.hear({ kind: message.field, isNew: message.isNew, part: message.part }, where)).catch(() => undefined)
   }
   if ('passkey' in message) {
-    // a frame of a page is left to the browser
-    if (frameId) return Promise.resolve({ native: true })
-    const page = { ...where, href: url!.startsWith(origin) ? url! : origin }
-    return ready.then(lockIfLate).then(() => passkeys.hear(message.passkey, message.asked, page)).catch(() => ({ native: true }))
+    return ready.then(lockIfLate).then(() => passkeys.hear(message.passkey, message.asked, where, tab!.incognito)).catch(() => ({ native: true }))
   }
   // nothing is kept of a private window
   if ('typed' in message && !tab!.incognito) void ready.then(lockIfLate).then(() => offers.hear(message.typed, origin, where.tabId, where.documentId)).catch(() => {})

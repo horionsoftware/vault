@@ -71,8 +71,8 @@ const startBrowser = () => {
   const visit = (field: string, isNew = false, origin = 'https://shop.example') =>
     heard.message!({ field, isNew, ...(field === 'username' && { part: 'email' }) }, { origin, url: `${origin}/login`, tab, frameId: 0, documentId: 'first' }) as Promise<{ token: string, opens: boolean, isShut: boolean } | undefined>
   /** What a page of that tab wants, or one of its frames. */
-  const passkey = (asked: object, frameId = 0) =>
-    heard.message!({ passkey: 'one', asked }, { origin: 'https://shop.example', url: 'https://shop.example/login', tab, frameId, documentId: 'first' }) as Promise<object | undefined>
+  const passkey = (asked: object, { frameId = 0, origin = 'https://shop.example', incognito = false } = {}) =>
+    heard.message!({ passkey: 'one', asked }, { origin, url: 'https://shop.example/login', tab: { ...tab, incognito }, frameId, documentId: 'first' }) as Promise<object | undefined>
   return { heard, storage, alarms, windows, told, did, tab, ask, inside, visit, type, passkey, waits: () => storage.session.kept['typed 7'], isOpen: async () => (await ask('status')).value.open }
 }
 
@@ -186,11 +186,14 @@ test('nothing of a page is kept once its tab is closed', async () => {
   await expect.poll(() => Object.keys(storage.session.kept)).toEqual(['key'])
 })
 
-test('a page makes and uses passkeys, and its frames leave that to the browser', async () => {
-  const { ask, inside, passkey, storage, told } = browser
+test('a page makes and uses passkeys, and its frames and what has no address leave that to the browser', async () => {
+  const { ask, inside, passkey, storage, told, visit } = browser
   const create = { challenge: 'b25l', rp: { name: 'The shop' }, user: { id: 'Nw', name: 'ada', displayName: 'Ada' }, pubKeyCredParams: [] }
   expect(await passkey({ has: true })).toEqual({ has: true })
-  for (const asked of [{ has: true }, { create }, { get: { challenge: 'b25l' }, isQuiet: true }]) expect(await passkey(asked, 3)).toEqual({ native: true })
+  for (const asked of [{ has: true }, { create }, { get: { challenge: 'b25l' }, isQuiet: true }]) {
+    for (const where of [{ frameId: 3 }, { origin: 'null' }]) expect(await passkey(asked, where)).toEqual({ native: true })
+  }
+  expect(await passkey({ create }, { incognito: true }), 'nothing is kept of a private window').toEqual({ native: true })
   expect(await passkey({ create })).toBeUndefined()
   const { turn } = storage.session.kept['passkey 7'] as { turn: string }
   await expect.poll(() => told).toContainEqual({ card: turn, isAsked: true })
@@ -200,6 +203,17 @@ test('a page makes and uses passkeys, and its frames leave that to the browser',
   expect(await inside(turn, 'answer', 'save')).toBe(true)
   expect(told).toContainEqual({ passkey: 'one', answer: expect.objectContaining({ type: 'public-key' }) })
   expect((await ask('list')).value).toMatchObject([{ fields: { name: 'The shop', username: 'ada' } }])
+
+  // at a field of a page that waits quietly
+  told.length = 0
+  await passkey({ get: { challenge: 'b25l' }, isQuiet: true })
+  const { token } = (await visit('username'))!
+  const [row] = (await inside(token, 'look')).menu.rows
+  expect(row).toMatchObject({ name: 'The shop', passkey: expect.any(String) })
+  await inside('another', 'usePasskey', row.passkey)
+  expect(told).toEqual([])
+  await inside(token, 'usePasskey', row.passkey)
+  expect(told, 'the menu closes at once').toMatchObject([{ token, end: 'field' }, { card: null }, { passkey: 'one', answer: { id: row.passkey } }])
 
   await ask('forget')
   expect(await passkey({ has: true }), 'nor without a vault').toEqual({ native: true })

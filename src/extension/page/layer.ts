@@ -1,5 +1,5 @@
 import { MARK, SHUT } from '../../screens/mark'
-import { closest } from './fields'
+import { closest, within } from './fields'
 import type { Message, Order, Shows } from './page'
 
 const SVG = 'http://www.w3.org/2000/svg'
@@ -187,7 +187,7 @@ export const touched = (field: HTMLInputElement) => {
 /** The card with this token, or none. It hears that once a second: a page can draw itself anew, or open a dialog, and nothing outside of that can be pressed. */
 const showCard = (token: string | null, isAsked = false) => {
   if (card?.isAsked && !isAsked) return
-  const home = [...document.querySelectorAll('dialog:modal')].at(-1) ?? document.body
+  const home = within(document, (node): node is HTMLDialogElement => node instanceof HTMLDialogElement && node.matches(':modal')).at(-1) ?? document.body
   if (card && (card.token !== token || card.host.parentElement !== home)) {
     const { host, before } = card
     const isIn = document.activeElement === host
@@ -234,6 +234,11 @@ for (const type of ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'mous
     openMenu()
     if (!now?.menu) void chrome.runtime.sendMessage<Message>({ open: true })
   }, true)
+}
+
+// a dialog of the page that keeps the keyboard inside would take it back out of the card
+for (const type of ['focusin', 'focusout'] as const) {
+  addEventListener(type, (event: FocusEvent) => void ((isOurs(event.composedPath()[0]) || isOurs(event.relatedTarget)) && event.stopImmediatePropagation()), true)
 }
 
 /** Keys that went into the menu, so that the page does not hear them come up either. */

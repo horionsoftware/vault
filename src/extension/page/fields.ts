@@ -20,7 +20,8 @@ const HAS = /log[ _-]?[io]n|\bsign[ _-]?in|current/i
 export const isField = (node: unknown): node is HTMLInputElement => node instanceof HTMLInputElement && TYPES.includes(node.type)
 
 type Is<One> = (node: unknown) => node is One
-const within = <One extends Element>(root: ParentNode, is: Is<One>): One[] =>
+/** All of them, those in open shadow roots included. */
+export const within = <One extends Element>(root: ParentNode, is: Is<One>): One[] =>
   Array.from(root.querySelectorAll('*')).flatMap((element) => (is(element) ? element : element.shadowRoot ? within(element.shadowRoot, is) : []))
 
 /** Goes on outside of the shadow roots that an element is in. */

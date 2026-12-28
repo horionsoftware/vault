@@ -5,18 +5,19 @@ import { expect, test } from '@playwright/test'
 import { ENTER, ESCAPE, inBoth, PASSWORD, type Rig, TAB } from './rig'
 
 /**
- * A website with passkeys. `outcome` is what became of the last one: the name of an error, or what the website gets of the answer, with its bytes as hex.
- * `more` is what the website wants besides, and with `stop` it wants none any more.
+ * A website with passkeys. `outcome` is what became of the last one: the name of an error, or what the website gets of the answer, with its bytes as hex, and
+ * `last` is that answer. `more` is what the website wants besides, and with `stop` it wants none any more.
  */
 const SHOP = `<h1>Shop</h1><input name="email" autocomplete="username webauthn"><input type="password"><button id="make">New passkey</button><button id="use">Sign in</button>
 <script>
-  var outcome, stop, more = {}
+  var outcome, last, stop, more = {}
   const bytes = (text) => new TextEncoder().encode(text)
   const hex = (buffer) => new Uint8Array(buffer).toHex()
   const ask = (how, publicKey, others) => {
     outcome = undefined
     stop = new AbortController()
-    navigator.credentials[how]({ publicKey: { ...publicKey, ...more }, signal: stop.signal, ...others }).then(({ id, response }) => {
+    navigator.credentials[how]({ publicKey: { ...publicKey, ...more }, signal: stop.signal, ...others }).then((got) => {
+      const { id, response } = last = got
       outcome = how === 'create' ?
         { id, isOwn: response instanceof AuthenticatorAttestationResponse, publicKey: hex(response.getPublicKey()) } :
         { id, isOwn: response instanceof AuthenticatorAssertionResponse, user: new TextDecoder().decode(response.userHandle), said: hex(response.authenticatorData), client: hex(response.clientDataJSON), signature: hex(response.signature) }
@@ -96,20 +97,86 @@ inBoth((rig, name) => {
     expect(await page.evaluate('document.hasFocus() && document.activeElement.id')).toBe('use')
   })
 
+  test('what the website gets is as the browser would give it, and says what else a passkey can do', async () => {
+    const page = await open()
+    const want = (more: string) => page.evaluate(`void (more = ${more})`)
+    expect(await page.evaluate('PublicKeyCredential.getClientCapabilities()')).toMatchObject({ conditionalGet: true, userVerifyingPlatformAuthenticator: true, 'extension:prf': true })
+    await want('{ extensions: { credProps: true, prf: {} } }')
+    const { id } = await page.answer('#make', 'Save')
+    expect(await page.evaluate(`({
+      json: last.toJSON(), raw: hex(last.rawId), given: last.getClientExtensionResults(), is: last instanceof PublicKeyCredential,
+      transports: last.response.getTransports(), algorithm: last.response.getPublicKeyAlgorithm(), said: hex(last.response.getAuthenticatorData()),
+    })`)).toEqual({
+      json: expect.objectContaining({ id, rawId: id, type: 'public-key', response: expect.objectContaining({ attestationObject: expect.any(String), clientDataJSON: expect.any(String) }) }),
+      raw: Buffer.from(id, 'base64url').toString('hex'),
+      given: { credProps: { rk: true }, prf: { enabled: true } },
+      is: true,
+      transports: ['internal', 'hybrid'],
+      algorithm: -7,
+      said: expect.stringMatching(/^[0-9a-f]{296}$/),
+    })
+
+    const secretFor = async (input: string) => {
+      await want(`{ extensions: { prf: { eval: { first: bytes('${input}') } } } }`)
+      await page.answer('#use', 'The shop')
+      return page.evaluate('hex(last.getClientExtensionResults().prf.results.first)')
+    }
+    const secrets = [await secretFor('notes'), await secretFor('notes'), await secretFor('photos')]
+    expect(secrets).toEqual([expect.stringMatching(/^[0-9a-f]{64}$/), secrets[0], expect.not.stringContaining(secrets[0])])
+
+    await want('{ extensions: null }')
+    expect(await page.answer('#use', 'The shop'), 'a browser takes that for nothing').toMatchObject({ id })
+    const before = await page.came()
+    for (const wrong of [`{ challenge: 'a text' }`, `{ user: { id: bytes('7'), name: 'ada' } }`]) {
+      await want(wrong)
+      await page.evaluate('void (outcome = undefined)')
+      await page.press('#make')
+      await expect.poll(page.outcome, wrong).toBe('TypeError')
+    }
+    expect(await page.came()).toBe(before)
+  })
+
+  test('the card can be used over a dialog of the page, however that keeps the keyboard', async () => {
+    const dialogs = {
+      'in a shadow root': `<my-dialog></my-dialog><script>
+        customElements.define('my-dialog', class extends HTMLElement {
+          connectedCallback() {
+            this.attachShadow({ mode: 'open' }).innerHTML = '<dialog><button>Go</button></dialog>'
+            this.shadowRoot.querySelector('button').onclick = () => use.click()
+            this.shadowRoot.querySelector('dialog').showModal()
+          }
+        })</script>`,
+      'made by a script': `<div id="own"><button onclick="use.click()">Go</button></div><script>
+        const back = (one) => one && !own.contains(one) && own.firstElementChild.focus()
+        document.addEventListener('focusin', ({ target }) => back(target))
+        document.addEventListener('focusout', ({ relatedTarget }) => back(relatedTarget))
+        own.firstElementChild.focus()</script>`,
+    }
+    await (await open()).answer('#make', 'Save')
+    for (const [what, dialog] of Object.entries(dialogs)) {
+      const page = await open(SHOP + dialog)
+      // the button has the keyboard
+      await page.type(ENTER)
+      await expect.poll(() => page.frame.evaluate('document.hasFocus()').catch(() => false), what).toBe(true)
+      await page.type(`${TAB}${TAB}${ENTER}`)
+      await expect.poll(page.outcome, what).toMatchObject({ user: '7' })
+    }
+  })
+
   test('it goes into a login that is there, or into a folder as a new one, and one of the same person takes the place of the one before', async () => {
     const { ask, originOf } = rig()
     await ask('set', 'one', { name: 'Shop', username: 'eve', password: 'secret', [`site ${originOf('shop.example')}`]: true })
     await ask('setFolder', 'Work')
     const page = await open()
     await page.press('#make')
-    await expect.poll(page.frame.text).toContain('Save as new login')
+    await expect.poll(page.frame.text).toContain('Save passkey\n\nFor ada\n\nShop\neve\nSave\nSave as new login')
     await page.frame.type('Folder', 'Work')
     await page.frame.press('Save as new login')
     await expect.poll(async () => (await list()).map(({ fields: { name, username, folder } }) => [name, username, folder]).sort()).toEqual([['Shop', 'eve', undefined], ['The shop', 'ada', 'Work']])
     const all = []
-    for (const [person, name] of [['7', 'ada'], ['7', 'ada'], ['8', 'bob']]) {
+    for (const [person, name, button] of [['7', 'ada', 'Save'], ['7', 'ada', 'Replace'], ['8', 'bob', 'Save']] as const) {
       await page.evaluate(`void (more = { user: user('${person}', '${name}') })`)
-      all.push(await page.answer('#make', 'Save', 'eve'))
+      all.push(await page.answer('#make', button, 'eve'))
     }
     const { fields } = (await list()).find(({ fields }) => fields.name === 'Shop')!
     expect(fields).toMatchObject({ username: 'eve', password: 'secret' })
@@ -129,7 +196,7 @@ inBoth((rig, name) => {
     const named = (of: string, id: string) => page.evaluate(`void (more = { ${of}: [{ type: 'public-key', id: Uint8Array.fromBase64('${id}', { alphabet: 'base64url' }) }] })`)
     await named('excludeCredentials', id)
     await page.press('#make')
-    await expect.poll(page.frame.text).toContain('You have a passkey for this already')
+    await expect.poll(page.frame.text).toContain('You already have a passkey for this account')
     expect(await page.frame.text()).toContain('ada')
     await page.frame.press('Close')
     await expect.poll(page.outcome).toBe('InvalidStateError')
@@ -173,6 +240,7 @@ inBoth((rig, name) => {
     await expect.poll(page.frame.text).toBe('Passkeys\nThe shop\nada\nPasswords\nShop\neve')
     await page.frame.press('The shop')
     await expect.poll(page.outcome).toMatchObject({ id: made.id })
+    await expect.poll(page.frame.isOpen).toBe(false)
     expect(await page.values()).toEqual(['', ''])
 
     await wait()
@@ -183,9 +251,14 @@ inBoth((rig, name) => {
     await page.press('h1')
     await page.press('[name=email]')
     await expect.poll(page.frame.text).toBe('The shop\nada\nShop\neve')
+
+    await wait()
+    await expect.poll(waiting).toHaveLength(1)
+    await page.go(page.address('<h1>The next one</h1>'))
+    await expect.poll(waiting, 'nor when the page goes').toEqual([])
   })
 
-  test('the browser goes on by itself where the person wants that, where Vault has none, and in a frame of a page', async () => {
+  test('the browser goes on by itself where the person wants that, and where Vault takes no part', async () => {
     const { ask, giveKey, originOf, set } = rig()
     const page = await open(SHOP, { host: 'localhost', scheme: 'http' })
     await giveKey(page.url)
@@ -198,11 +271,11 @@ inBoth((rig, name) => {
     await page.press('#use')
     await page.frame.press('Unlock Vault')
     await unlock()
-    await expect.poll(page.frame.text).toContain('No items to show')
+    await expect.poll(page.frame.text).toBe('Log in with passkey?\n\nNo passkey for this website\n\nUse your device or hardware key')
     await page.frame.press('Close')
     await expect.poll(page.outcome).toBe('NotAllowedError')
 
-    await isTheirs(await page.answer('#make', 'Use your device or hardware key'))
+    for (const button of ['#make', '#use'] as const) await isTheirs(await page.answer(button, 'Use your device or hardware key'))
     const alone = async (button: string) => {
       const before = await page.came()
       await page.evaluate('void (outcome = undefined)')
@@ -211,7 +284,6 @@ inBoth((rig, name) => {
       expect(await page.came()).toBe(before)
       return page.outcome()
     }
-    await isTheirs(await alone('#use'))
 
     const origin = originOf('localhost', 'http')
     for (const [change, back] of [[{ passkeys: false }, { passkeys: true }], [{ never: [origin] }, { never: [] }], [{ blocked: ['localhost'] }, { blocked: [] }]]) {
@@ -243,6 +315,12 @@ inBoth((rig, name) => {
     await page.go(page.address('<h1>The next one</h1>'))
     await expect.poll(waiting).toEqual([])
     await expect.poll(page.frame.text).toContain('Update login')
+  })
+
+  test('a page without a lock cannot ask', async () => {
+    const isTaken = `!dispatchEvent(new MessageEvent('vault-passkey', { cancelable: true, ports: [new MessageChannel().port1] }))`
+    expect(await (await open(SHOP)).evaluate(isTaken)).toBe(true)
+    expect(await (await open(SHOP, { scheme: 'http' })).evaluate(isTaken)).toBe(false)
   })
 
   if (name === 'chrome') test('a tab that is older than the extension asks once, also after the next update', async () => {

@@ -86,8 +86,8 @@ const tellPage = ({ passkey, ...answer }: { passkey: string } & Answer) => {
   waiting.delete(passkey)
 }
 window.addEventListener(WAY, (event) => {
-  // in a page that was open during an update of Vault the script from before hears it as well, and reaches nobody any more
-  if (!chrome.runtime?.id) return
+  // in a page that was open during an update of Vault the script from before hears it as well, and reaches nobody any more. Nor on a page without a lock
+  if (!chrome.runtime?.id || !isSecureContext) return
   event.preventDefault()
   const [port] = (event as MessageEvent).ports
   const passkey = crypto.randomUUID()
@@ -97,6 +97,9 @@ window.addEventListener(WAY, (event) => {
     const answer = await chrome.runtime.sendMessage<Message, Answer | undefined>({ passkey, asked: data }).catch((): Answer => ({ native: true }))
     if (answer) tellPage({ passkey, ...answer })
   }
+})
+window.addEventListener('pagehide', () => {
+  for (const passkey of waiting.keys()) void chrome.runtime.sendMessage<Message>({ passkey, asked: { gone: true } })
 })
 
 chrome.runtime.onMessage.addListener((order: Order) => ('typed' in order ? send() : 'passkey' in order ? tellPage(order) : hear(order)))

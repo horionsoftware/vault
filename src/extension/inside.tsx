@@ -34,6 +34,9 @@ const Face = ({ row: { type, website }, icons }: { row: Pick<Row, 'type' | 'webs
 }
 const Words = ({ name, detail }: { name: string, detail?: ComponentChildren }) => <span><b>{name}</b>{detail && <small>{detail}</small>}</span>
 
+/** What stands over the rows of one kind, where there are several. */
+const kindOf = ({ passkey, type }: Row) => (passkey ? 'Passkeys' : type === 'identity' ? 'Identities' : 'Passwords')
+
 /** Else a press goes on in the popup. */
 const act = async ({ id, passkey }: Row) => ((await isClear()) ? (passkey ? ask.usePasskey(passkey) : ask.pick(id)) : ask.view(id))
 
@@ -68,7 +71,7 @@ const List = ({ menu: { isShut, rows, made, makes }, icons, again }: { menu: Men
       name: row.name,
       detail: row.code ? <span class="code">{row.code.code.replace(/^(\d{3})(\d{3})$/, '$1 $2')}</span> : row.detail,
       // those with a passkey come first
-      over: !rows[0]!.passkey ? undefined : !at ? 'Passkeys' : !row.passkey && rows[at - 1]!.passkey ? 'Passwords' : undefined,
+      over: rows[0]!.passkey && (!at || kindOf(rows[at - 1]!) !== kindOf(row)) ? kindOf(row) : undefined,
       act: () => act(row),
       end: { icon: ExternalLink, label: 'View', of: row.name, act: () => ask.view(row.id) },
     })),
@@ -171,18 +174,18 @@ const Asks = ({ question: { isNew, isShut, isThere, rows, login, folders }, icon
   const [said, say] = useState<string>()
   const save = async (given: { id?: string, folder?: string }) => void ((await ask.answer('save', given).catch(() => false)) || say('Not saved'))
   const face = (row: Row) => <><span class="kind"><Face row={row} icons={icons} /></span><Words {...row} /></>
+  const isNone = !isNew && !isShut && !rows.length
   return (
     <Paper title={isNew ? 'Save passkey' : 'Log in with passkey?'} close={() => ask.answer('decline')}>
-      {isThere && <p class="nothing">You have a passkey for this already</p>}
-      {isShut ? <div class="done"><button type="button" class="main" onClick={() => void ask.unlock()}>Unlock Vault</button></div>
-      // it was locked when the website asked
-      : !isNew && !rows.length ? <p class="nothing">No items to show</p>
-      : (
+      {isThere && <p class="nothing">You already have a passkey for this account</p>}
+      {isNone && <p class="nothing">No passkey for this website</p>}
+      {login?.detail && rows.length > 0 && <p class="nothing">For {login.detail}</p>}
+      {isShut ? <div class="done"><button type="button" class="main" onClick={() => void ask.unlock()}>Unlock Vault</button></div> : !isNone && (
         <ul class="rows">
           {rows.map((row) => (
             <li key={`${row.id} ${row.passkey}`}>
               {isNew ? <div class="row">{face(row)}</div> : <button type="button" class="row" onClick={() => void act(row)}>{face(row)}</button>}
-              {login && <button type="button" onClick={() => void save({ id: row.id })}>Save</button>}
+              {login && <button type="button" onClick={() => void save({ id: row.id })}>{row.replaces ? 'Replace' : 'Save'}</button>}
             </li>
           ))}
           {login && !rows.length && <li><div class="row">{face(login)}</div></li>}
@@ -190,7 +193,7 @@ const Asks = ({ question: { isNew, isShut, isThere, rows, login, folders }, icon
       )}
       {login && <Save isOther={!!rows.length} folders={folders} save={(folder) => save({ folder })} />}
       {said && <p class="refusal" role="alert">{said}</p>}
-      <footer><button type="button" class="quiet" onClick={() => void ask.answer('leave')}>Use your device or hardware key</button></footer>
+      <footer><button type="button" class={isNone ? 'main' : 'quiet'} onClick={() => void ask.answer('leave')}>Use your device or hardware key</button></footer>
     </Paper>
   )
 }
