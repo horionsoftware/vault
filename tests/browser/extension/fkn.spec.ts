@@ -166,6 +166,15 @@ for (const name of ['chrome', 'firefox'] as const) {
         expect(tab.incognito).toBe(false)
         expect(await device.evaluate(`browser.windows.get(${tab.windowId}).then(({ focused }) => focused)`)).toBe(true)
       })
+
+      test('with only private windows open nobody is signed out of the others, and it says so', async () => {
+        await device.evaluate(`browser.windows.create({ incognito: true, url: location.href + '?private' }).then(() => {})`)
+        const inside = async (expression: string) => (await device.documents()).find(({ url }) => url.endsWith('?private'))?.evaluate(expression)
+        await expect.poll(() => inside('document.readyState')).toBe('complete')
+        await inside(`browser.windows.getAll().then((all) => Promise.all(all.filter(({ incognito }) => !incognito).map(({ id }) => browser.windows.remove(id)))).then(() => {})`)
+        await inside(`chrome.runtime.sendMessage(['private', 'signOut'])`)
+        await expect.poll(() => inside(`chrome.storage.session.get('private').then((all) => all.private)`), { timeout: 40_000 }).toEqual({ error: 'Error: silent' })
+      })
     }
   })
 }

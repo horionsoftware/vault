@@ -70,9 +70,11 @@ const openHidden = async () => {
   const tabId = await hideTab()
   const loaded = load(tabId)
   return {
-    ask: async (asked: Asked) => {
+    ask: async (asked: Asked): Promise<Answer> => {
       await loaded
-      return (await browser.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: (asked: Asked) => carry(asked), args: [asked] }))[0]!.result!
+      const answer = (await browser.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: (asked: Asked) => carry(asked), args: [asked] }))[0]!.result!
+      // with only private windows open the sign-in of the others stays, and whoever removes the vault has to hear that
+      return asked[0] === 'signOut' && (await browser.tabs.get(tabId)).incognito ? { why: 'silent' } : answer
     },
     // without the permission, which a person can take back, we may not read its address, and would not find it again. Firefox (162) keeps that from us
     // for a moment, too, while it says that nobody answered
