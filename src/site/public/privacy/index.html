@@ -16,26 +16,24 @@
 
     <h2>On your device</h2>
     <ul>
-      <li>Your logins, passkeys, cards, addresses and notes are in one file, locked with your main password. The last ten values of each field are in it too, such as earlier passwords, and passkeys that you removed. What you deleted is in it until you empty the trash, and the addresses of its websites and the numbers of its passkeys also after that.</li>
+      <li>Your logins, passkeys, cards, addresses and notes are in one file, locked with your main password. It also keeps the last ten versions of everything you change, such as earlier passwords, and passkeys and folders that you removed. What you deleted is in it until you empty the trash.</li>
       <li>The main password is not kept anywhere, and nobody can reset it for you.</li>
-      <li>While the vault is open, its key is in the memory of the browser. It goes when the vault locks. Unless you choose a time for that, the vault stays open until the browser closes, on this website until its tab does.</li>
-      <li>If you switch on <b>Unlock with a passkey</b>, the key is also kept beside that file, locked so that only your passkey opens it. It goes when you switch that off. The passkey itself can stay with your browser or password manager until you delete it there.</li>
+      <li>Once you open the vault, it stays open until you close the browser, or on this website the tab. In the settings you can have it lock earlier. While it is open, its key is in the memory of the browser.</li>
+      <li>If you switch on <b>Unlock with a passkey</b>, the key is also kept beside that file, locked so that only your passkey opens it. It goes when you switch that off.</li>
       <li>If you switch on <b>Unlock with a PIN</b> in the extension, the key is also kept in the memory of the browser, locked with that PIN. It goes when you switch that off, after five wrong PINs, and when you quit the browser.</li>
-      <li>An edit that you have not saved waits in the memory of the browser. In the extension it is locked with the vault, and goes when you quit the browser.</li>
       <li>The time when you last used each item, what you set in the generator, and the last 200 passwords, passphrases and usernames that you took from it, are kept beside that file and locked like it. They stay on the device.</li>
       <li>Your settings, and the websites that you excluded or blocked, are kept beside that file. They are not locked, and they stay on the device.</li>
-      <li>What you copy goes to the clipboard of your device, where other programs can read it. After the extension filled in a login, it also copies the verification code, unless you switch that off.</li>
-      <li>The extension takes what it copied out of the clipboard again, after five minutes or the time that you choose, as long as the browser is open. It reads the clipboard only for that, and to see that its copy has arrived. What you copy on this website stays there until something else is copied.</li>
+      <li>What you copy goes to the clipboard of your device, where other programs can read and keep it. If a page has no field for the verification code, the extension copies it after it filled in the login, unless you switch that off.</li>
+      <li>The extension takes what it copied out of the clipboard after five minutes, or the time that you choose. If you quit the browser before that, it can stay there. The extension reads the clipboard only for that, and to see that its copy has arrived. What you copy on this website stays there until something else is copied.</li>
     </ul>
 
     <h2>On the pages you visit</h2>
     <ul>
       <li>The extension looks for fields for logins, cards and addresses on every page, so that it can show what fits there and fill it in when you press. It also reads the address of the page, to know which logins fit.</li>
-      <li>Where a website makes or uses a passkey, Vault offers to do that in place of your browser. It does it only when you press. Of a new passkey the website gets the public half, and hears that Vault made it. The other half stays in the locked file. When you sign in, the website gets a proof that you have that half. A website that locks something with the passkey gets a secret for that, too. Each time it also hears whether your vault is at FKN too. What it asks for waits in memory until you answer or leave the page, or until the website stops asking.</li>
-      <li>Beside that, a website gets what you fill in, and can read nothing else of your vault. It can tell that Vault is there and whether it is locked, how many logins and passkeys it suggests, whether it offers to save something, and when you use it.</li>
-      <li>What you type to sign in, or as a new password, waits in memory for up to five minutes, so that Vault can offer to save it. That is so even if you do not send it. It goes into the locked file only when you press <b>Save</b> or <b>Update</b>.</li>
+      <li>Where a website makes or uses a passkey, Vault offers to do that in place of your browser. It does it only when you press. The secret part of a passkey stays in your locked file. The website gets only what it needs to recognize you, and hears that Vault made the passkey and whether you use Sync. If it locks something with your passkey, it also gets the key for that.</li>
+      <li>Beside that, a website gets what you fill in, and can read nothing else of your vault. It can tell that Vault is there and whether it is locked, how many logins, passkeys, cards and addresses it suggests, whether it offers to save something, and when you use it.</li>
+      <li>What you type to sign in, or as a new password, waits in memory for up to five minutes, so that Vault can offer to save it, even if you do not sign in after all. It goes into the locked file only when you press <b>Save</b> or <b>Update</b>.</li>
       <li>When you press <b>Scan QR code</b>, the extension takes a picture of the page in front of you and reads the code in it. It keeps no picture.</li>
-      <li>The icons of websites beside your logins are those that your browser has already. No website is asked for one.</li>
       <li>Vault keeps no list of the pages you visit, and tells nobody about them.</li>
     </ul>
 
@@ -44,29 +42,29 @@
       <li>Your vault leaves the device only when you sign in to <a href="https://fkn.app">FKN</a> for Sync. The locked file then goes to your account there, and on to your other devices.</li>
       <li>It is locked before it leaves the device, with your main password and once more with the key of your FKN account. FKN cannot open it.</li>
       <li>FKN can see that your account has a file of Vault, about how large it is and when it last changed. <a href="https://fkn.app/privacy">FKN's privacy page</a> says what else it keeps about an account.</li>
-      <li>Once you use Sync, Vault looks for changes at FKN each time you open it or change something. FKN and Cloudflare then see the IP address of your device.</li>
+      <li>Once you use Sync, Vault looks for changes at FKN each time you open it, come back to it or change something, and every 15 minutes while a change waits to be sent. FKN and Cloudflare then see the IP address of your device.</li>
     </ul>
 
     <h2>On this website</h2>
     <ul>
-      <li>Its files come from Cloudflare. Like any web server, Cloudflare sees the IP address of your device when you load them. <a href="https://www.cloudflare.com/privacypolicy/">Its privacy page</a> says what it keeps. For Sync, the extension loads one of them, an empty page.</li>
-      <li>Without that address no file could come to you. This is the legal basis for using it: a legitimate interest, Article 6(1)(f) of the GDPR.</li>
+      <li>Its files come from Cloudflare, which sees the IP address of your device when you load them. We do not keep it. Cloudflare may also work with it in the USA, under the EU-U.S. Data Privacy Framework. <a href="https://www.cloudflare.com/privacypolicy/">Its privacy page</a> says more.</li>
+      <li>The address is needed to send you the files. The law calls that a legitimate interest, Article 6(1)(f) of the GDPR. For Sync the ground is the contract for your FKN account, Article 6(1)(b).</li>
     </ul>
 
-    <h2>To take everything away</h2>
+    <h2>To take your vault away</h2>
     <ul>
-      <li>To take everything with you, choose <b>Save a backup</b> in the settings of Vault. That is the whole file, locked. <b>Export</b> gives you one for other password managers. That one is not locked, and has neither the trash nor earlier values. What a website has locked with a passkey of Vault cannot be opened with that passkey in another password manager.</li>
-      <li>From a device: choose <b>Remove from this device</b> in the settings, or remove the extension. The extension and this website each have a file of their own. Neither way signs you out of FKN.</li>
-      <li>From FKN: open <b>Files</b> in your account on fkn.app, and choose <b>Delete FKN data</b> or <b>Delete files</b> in the menu of vault.fkn.app there. The locked file then stays in the trash there for 30 days, unless you choose <b>Delete now</b>.</li>
+      <li>To take it with you, choose <b>Save a backup</b> in the settings of Vault. That is the whole file, locked. <b>Export</b> gives you one for other password managers. That one is not locked. It leaves out the trash and the earlier values that Vault kept.</li>
+      <li>From a device: choose <b>Remove from this device</b> in the settings, or remove the extension. The extension and this website each have a file of their own. The first way also signs Vault out of FKN, and you stay signed in on fkn.app.</li>
+      <li>From FKN: open <b>Files</b> in your account on fkn.app, and choose <b>Delete FKN data</b> or <b>Delete files</b> in the menu of vault.fkn.app there. The locked file then stays in the trash there for 30 days, unless you choose <b>Delete now</b>. The vault on your devices stays.</li>
     </ul>
 
     <h2>Your rights</h2>
-    <p>You can ask what is known about you, have it corrected, deleted or handed over to you, and object to its use. You can also complain to the data protection authority where you live.</p>
+    <p>You can ask what is known about you, and have it corrected, deleted, handed over to you or its use paused. You can also object to its use. And you can complain to the data protection authority where you live.</p>
 
     <h2>Who to ask</h2>
-    <p>FKN Vault is published by Horion Corporation. Write to <a href="mailto:admin@horionsoftware.com">admin@horionsoftware.com</a>.</p>
+    <p>FKN Vault and FKN are run by Horion Corporation. Write to <a href="mailto:admin@horionsoftware.com">admin@horionsoftware.com</a>.</p>
 
     <h2>Limited use</h2>
-    <p>The use of information received from Google APIs will adhere to the <a href="https://developer.chrome.com/docs/webstore/program-policies/limited-use">Chrome Web Store User Data Policy</a>, including the Limited Use requirements.</p>
+    <p>The use of information received through the extension adheres to the <a href="https://developer.chrome.com/docs/webstore/program-policies/limited-use">Chrome Web Store User Data Policy</a>, including the Limited Use requirements.</p>
   </body>
 </html>

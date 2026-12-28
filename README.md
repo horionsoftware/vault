@@ -12,7 +12,7 @@ that on, and nothing else does.
 
 ## Work on it
 
-Node 26 and npm.
+Node 26 and npm. A release is built on Linux (NixOS, x86-64).
 
 ```sh
 npm ci

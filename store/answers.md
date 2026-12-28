@@ -8,7 +8,7 @@ For the first version, which Chrome and Edge take only by hand. Mozilla gets the
 | Name | FKN Vault, which comes from the package |
 | Publisher | Horion Corporation, admin@horionsoftware.com |
 | Description | [description.txt](./description.txt) |
-| Test instructions, notes for certification | [notes.txt](./notes.txt). Where there is room for little, only the part "To try it" |
+| Test instructions, notes for certification | [notes.txt](./notes.txt), and behind it `~/.config/vault/reviewers.txt`, which [stands in no public place](../docs/release.md#once-before-the-first-release). Where there is room for little, only the part "To try it" and the account |
 | Language | English |
 | Category | Chrome: Privacy & Security. Edge: Productivity |
 | Website | https://vault.fkn.app |
@@ -21,15 +21,14 @@ For the first version, which Chrome and Edge take only by hand. Mozilla gets the
 
 ## Single purpose
 
-Vault keeps a person's logins, passkeys, cards and addresses in a locked file. On websites it fills in the logins, cards and addresses, and makes and
-uses the passkeys.
+Vault is a password manager: it keeps a person's logins, passkeys, cards and addresses in a locked file, on their other devices too if they use Sync. On
+websites it offers to save a login, fills in the logins, cards and addresses, and makes and uses the passkeys.
 
 ## Permissions
 
 - **`storage`**: Keeps the settings. The session storage, which is only in memory, has the key while the vault is open, the key locked with a PIN if
   the person chose one, what was typed to sign in and waits to be saved, edits that are not saved yet, where the popup was left and what was searched
-  for in it, a hash of what was copied last, and for an open tab the address of the last page whose field had the menu, and of a page that waits for a
-  passkey, with what it asked.
+  for in it, a hash of what was copied last, and the address of an open page whose field had the menu or that waits for a passkey, with what it asked.
 - **`unlimitedStorage`**: Keeps the browser from clearing the locked file when the disk is nearly full.
 - **`alarms`**: Locks the vault after the time that the person chose, forgets a sign-in after five minutes when nobody saved it, clears what was
   copied, and tries again to sync what was not sent.
@@ -37,31 +36,35 @@ uses the passkeys.
 - **`scripting`**: Looks which fields of a page are for a login, a card or an address, and fills them in when the person asks for it. Also starts Vault
   in the tabs that were open before it was installed or updated.
 - **`activeTab`**: Takes a picture of the page in front when the person presses "Scan QR code" in the form of a login, to read the key for verification
-  codes in it. The picture is not kept.
+  codes in it. The picture is not kept. Chrome allows it only with this permission or with `<all_urls>`, which Vault does not ask for.
 - **`contextMenus`**: Puts Vault into the menu of a right click, to fill in an item, to copy a username, a password or a code, and to make a password.
 - **`clipboardWrite`**: Copies what the person asks for by a right click or a key, and the verification code of a login that was just filled in.
 - **`clipboardRead`**: Clears what Vault has copied, after five minutes or the time that the person chose, or when the vault locks, and only if it is
   still there. Also looks right after a copy whether it has arrived. Nothing of what it reads is kept.
 - **`favicon`**: Shows the icon of a website beside its login, out of those that the browser has already. No website is asked for one.
-- **`offscreen`**: The background of an extension has no clipboard in this browser, so a page that nobody sees does the copying.
+- **`offscreen`**: The background of an extension cannot read the clipboard in this browser, and before version 157 not write to it. So a page that
+  nobody sees does both.
 - **`publicSuffix`**: Tells which addresses belong to the same site, so that a login is offered only there, and a website gets only passkeys of its
   own.
-- **`identity`**: Opens https://vault.fkn.app/carry/ without showing a window. FKN answers websites, and of all extensions only its own, so this page
-  carries the locked file there when the person uses Sync.
+- **`identity`**: Asks FKN with the person's own sign-in there, without showing a window, when they use Sync. FKN answers websites, and of all
+  extensions only its own, so https://vault.fkn.app/carry/ opens for that and carries the locked file.
 - **`tabHide`**: Does the same as `identity` in a browser that has no such window, in a hidden tab.
-- **`privacy`**, asked for later: Turns off the browser's own password saving when the person presses that in the setup.
+- **`privacy`**, asked for later: Turns off the browser's own password saving when the person presses that in the setup or in the
+  settings, where the same press brings it back.
 - **`*://*/*`**, all sites: People have logins on any site. Vault looks for fields for logins, cards and addresses in every page, shows its icon and a
   menu at them, fills them in on a press and offers to save a login that was typed. It also offers to save and use passkeys where a website asks for one.
   Its button shows how many logins there are for the page in front.
 
 ## Data
 
-Tick these three, and nothing else:
+Tick these five, and nothing else:
 
 - **Personally identifiable information**: usernames, and the names, addresses, email addresses, phone numbers, and
-  passport and licence numbers of identities.
+  social security, passport and licence numbers of identities.
 - **Financial and payment information**: cards.
 - **Authentication information**: passwords, verification codes, passkeys and SSH keys.
+- **Web history**: the addresses of the websites of the logins, and that of an open page with a field for one.
+- **Website content**: the picture of the page for "Scan QR code", which is not kept.
 
 Also tick the three sentences below them:
 
@@ -70,8 +73,8 @@ Also tick the three sentences below them:
 - It is not used to judge whether somebody can pay, nor for lending.
 
 It has to be declared although it is locked before it leaves the device, and also what never leaves it:
-[Chrome's questions 3 and 4](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq). For Mozilla the manifest
-says that no data is collected, and the notes say what Sync sends.
+[Chrome's questions 3 and 4](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq). Mozilla counts only what leaves the
+browser: its manifest names all but the last one as optional, and Firefox asks for them when somebody starts Sync.
 
 ## Pictures
 

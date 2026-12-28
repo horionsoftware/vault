@@ -17,8 +17,8 @@ Where your vault is
 Good to know
 - Nobody can reset the main password for you, and nobody can open the vault for you.
 - Vault looks for fields for logins, cards and addresses on the pages you visit, to fill them in and to offer to save a login that you typed. It also offers to save and use passkeys there. It keeps no list of the pages, and what you save goes only into the locked file.
-- What you copy from Vault is taken out of the clipboard again after five minutes, or the time that you choose, as long as the browser is open. Vault reads the clipboard only for that, and to see that its copy has arrived.
-- When you set it up, Vault asks to turn off the browser's own password saving, so that only one of them offers to save. You can leave that out.
+- What you copy from the extension is taken out of the clipboard after five minutes, or the time that you choose, or when the vault locks. If you quit the browser before that, it can stay there. The extension reads the clipboard only for that, and to see that its copy has arrived.
+- When you set it up, Vault asks to turn off the browser's own password saving, so that only one of them offers to save. You can leave that out, or bring it back in the settings.
 - It has no ads and no analytics.
 
 The code of Vault is public: https://github.com/horionsoftware/vault

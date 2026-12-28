@@ -21,8 +21,8 @@ test('has texts that fit into the forms of the stores', () => {
   expect(description.length).toBeGreaterThan(250)
   expect(description.length).toBeLessThan(10_000)
   expect(description).not.toMatch(/chrome|edge\b|firefox|safari/i)
-  // Mozilla reads 3,000 characters of notes, and Chrome's field for a way to try it takes 500
+  // Mozilla reads 3,000 characters of notes, and the release puts the account for its reviewers behind them. Chrome's field for a way to try it takes 500
   const notes = textOf('notes.txt')
-  expect(notes.length).toBeLessThan(3000)
+  expect(notes.length).toBeLessThan(2750)
   expect(notes.slice(notes.indexOf('To try it'), notes.indexOf('To try Sync')).length).toBeLessThan(500)
 })
