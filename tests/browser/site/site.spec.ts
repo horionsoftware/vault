@@ -530,6 +530,17 @@ test('removing the vault says first what is lost', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Create a vault' })).toBeVisible()
 })
 
+test('the next vault in the same window begins with its whole list', async ({ page }) => {
+  await begin(page)
+  await press(page, 'Card')
+  await open(page, 'Settings', 'Account security')
+  await press(page, 'Remove from this device')
+  await answer(page, 'Remove')
+  await create(page)
+  await add(page, SHOP)
+  await expect(names(page)).toHaveText(['Shop'])
+})
+
 test.describe('on a phone', () => {
   // Firefox has no way to be one for a test
   test.use({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: async ({ browserName }, use) => use(browserName !== 'firefox') })

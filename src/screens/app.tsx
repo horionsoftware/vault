@@ -118,6 +118,7 @@ export const App = ({ host }: { host: Host }) => {
     if (!next.status.vault) {
       setDraft([])
       void host.draft.write()
+      setFilter({})
       host.leave?.({ query: undefined, folder: undefined, type: undefined })
     }
     setSettings(chosen)
