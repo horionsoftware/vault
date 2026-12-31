@@ -63,8 +63,8 @@ value comes after its [stamp](#stamps), a number and a writer.
 
 - **`null`** as a value says that the field was taken away.
 - **The field `erased`** has the stamps of all that was erased of the item for good, without a value, as many as there are. Nothing else stays but the
-  id. For a login from a CSV file that is a hash of its website and username, or of all that was in it, the password too, when others in the file
-  shared both.
+  id. For an item from a CSV file that is a hash of its website, or of its name where it has none, and of its username. Or of all that was in it, the
+  password too, when others in the file shared those.
 
 An item shows the newest value of each field, and nothing where that is `null`. An item is shown nowhere once nothing but
 `deleted`, `type`, `folder` and `favourite` is left of it: a device that had not heard that it was erased can have written those.

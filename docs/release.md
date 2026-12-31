@@ -74,8 +74,9 @@ account. And whoever else may change the projects of this account can change Vau
 **FKN**
 
 The stores' reviewers want to try Sync, with an account at FKN that nobody uses for anything else. In a private window, make one at
-[fkn.app](https://fkn.app/register) with the address and the password in `~/.config/vault/reviewers.txt` on this computer, open the link in the mail,
-and keep its recovery code beside that file.
+[fkn.app](https://fkn.app/register) with the address and the password in `~/.config/vault/reviewers.txt` on this computer. Open the link in the mail in
+that window too, since it signs the browser in. It works for an hour, and signing in sends a new one. Then make a recovery code on the account's page,
+and keep it beside that file. This account gets no two-step sign-in, since the reviewers can't read its mail.
 
 The command puts what stands in this file behind the notes for Mozilla, and stops without it. There is room for 250 characters: the address, the
 password, and what to press when a reviewer before left a vault in the account. Keep it out of every public place.
