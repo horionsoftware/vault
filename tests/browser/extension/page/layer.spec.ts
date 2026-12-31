@@ -631,11 +631,14 @@ inBoth((rig, name) => {
     for (let times = 0; times < 3; times += 1) await page.tell({ card: 'card' })
     await expect.poll(place).toEqual([12, 12, 380, 0])
     expect(await page.evaluate('ours().length')).toBe(1)
-    const before = await page.peek(nameOf)
-    await page.evaluate('document.body.replaceChildren()')
-    await page.tell({ card: 'card' })
-    await expect.poll(place).toEqual([12, 12, 380, 0])
-    await page.tell({ token: before, end: 'away' }) // late
+    for (const lose of [() => page.open(form), () => page.evaluate('document.body.replaceChildren()')]) {
+      const before = await page.peek(nameOf)
+      await lose()
+      await page.tell({ card: 'card' })
+      await expect.poll(place).toEqual([12, 12, 380, 0])
+      await page.tell({ token: before, end: 'away' })
+      expect(await page.evaluate('ours().length'), 'that was late').toBe(1)
+    }
     await page.choose('Edit')
     await expect.poll(() => chosen(page)).toEqual([['edit']])
     await page.tell({ card: null })

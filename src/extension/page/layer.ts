@@ -37,7 +37,8 @@ const layer = <Tag extends 'button' | 'iframe'>(tag: Tag, token: string, style: 
     },
   }
 }
-let count = 0
+/** From another number on in each page, since a card goes along to the next one under the same token. */
+let count = Date.now()
 /** One that was taken away can still say something late, also under the same token. So each has a `name` of its own, and only the one that is there is heard. */
 const frame = (token: string, style: string) => {
   const name = `${token}.${(count += 1)}`
