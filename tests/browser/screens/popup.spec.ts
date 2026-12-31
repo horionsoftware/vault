@@ -4,7 +4,7 @@ import encode from 'qr'
 import type { Left } from '../../../src/screens/host'
 import { choose, exchange, field, fill, lockWithPasskey, names, open, PASSWORD, press, search, stand, test, title, unlock } from '../hands'
 import { LOGINS } from '../logins'
-import { again, calls, kept, section, toast } from './rows'
+import { again, calls, dialog, kept, section, toast } from './rows'
 
 test.use({ baseURL: 'http://localhost:4570', viewport: { width: 480, height: 600 } })
 test.skip(({ browserName }) => browserName === 'webkit', 'Safari has no extension of ours')
@@ -92,10 +92,17 @@ test('the next vault knows nothing of what somebody looked for in the one before
   await choose(page, 'Type', 'Login')
   await search(page).fill('ban')
   await expect(names(page)).toHaveText(['Bank'])
+  await page.evaluate(() => {
+    standIn.wait = new Promise(() => {})
+    return standIn.vault.signIn(async () => {})
+  })
   await open(page, 'Settings', 'Account security')
   await press(page, 'Remove from this device')
   await press(page, 'Remove')
-  await press(page, 'Create a vault')
+  await expect(dialog(page)).toContainText('Signing out of FKN')
+  await page.evaluate(() => standIn.tell())
+  await expect(page.getByRole('button', { name: 'Create a vault' })).toBeAttached()
+  await isLeftAt(page, '') // a press beside the popup closes it, also while it signs out
   await stand(page, '/?popup', { note: { name: 'Door', type: 'note' } })
   await expect(names(page).first()).toHaveText('Door')
   await expect(search(page)).toHaveValue('')

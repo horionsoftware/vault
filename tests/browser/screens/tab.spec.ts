@@ -522,13 +522,15 @@ test('it says that it signs out for as long as that takes, and whoever goes on m
     const hear = () => void (said.at(-1) !== own.querySelector('p')!.innerText && said.push(own.querySelector('p')!.innerText))
     new MutationObserver(hear).observe(own, { subtree: true, childList: true, characterData: true })
     // another window has looked again before this one hears that the vault is gone, as with the background
-    const { forget } = standIn.vault
+    const { forget, signOut } = standIn.vault
     standIn.vault.forget = async () => {
       const isSignedIn = await forget()
       standIn.tell()
       await new Promise((done) => setTimeout(done, 300))
       return isSignedIn
     }
+    // it looks at the vault once more after that
+    standIn.vault.signOut = () => signOut().finally(() => setTimeout(async () => (await standIn.vault.status(), dispatchEvent(new Event('left')))))
     return said
   })
   await press(page, 'Remove')
@@ -539,9 +541,11 @@ test('it says that it signs out for as long as that takes, and whoever goes on m
   expect(await said.jsonValue(), 'nothing else in between').toEqual(['Signing out of FKN'])
   await press(page, 'Create a vault')
   await fill(page, 'Main password', PASSWORD)
-  await answer(page)
-  await expect.poll(async () => (await calls(page)).at(-1)).toEqual(['signOut'])
-  await page.evaluate(() => new Promise((done) => setTimeout(done, 300)))
+  await page.evaluate(() => new Promise((done) => {
+    addEventListener('left', done, { once: true })
+    dispatchEvent(new Event('answer'))
+  }))
+  expect((await calls(page)).at(-1)).toEqual(['signOut'])
   await expect(field(page, 'Main password')).toHaveValue(PASSWORD)
 })
 

@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test'
 
-import { exchange, open, PASSWORD, press, stand, test } from '../hands'
+import { create, exchange, open, PASSWORD, press, stand, test, title } from '../hands'
+import { dialog } from '../screens/rows'
 
 // the website with the stand-in of FKN
 test.use({ baseURL: 'http://localhost:4570' })
@@ -51,5 +52,20 @@ test('whoever signs in to FKN is signed out with their vault, though the page cl
   await press(page, 'Remove from this device')
   await press(page, 'Remove')
   await expect(page.getByRole('button', { name: 'Open my vault' })).toBeVisible()
-  expect(await page.evaluate(() => standIn.calls)).toEqual([['signOut']])
+  await expect.poll(() => page.evaluate(() => standIn.calls)).toEqual([['signOut']])
+})
+
+test('whoever goes on while it still signs out ends at the list of their next vault', async ({ page }) => {
+  await stand(page, '/')
+  await page.evaluate(() => {
+    standIn.wait = new Promise(() => {})
+    return standIn.vault.signIn(async () => {})
+  })
+  await open(page, 'Settings', 'Account security')
+  await press(page, 'Remove from this device')
+  await press(page, 'Remove')
+  await expect(dialog(page)).toContainText('Signing out of FKN')
+  await page.keyboard.press('Escape')
+  await create(page)
+  await expect(title(page)).toHaveText('Vault')
 })

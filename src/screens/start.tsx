@@ -5,7 +5,7 @@ import { sixWords, weakness } from '../vault/maker'
 import { FILE_WORDS, type Status, useHere, whyOf, WORDS, wordsFor } from './here'
 import { Area, Ask, Choose, Field, Form, Front, Refusal, Screen, Secret, useWork } from './parts'
 import { forgetPasskey, unlockWithPasskey } from './passkey'
-import { back, placeNow } from './place'
+import { back } from './place'
 
 const Privacy = () => <a class="quiet" href="https://vault.fkn.app/privacy/" target="_blank" rel="noreferrer">Privacy</a>
 
@@ -147,18 +147,17 @@ export const Remove = ({ text, close }: { text?: string, close: () => void }) =>
   }, [])
   const words = now ?? text ?? (isKnown ? lossOf(status) : 'Not synced yet')
   const forget = async () => {
-    const from = placeNow()
     setNow(words)
     const isSignedIn = await vault.forget()
     if (status.passkey) forgetPasskey(status.passkey.id)
+    // before it signs out, which can take a while: whoever goes on meanwhile stays where they are
+    go('', true)
     if (isSignedIn) {
       setNow('Signing out of FKN')
       // or whoever comes next could put a vault of theirs in the place of the copy at FKN
       await vault.signOut().catch(() => say('Still signed in to FKN'))
     }
     await refresh()
-    // that can take a while, and whoever went on meanwhile stays there
-    if (placeNow() === from) go('', true)
   }
   return <Ask title="Remove the vault from this device?" text={words} button="Remove" isReady={isKnown} act={forget} close={close} />
 }
