@@ -82,6 +82,14 @@ inBoth((rig, name) => {
     }
     expect(await make(inPopup), 'until the browser closes it is in the history').toEqual([1, false])
     expect(await make(inTab), 'and so is what the tab of the extension makes there').toEqual([2, false])
+    const goToShop = async () => {
+      await inside(`chrome.windows.create({ incognito: true, url: 'tab.html#all' }).then(() => {})`)
+      const tab = await find(`${home}tab.html#all`)
+      await expect(() => tab.evaluate(`document.querySelector('[aria-label="Open website, Shop"]').click()`)).toPass()
+      await expect.poll(() => inside(`chrome.tabs.query({}).then((all) => all.filter(({ url }) => url === '${originOf('shop.example')}/').length)`)).toBe(1)
+      await tab.evaluate('void chrome.tabs.getCurrent().then(({ id }) => chrome.tabs.remove(id))')
+    }
+    expect(await make(goToShop), 'and that somebody used a login there is nowhere').toEqual([2, false])
     await page.show()
     await page.fill({ '[type=password]': 'er' })
     await page.press('button')

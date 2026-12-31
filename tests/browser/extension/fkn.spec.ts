@@ -172,8 +172,10 @@ for (const name of ['chrome', 'firefox'] as const) {
         const inside = async (expression: string) => (await device.documents()).find(({ url }) => url.endsWith('?private'))?.evaluate(expression)
         await expect.poll(() => inside('document.readyState')).toBe('complete')
         await inside(`browser.windows.getAll().then((all) => Promise.all(all.filter(({ incognito }) => !incognito).map(({ id }) => browser.windows.remove(id)))).then(() => {})`)
-        await inside(`chrome.runtime.sendMessage(['private', 'signOut'])`)
-        await expect.poll(() => inside(`chrome.storage.session.get('private').then((all) => all.private)`), { timeout: 40_000 }).toEqual({ error: 'Error: silent' })
+        for (const [what, answer] of [['signOut', { error: 'Error: silent' }], ['sync', signedOut]] as const) {
+          await inside(`chrome.runtime.sendMessage(['${what}', '${what}'])`)
+          await expect.poll(() => inside(`chrome.storage.session.get('${what}').then((all) => all.${what})`), { timeout: 40_000 }).toEqual(answer)
+        }
       })
     }
   })
