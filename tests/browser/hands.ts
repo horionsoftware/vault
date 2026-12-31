@@ -5,15 +5,19 @@ import { LOGINS } from './logins'
 export const PASSWORD = 'seven small lamps in the attic'
 
 /**
- * WebKit (27.2) now and then never shows a page that has a `cross-origin-opener-policy`, 1 time in 800 on the machines of GitHub, and it stays blank
- * (https://bugs.webkit.org/show_bug.cgi?id=325840). So there each page is asked for a second time.
+ * WebKit (27.2) now and then never gets to a page that has a `cross-origin-opener-policy`, 1 time in 800 on the machines of GitHub, and stays where it was
+ * (https://bugs.webkit.org/show_bug.cgi?id=325840). So there each page of which nothing comes is asked for a second time.
  */
 export const patient = base.extend<{ again: void }>({
   again: [async ({ browserName, context }, use) => {
     if (browserName === 'webkit') {
       context.on('page', (page) => {
         const goto = page.goto.bind(page)
-        page.goto = (url, options) => goto(url, { ...options, timeout: 5000 }).catch(() => goto(url, options))
+        page.goto = async (url) => {
+          const answer = await goto(url, { waitUntil: 'commit', timeout: 5000 }).catch(() => goto(url, { waitUntil: 'commit' }))
+          await page.waitForLoadState()
+          return answer
+        }
       })
     }
     await use()
