@@ -246,6 +246,8 @@ const mutants = [
   ['the tab of the passkey closes though the page is gone', '../extension/background', '{ active: true }).catch(() => undefined)', '{ active: true }).catch(() => own)'],
   ['what is typed waits though there is no vault', '../extension/offer', '|| !(await vault.status()).vault', ''],
   ['a sign-in without an address is offered', '../extension/background', "if (!origin?.startsWith('http')) return undefined", ''],
+  ['a frame that was taken away says how high the one after it is', '../extension/background', 'say({ token: name, height })', 'say({ token, height })'],
+  ['a frame that was taken away closes the one after it', '../extension/background', 'say({ token: name, end: to })', 'say({ token, end: to })'],
   ['a frame in a web page asks for whatever it wants', '../extension/background', 'frameId ? inside(tab!, message.token!) : asked', 'asked'],
   ['a PIN opens the vault that took the place of its own', '../extension/background', 'if (before && now) await pin.set()', ''],
   ['any frame of the extension gets the menu', '../extension/menu', 'field?.token === token ? field : undefined', 'field'],

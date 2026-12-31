@@ -390,7 +390,7 @@ test('what is typed goes with its tab', async () => {
 const LOGIN = { name: 'Shop', username: 'ada', password: 'secret', 'site https://shop.example': true }
 
 test('a field gets the menu that belongs to it, and only the frame with its token hears what is in there', async () => {
-  const { storage, ask, visit, inside } = browser
+  const { storage, told, ask, visit, inside } = browser
   await ask('set', 'one', { ...LOGIN, code: 'JBSWY3DPEHPK3PXP' })
   await ask('set', 'two', { ...LOGIN, name: 'Other', 'site https://shop.example': null, 'site https://bank.example': true })
   await ask('set', 'card', { type: 'card', name: 'Visa', number: '4111111111111111' })
@@ -420,6 +420,12 @@ test('a field gets the menu that belongs to it, and only the frame with its toke
   expect(await inside(first.token, 'look'), 'the field before').toBeUndefined()
   expect(await inside(second.token, 'look')).toMatchObject({ menu: { rows: [{ name: 'Me', detail: 'ada@mail.example' }] } })
   expect(await inside(second.token, 'list'), 'what only its own pages may ask').toBeUndefined()
+  // a page has had several frames for one field, and each of them speaks for itself
+  const name = `${second.token}.2`
+  expect(await inside(name, 'look')).toMatchObject({ menu: { rows: [{ name: 'Me' }] } })
+  await inside(name, 'size', 158)
+  await inside(name, 'end', 'away')
+  expect(told.slice(-2)).toEqual([{ token: name, height: 158 }, { token: name, end: 'away' }])
 
   for (const [choice, kind] of [[{ menu: 'nothing' }, 'username'], [{ blocked: ['shop.example'] }, 'username'], [{ cards: false }, 'card'], [{ identities: false }, 'identity']] as const) {
     Object.assign(storage.local.kept, choice)
