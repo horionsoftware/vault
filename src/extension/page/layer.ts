@@ -37,12 +37,15 @@ const layer = <Tag extends 'button' | 'iframe'>(tag: Tag, token: string, style: 
     },
   }
 }
+let count = 0
+/** One that was taken away can still say something late, also under the same token. So each has a `name` of its own, and only the one that is there is heard. */
 const frame = (token: string, style: string) => {
+  const name = `${token}.${(count += 1)}`
   const made = layer('iframe', token, `border-radius: 12px; box-shadow: 0 6px 20px rgb(0 0 0 / .2); pointer-events: none; ${style}`)
   made.inner.title = 'Vault'
   made.inner.setAttribute('credentialless', '') // or it stays empty in Chrome where a page has a `cross-origin-embedder-policy`
-  made.inner.src = chrome.runtime.getURL(`inside.html#${token}`)
-  return made
+  made.inner.src = chrome.runtime.getURL(`inside.html#${name}`)
+  return { ...made, name }
 }
 
 /** Not an image, since the rules of a page can forbid them. */
@@ -217,7 +220,7 @@ export const hear = (order: Order) => {
   if ('card' in order) return showCard(order.card, order.isAsked)
   if ('again' in order) return now && now.shows.isShut !== order.isShut ? attend(now.field, { ...now.shows, isShut: order.isShut }) : undefined
   if (!('token' in order)) return
-  if (order.token === card?.token) {
+  if (order.token === card?.name) {
     if ('end' in order) return showCard(null, true)
     const { inner, isAsked } = card
     const isFirst = inner.style.visibility === 'hidden'
@@ -229,10 +232,9 @@ export const hear = (order: Order) => {
       inner.focus()
     }
   }
-  if (order.token !== now?.shows.token) return
+  // the background knows the field alone, not the frame that is there
+  if (!now || ![now.menu?.name, now.shows.token].includes(order.token)) return
   if ('height' in order) return void (now.height = order.height)
-  // one that never showed cannot be covered. The one before it, under the same token, says so as it goes, and that can come late
-  if (order.end === 'away' && !now.height) return
   if (order.end === 'field') now.field.focus()
   closeMenu()
 }
@@ -267,7 +269,7 @@ window.addEventListener('keydown', (event) => {
     if (!now.menu) return
   } else if (key === 'ArrowDown' || (now.isLit && ['ArrowUp', 'ArrowLeft', 'ArrowRight', 'Enter'].includes(key))) {
     now.isLit = !!now.height
-    now.menu!.inner.contentWindow!.postMessage({ token: now.shows.token, key }, '*')
+    now.menu!.inner.contentWindow!.postMessage({ token: now.menu!.name, key }, '*')
   } else return
   taken.add(event.code)
   event.preventDefault()

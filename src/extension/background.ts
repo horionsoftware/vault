@@ -140,9 +140,10 @@ const asked = {
 }
 export type Background = typeof asked
 
-/** What a frame of the extension in a web page can ask, and nothing else: the menu at a field, or a card. `token` says which one. */
-const inside = (tab: chrome.tabs.Tab, token: string) => {
+/** What a frame of the extension in a web page can ask, and nothing else: the menu at a field, or a card. Its `name` begins with the token that says which one. */
+const inside = (tab: chrome.tabs.Tab, name: string) => {
   const tabId = tab.id!
+  const token = name.split('.')[0]!
   const field = () => menu.read(tabId, token)
   const website = () => passkeys.waiting(tabId, token)
   // every frame of the tab hears it, and one knows the token
@@ -157,8 +158,8 @@ const inside = (tab: chrome.tabs.Tab, token: string) => {
       const card = (await offers.waiting(tabId, token)) && (await offers.show(tabId))
       return card && { theme, icons, card }
     },
-    size: (height: number) => say({ token, height }),
-    end: (to: 'field' | 'away') => say({ token, end: to }),
+    size: (height: number) => say({ token: name, height }),
+    end: (to: 'field' | 'away') => say({ token: name, end: to }),
     view: (id: string) => openPopup(tab, `view/${id}`),
     unlock: () => openPopup(tab, 'back'),
 

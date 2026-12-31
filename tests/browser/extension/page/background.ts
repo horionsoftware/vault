@@ -25,16 +25,16 @@ const keep = (said: object) =>
   })
 
 const given = () => chrome.storage.session.get<Given>()
-const inside = (tabId: number, token: string): Record<string, (...given: any[]) => unknown> => {
+const inside = (tabId: number, name: string): Record<string, (...given: any[]) => unknown> => {
   const say = (order: Order) => chrome.tabs.sendMessage(tabId, order).catch(() => {})
-  const end = async (to: 'field' | 'away') => (await given()).stays || say({ token, end: to })
+  const end = async (to: 'field' | 'away') => (await given()).stays || say({ token: name, end: to })
   return {
     look: async () => {
       while ((await given()).waits) await new Promise((done) => setTimeout(done, 10))
       const { menu, card } = await given()
-      return { icons: false, ...(token === 'card' ? { card } : { menu }) }
+      return { icons: false, ...(name.startsWith('card.') ? { card } : { menu }) }
     },
-    size: (height: number) => say({ token, height }),
+    size: (height: number) => say({ token: name, height }),
     end,
     pick: () => end('field'),
     take: () => end('field'),

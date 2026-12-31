@@ -38,6 +38,9 @@ const menuAt = async (page: Rig, selector: string) => {
 const highOf = (page: Rig) => page.inFrame('Math.ceil(document.body.firstChild.getBoundingClientRect().height)')
 const isUnder = (page: Rig, selector: string, width = 260, left = 0) => expect.poll(() => menuAt(page, selector)).toEqual([left, 4, width, 0])
 
+/** For `peek`: the name that the frame goes by. */
+const nameOf = 'frames[0].src.split("#")[1]'
+
 /** Presses the icon in the field with the keyboard. */
 const pressIcon = async (page: Rig, press = page.pressAt) => {
   const { left, top, width, height } = await page.evaluate('box(document.activeElement)')
@@ -543,15 +546,19 @@ inBoth((rig, name) => {
     await isUnder(page, 'input')
   })
 
-  test('a menu that takes the place of another one stays, though that one says late that nobody sees it any more', async () => {
+  test('a menu that takes the place of another one goes by nothing that this one still says late', async () => {
     const page = rig()
     await page.give({ shows: { opens: true, isShut: true }, menu: { isShut: true, rows: [] } })
     await page.open(form)
     await page.press('input')
     await isUnder(page, 'input')
+    const before = await page.peek(nameOf)
     await page.give({ menu, waits: true })
     await page.tell({ again: true, isShut: false })
-    await page.tell({ token: await page.peek('frames[0].dataset.vault'), end: 'away' })
+    // it has looked again as well, and then nobody sees it any more
+    await page.tell({ token: before, height: 158 })
+    await page.tell({ token: before, end: 'away' })
+    expect(await page.peek('frames.map(({ style }) => style.visibility)')).toEqual(['hidden'])
     await page.give({ waits: false })
     await expect.poll(() => page.inFrame('document.body.innerText')).toContain('ada')
     await isUnder(page, 'input')
@@ -624,9 +631,11 @@ inBoth((rig, name) => {
     for (let times = 0; times < 3; times += 1) await page.tell({ card: 'card' })
     await expect.poll(place).toEqual([12, 12, 380, 0])
     expect(await page.evaluate('ours().length')).toBe(1)
+    const before = await page.peek(nameOf)
     await page.evaluate('document.body.replaceChildren()')
     await page.tell({ card: 'card' })
     await expect.poll(place).toEqual([12, 12, 380, 0])
+    await page.tell({ token: before, end: 'away' }) // late
     await page.choose('Edit')
     await expect.poll(() => chosen(page)).toEqual([['edit']])
     await page.tell({ card: null })
