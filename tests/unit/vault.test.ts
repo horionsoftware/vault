@@ -1,6 +1,6 @@
 import '../weak'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { Refused } from '../../src/vault/file'
 import { startVault, Unreached } from '../../src/vault/vault'
@@ -94,4 +94,33 @@ test('a device knows that somebody signed in to FKN until they sign out: for lon
   expect(await start().forget(), 'the window closed before they were through').toBe(true)
   const damaged = { ...store, read: async (anyway?: true) => (anyway ? store.read() : Promise.reject(new Refused('damaged'))) }
   expect(await start(damaged).forget(), 'and the disk damaged the copy').toBe(true)
+})
+
+test('nobody signs in without that being noted, whatever else is written meanwhile', async () => {
+  const { asked, vault, start, store } = await begin()
+  const noted = async () => (await store.read()).signedIn
+  const shown = Promise.withResolvers<void>()
+  const saving = vault.set('bank', { password: 'typed' })
+  void vault.signIn(() => (shown.resolve(), new Promise(() => {})))
+  await Promise.all([saving, shown.promise])
+  expect([(await vault.list()).map(({ id }) => id), await noted()]).toEqual([['bank'], true])
+
+  const left = Promise.withResolvers<void>()
+  asked.closing = left.promise
+  const leaving = vault.signOut()
+  const isSilent = vault.signIn(async () => {
+    left.resolve()
+    await leaving
+    expect(await noted(), 'a sign-out from before ends while the person is asked').toBe(undefined)
+    throw new Unreached('silent')
+  })
+  await expect(isSilent).rejects.toThrow('silent')
+  expect(await noted(), 'and they can have signed in all the same').toBe(true)
+
+  const show = vi.fn(async () => 'through')
+  const write = vi.fn(store.write).mockRejectedValue(new Error('no disk'))
+  await expect(start({ ...store, write }).signIn(show)).rejects.toThrow('no disk')
+  expect(show).not.toHaveBeenCalled()
+  write.mockImplementationOnce(store.write)
+  expect(await start({ ...store, write }).signIn(show), 'one that is not written again undoes nothing').toBe('through')
 })

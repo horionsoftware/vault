@@ -80,13 +80,13 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
     })
 
   /**
-   * Takes in a copy from FKN. `own` opens the vault that is on this device, and nothing happens once that one was taken off or exchanged. Without it there
-   * is none yet, or another copy of theirs. Whoever learns nothing from ours keeps those bytes, or two devices could write over each other for ever.
+   * Takes in a copy from FKN. `own` opens the vault that is on this device. Without it there is none yet, or another copy of theirs. Nothing happens once
+   * the one that `wasHere` was taken off or exchanged. Whoever learns nothing from ours keeps those bytes, or two devices could write over each other for ever.
    */
-  const take = (theirs: Vault, bytes: Bytes, version: string, own?: Bytes) =>
+  const take = (theirs: Vault, bytes: Bytes, version: string, own?: Bytes, wasHere = !!own) =>
     alone(async () => {
       const { file, passkey, memory, ...kept } = await store.read()
-      if (own && !(await keyOf(file, own))) return undefined
+      if (wasHere && !(own ? await keyOf(file, own) : file)) return undefined
       const both = file ? mergeCopies(await open(file, own ?? theirs.key), theirs) : theirs
       // both belong to the key of the vault that was here
       const stays = (await keyOf(file, theirs.key)) && { passkey, memory }
@@ -141,8 +141,8 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
     if (!found?.file) throw new Refused(found ? 'damaged' : 'empty')
     return { file: found.file, version: found.version, vault: await open(found.file, password) }
   }
-  const goOnWith = async ({ file, version, vault }: Awaited<ReturnType<typeof there>>, own?: Bytes) => {
-    const both = await take(vault, file, version, own)
+  const goOnWith = async ({ file, version, vault }: Awaited<ReturnType<typeof there>>, own?: Bytes, wasHere?: boolean) => {
+    const both = await take(vault, file, version, own, wasHere)
     // the copy at FKN still opens with the main password before, until the new one gets there
     if (!equal(both?.header, vault.header)) throw new Refused('password', both?.header.password.stamp[0])
     key = vault.key
@@ -202,7 +202,10 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
       key = (await open(file, secret)).key
     },
     /** Unlocks with the copy at FKN: on a new device, and when the main password was changed on another one. */
-    unlockFrom: async (fkn: Fkn, password: string) => goOnWith(await there(fkn, password)),
+    unlockFrom: async (fkn: Fkn, password: string) => {
+      const { file } = await store.read()
+      await goOnWith(await there(fkn, password), undefined, !!file)
+    },
     lock: (): void => void (key = undefined),
     /** Unlocks this vault for good, whatever the main password is by then. */
     key: () => key,

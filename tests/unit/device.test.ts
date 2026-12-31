@@ -515,6 +515,16 @@ test('a vault that was taken off a device stays off', async () => {
   await expect(popup.unlockFrom(account().fkn, PASSWORD)).rejects.toThrow(refused('empty'))
 })
 
+test('it stays off as well when a new main password was still being looked up', async () => {
+  const { mine, laptop, phone } = await pair()
+  await phone.changePassword(NEW)
+  await phone.sync(mine.fkn)
+  laptop.lock()
+  const read = async () => (await laptop.forget(), mine.fkn.read())
+  await expect(laptop.unlockFrom({ ...mine.fkn, read }, NEW)).rejects.toThrow(refused('password'))
+  expect(await laptop.status()).toMatchObject({ vault: false, open: false })
+})
+
 // the main password
 
 test('a new main password reaches every device, and none asks for a second one', async () => {

@@ -63,7 +63,12 @@ export const startVault = (store: Store, alone: Alone, reach: Reach) => {
     /** `show` asks the person. Noted before it does: from then on they can be signed in, also when this window closes or FKN says nothing more. */
     signIn: async <T>(show: () => Promise<T>) => {
       await noteSignIn(true)
-      return show()
+      try {
+        return await show()
+      } finally {
+        // a sign-out from before can have ended meanwhile
+        await noteSignIn(true).catch(() => {})
+      }
     },
     /** Whoever wants to sync here after that has to sign in first. */
     signOut: async () => {
