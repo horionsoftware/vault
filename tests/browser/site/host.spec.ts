@@ -50,6 +50,6 @@ test('whoever signs in to FKN is signed out with their vault, though the page cl
   await page.evaluate(() => void (standIn.why = undefined))
   await press(page, 'Remove from this device')
   await press(page, 'Remove')
-  await expect(page.getByRole('heading', { name: 'Open my vault' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Open my vault' })).toBeVisible()
   expect(await page.evaluate(() => standIn.calls)).toEqual([['signOut']])
 })
