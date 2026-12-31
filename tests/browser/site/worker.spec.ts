@@ -1,9 +1,9 @@
 import { cp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { preview } from 'vite'
 
-import { add, begin, choose, field, fill, names, open, press, title, unlock } from '../hands'
+import { add, begin, choose, field, fill, names, open, patient as test, press, title, unlock } from '../hands'
 
 const SHOP = { 'Item name': 'Shop', Username: 'ada', Password: 't7kQ2xRm9VbL!', Website: 'shop.example' }
 
