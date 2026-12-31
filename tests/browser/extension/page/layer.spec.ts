@@ -543,6 +543,20 @@ inBoth((rig, name) => {
     await isUnder(page, 'input')
   })
 
+  test('a menu that takes the place of another one stays, though that one says late that nobody sees it any more', async () => {
+    const page = rig()
+    await page.give({ shows: { opens: true, isShut: true }, menu: { isShut: true, rows: [] } })
+    await page.open(form)
+    await page.press('input')
+    await isUnder(page, 'input')
+    await page.give({ menu, waits: true })
+    await page.tell({ again: true, isShut: false })
+    await page.tell({ token: await page.peek('frames[0].dataset.vault'), end: 'away' })
+    await page.give({ waits: false })
+    await expect.poll(() => page.inFrame('document.body.innerText')).toContain('ada')
+    await isUnder(page, 'input')
+  })
+
   test('each row asks for what it says', async () => {
     const page = rig()
     const rows: [menu: Partial<Menu>, button: string, asks: unknown[]][] = [

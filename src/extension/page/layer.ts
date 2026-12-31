@@ -231,6 +231,8 @@ export const hear = (order: Order) => {
   }
   if (order.token !== now?.shows.token) return
   if ('height' in order) return void (now.height = order.height)
+  // one that never showed cannot be covered. The one before it, under the same token, says so as it goes, and that can come late
+  if (order.end === 'away' && !now.height) return
   if (order.end === 'field') now.field.focus()
   closeMenu()
 }
