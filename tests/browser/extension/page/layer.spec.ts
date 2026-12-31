@@ -618,4 +618,15 @@ inBoth((rig, name) => {
     await page.tell({ card: null })
     await has(page, 0)
   })
+
+  test('Escape closes a card that the website waits for from the moment that it has the keyboard', async () => {
+    const page = rig()
+    await page.give({ card: { isShut: true }, waits: true })
+    await page.open(form)
+    await page.tell({ card: 'card', isAsked: true })
+    const pressAtOnce = `!!(onfocus = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))`
+    await expect.poll(() => page.inFrame(pressAtOnce)).toBe(true)
+    await page.give({ waits: false })
+    await expect.poll(() => chosen(page)).toEqual([['decline']])
+  })
 })

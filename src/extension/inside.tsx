@@ -115,7 +115,8 @@ const List = ({ menu: { isShut, rows, made, makes }, icons, again }: { menu: Men
 }
 
 const Paper = ({ title, look = '', close, children }: { title: string, look?: string, close: () => unknown, children: ComponentChildren }) => {
-  useEffect(() => {
+  // the page gives this the keyboard as soon as it hears how high it is
+  useLayoutEffect(() => {
     const hear = ({ key }: KeyboardEvent) => key === 'Escape' && void close()
     addEventListener('keydown', hear)
     return () => removeEventListener('keydown', hear)

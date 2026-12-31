@@ -10,9 +10,9 @@ import type { Vault } from '../../../../src/vault/vault'
 
 /**
  * What a test gives: what may show at a field, or nothing, and what is in the menu there or in the card. One that `stays` is as in the moment before the
- * page hears that it is over.
+ * page hears that it is over, and one that `waits` as in the moment before the frame hears what to show.
  */
-export type Given = { shows?: Omit<Shows, 'token'>, menu?: Menu, card?: Card, stays?: boolean }
+export type Given = { shows?: Omit<Shows, 'token'>, menu?: Menu, card?: Card, stays?: boolean, waits?: boolean }
 
 // only for its rule in Firefox, which asks none of them
 const { turn } = startMenu({} as Vault, {} as Fills, {} as Passkeys)
@@ -30,6 +30,7 @@ const inside = (tabId: number, token: string): Record<string, (...given: any[]) 
   const end = async (to: 'field' | 'away') => (await given()).stays || say({ token, end: to })
   return {
     look: async () => {
+      while ((await given()).waits) await new Promise((done) => setTimeout(done, 10))
       const { menu, card } = await given()
       return { icons: false, ...(token === 'card' ? { card } : { menu }) }
     },
