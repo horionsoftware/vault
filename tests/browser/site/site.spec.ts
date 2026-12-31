@@ -471,8 +471,8 @@ test('a copy that the disk changed is not used, and removing it leaves the two w
   await press(page, 'Remove from this device')
   await expect(page.getByRole('dialog')).toContainText('This cannot be undone.')
   await answer(page, 'Remove')
-  await expect(page.getByRole('button', { name: 'Sign in to FKN' })).toBeVisible()
-  await expect(field(page, 'Open a backup')).toBeAttached()
+  await expect(page.getByRole('button', { name: 'Create a vault' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Open my vault' })).toBeVisible()
 })
 
 test('a disk that does not answer for a moment is no damage', async ({ page, context }) => {

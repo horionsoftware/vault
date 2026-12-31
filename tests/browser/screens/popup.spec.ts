@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import encode from 'qr'
 
 import type { Left } from '../../../src/screens/host'
-import { choose, field, fill, lockWithPasskey, names, open, PASSWORD, press, search, stand, test, title, unlock } from '../hands'
+import { choose, exchange, field, fill, lockWithPasskey, names, open, PASSWORD, press, search, stand, test, title, unlock } from '../hands'
 import { LOGINS } from '../logins'
 import { again, calls, kept, section, toast } from './rows'
 
@@ -85,6 +85,32 @@ test('it goes on where it was left', async ({ page }) => {
   await isLeftAt(page, 'folders')
   await page.goto('/?popup')
   await expect(title(page)).toHaveText('Folders')
+})
+
+test('the next vault knows nothing of what somebody looked for in the one before', async ({ page }) => {
+  await stand(page, '/?popup')
+  await choose(page, 'Type', 'Login')
+  await search(page).fill('ban')
+  await expect(names(page)).toHaveText(['Bank'])
+  await open(page, 'Settings', 'Account security')
+  await press(page, 'Remove from this device')
+  await press(page, 'Remove')
+  await press(page, 'Create a vault')
+  await stand(page, '/?popup', { note: { name: 'Door', type: 'note' } })
+  await expect(names(page).first()).toHaveText('Door')
+  await expect(search(page)).toHaveValue('')
+})
+
+test('whoever removes a damaged copy in the popup can read there that they are still signed in to FKN', async ({ page }) => {
+  await stand(page, '/?popup')
+  await page.evaluate(() => standIn.vault.signIn(async () => {}))
+  await exchange(page, 'damaged')
+  await page.evaluate(() => standIn.tell())
+  await press(page, 'Remove from this device')
+  await press(page, 'Remove')
+  await expect(toast(page)).toHaveText('Still signed in to FKN')
+  await expect(page.getByRole('button', { name: 'Open my vault' })).toBeVisible()
+  expect(await calls(page), 'nothing closes the popup').toEqual([])
 })
 
 test('an item that asks for the main password asks again after the popup was closed', async ({ page }) => {

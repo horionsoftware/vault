@@ -5,7 +5,7 @@ import { sixWords, weakness } from '../vault/maker'
 import { FILE_WORDS, type Status, useHere, whyOf, WORDS, wordsFor } from './here'
 import { Area, Ask, Choose, Field, Form, Front, Refusal, Screen, Secret, useWork } from './parts'
 import { forgetPasskey, unlockWithPasskey } from './passkey'
-import { back } from './place'
+import { back, placeNow } from './place'
 
 const Privacy = () => <a class="quiet" href="https://vault.fkn.app/privacy/" target="_blank" rel="noreferrer">Privacy</a>
 
@@ -136,24 +136,31 @@ const lossOf = ({ shared, unsent, last }: Status) => {
   return unsent ? 'The last changes are only on this device. They will be gone.' : 'The vault stays at FKN.'
 }
 
-/** Sends what waits here first, so that it says what is really lost. `next` is the place to go on from. */
-export const Remove = ({ text, next = '', close }: { text?: string, next?: string, close: () => void }) => {
+/** Sends what waits here first, so that it says what is really lost. */
+export const Remove = ({ text, close }: { text?: string, close: () => void }) => {
   const { host: { vault }, status, refresh, go, say } = useHere()
   const [isKnown, setKnown] = useState(!status.shared)
+  /** What it says once it was pressed. The status is that of a device without a vault by then. */
+  const [now, setNow] = useState<string>()
   useEffect(() => {
     if (!isKnown) vault.sync().then(refresh).catch(() => {}).finally(() => setKnown(true))
   }, [])
+  const words = now ?? text ?? (isKnown ? lossOf(status) : 'Not synced yet')
   const forget = async () => {
+    const from = placeNow()
+    setNow(words)
     const isSignedIn = await vault.forget()
     if (status.passkey) forgetPasskey(status.passkey.id)
-    // or whoever comes next could put a vault of theirs in the place of the copy at FKN
-    if (isSignedIn) await vault.signOut().catch(() => say('Still signed in to FKN'))
+    if (isSignedIn) {
+      setNow('Signing out of FKN')
+      // or whoever comes next could put a vault of theirs in the place of the copy at FKN
+      await vault.signOut().catch(() => say('Still signed in to FKN'))
+    }
     await refresh()
-    go(next, true)
+    // that can take a while, and whoever went on meanwhile stays there
+    if (placeNow() === from) go('', true)
   }
-  return (
-    <Ask title="Remove the vault from this device?" text={text ?? (isKnown ? lossOf(status) : 'Not synced yet')} button="Remove" isReady={isKnown} act={forget} close={close} />
-  )
+  return <Ask title="Remove the vault from this device?" text={words} button="Remove" isReady={isKnown} act={forget} close={close} />
 }
 
 /** Opens with its last letter. */
@@ -246,7 +253,7 @@ export const Unlock = () => {
 /** The disk gave back something else than was written. */
 export const Damaged = () => {
   const { ask } = useHere()
-  const remove = () => ask((close) => <Remove text="This cannot be undone." next="open" close={close} />)
+  const remove = () => ask((close) => <Remove text="This cannot be undone." close={close} />)
   return (
     <Front>
       <p>This device's copy is damaged</p>

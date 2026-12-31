@@ -511,6 +511,40 @@ for (const why of ['silent', 'signed out'] as const) {
   })
 }
 
+test('it says that it signs out for as long as that takes, and whoever goes on meanwhile stays there', async ({ page }) => {
+  await share(page)
+  await open(page, 'Settings', 'Account security')
+  await press(page, 'Remove from this device')
+  await expect(dialog(page)).toContainText('The vault stays at FKN.')
+  await hold(page)
+  const said = await dialog(page).evaluateHandle((own) => {
+    const said: string[] = []
+    const hear = () => void (said.at(-1) !== own.querySelector('p')!.innerText && said.push(own.querySelector('p')!.innerText))
+    new MutationObserver(hear).observe(own, { subtree: true, childList: true, characterData: true })
+    // another window has looked again before this one hears that the vault is gone, as with the background
+    const { forget } = standIn.vault
+    standIn.vault.forget = async () => {
+      const isSignedIn = await forget()
+      standIn.tell()
+      await new Promise((done) => setTimeout(done, 300))
+      return isSignedIn
+    }
+    return said
+  })
+  await press(page, 'Remove')
+  await expect(dialog(page)).toContainText('Signing out of FKN')
+  await page.evaluate(() => standIn.tell())
+  await page.keyboard.press('Escape')
+  await press(page, 'Agree')
+  expect(await said.jsonValue(), 'nothing else in between').toEqual(['Signing out of FKN'])
+  await press(page, 'Create a vault')
+  await fill(page, 'Main password', PASSWORD)
+  await answer(page)
+  await expect.poll(async () => (await calls(page)).at(-1)).toEqual(['signOut'])
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 300)))
+  await expect(field(page, 'Main password')).toHaveValue(PASSWORD)
+})
+
 test('they leave it as well when their vault never got there', async ({ page }) => {
   await stand(page, '/?tab')
   await open(page, 'Settings', 'Vault', 'Sync')
