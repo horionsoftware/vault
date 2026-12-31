@@ -57,7 +57,11 @@ export const startVault = (store: Store, alone: Alone, reach: Reach) => {
     sync,
     /** Puts this vault in the place of what a sync met there. */
     replace: attempt,
-    unlockFrom: (password: string) => reach((fkn) => device.unlockFrom(fkn, password)),
+    unlockFrom: async (password: string) => {
+      // before it waits for its turn at FKN
+      const { vault: wasHere } = await device.status()
+      return reach((fkn) => device.unlockFrom(fkn, password, wasHere))
+    },
     other: (password: string) => reach((fkn) => device.other(fkn, password)),
     join: (password: string, version: string) => reach((fkn) => device.join(fkn, password, version)),
     /** `show` asks the person. Noted before it does: from then on they can be signed in, also when this window closes or FKN says nothing more. */

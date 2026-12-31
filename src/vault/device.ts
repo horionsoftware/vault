@@ -201,11 +201,8 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
       if (!file) throw new Refused('password')
       key = (await open(file, secret)).key
     },
-    /** Unlocks with the copy at FKN: on a new device, and when the main password was changed on another one. */
-    unlockFrom: async (fkn: Fkn, password: string) => {
-      const { file } = await store.read()
-      await goOnWith(await there(fkn, password), undefined, !!file)
-    },
+    /** Unlocks with the copy at FKN: on a new device, and when the main password was changed on another one, for the vault that `wasHere` when they asked. */
+    unlockFrom: async (fkn: Fkn, password: string, wasHere = false) => goOnWith(await there(fkn, password), undefined, wasHere),
     lock: (): void => void (key = undefined),
     /** Unlocks this vault for good, whatever the main password is by then. */
     key: () => key,

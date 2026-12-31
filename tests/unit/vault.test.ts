@@ -8,8 +8,9 @@ import { account, computer } from '../fakes'
 
 const begin = async () => {
   const [mine, { store, alone }] = [account(), computer()]
-  const asked = { looks: 0, open: 0, most: 0, reached: true, why: 'signed out' as Unreached['why'], name: 'Ben', closing: Promise.resolve() }
+  const asked = { looks: 0, open: 0, most: 0, reached: true, why: 'signed out' as Unreached['why'], name: 'Ben', turn: Promise.resolve(), closing: Promise.resolve() }
   const start = (disk = store) => startVault(disk, alone, async (work) => {
+    await asked.turn
     if (!asked.reached) throw new Unreached(asked.why)
     asked.open += 1
     asked.most = Math.max(asked.most, asked.open)
@@ -94,6 +95,21 @@ test('a device knows that somebody signed in to FKN until they sign out: for lon
   expect(await start().forget(), 'the window closed before they were through').toBe(true)
   const damaged = { ...store, read: async (anyway?: true) => (anyway ? store.read() : Promise.reject(new Refused('damaged'))) }
   expect(await start(damaged).forget(), 'and the disk damaged the copy').toBe(true)
+})
+
+test('a vault that is taken off stays off, also when somebody just waited to open it with the copy at FKN', async () => {
+  const { asked, vault, share } = await begin()
+  await share()
+  vault.lock()
+  const turn = Promise.withResolvers<void>()
+  asked.turn = turn.promise
+  const opened = vault.unlockFrom('correct horse battery staple')
+  await vault.forget()
+  turn.resolve()
+  await expect(opened).rejects.toThrow('password')
+  expect((await vault.status()).vault).toBe(false)
+  await vault.unlockFrom('correct horse battery staple')
+  expect(await vault.status(), 'and it comes again for whoever asks after that').toMatchObject({ vault: true, open: true })
 })
 
 test('nobody signs in without that being noted, whatever else is written meanwhile', async () => {

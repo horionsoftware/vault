@@ -521,7 +521,7 @@ test('it stays off as well when a new main password was still being looked up', 
   await phone.sync(mine.fkn)
   laptop.lock()
   const read = async () => (await laptop.forget(), mine.fkn.read())
-  await expect(laptop.unlockFrom({ ...mine.fkn, read }, NEW)).rejects.toThrow(refused('password'))
+  await expect(laptop.unlockFrom({ ...mine.fkn, read }, NEW, true)).rejects.toThrow(refused('password'))
   expect(await laptop.status()).toMatchObject({ vault: false, open: false })
 })
 
