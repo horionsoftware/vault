@@ -75,7 +75,8 @@ Also tick the three sentences below them:
 
 It has to be declared although it is locked before it leaves the device, and also what never leaves it:
 [Chrome's questions 3 and 4](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq). Mozilla counts only what leaves the
-browser: its manifest names all but the last one as optional, and Firefox asks for them when somebody starts Sync.
+browser: its manifest names the first three as optional, and Firefox asks for them when somebody starts Sync. What leaves has the addresses of saved
+logins, and no visits, so it is no browsing activity there.
 
 ## Pictures
 

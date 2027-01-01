@@ -17,7 +17,7 @@ test('it asks for no more than it needs', () => {
     expect([one.host_permissions, one.optional_permissions]).toEqual([['*://*/*'], ['privacy']])
   }
   // nothing leaves before somebody uses Sync
-  const data_collection_permissions = { required: ['none'], optional: ['authenticationInfo', 'personallyIdentifyingInfo', 'financialAndPaymentInfo', 'browsingActivity'] }
+  const data_collection_permissions = { required: ['none'], optional: ['authenticationInfo', 'personallyIdentifyingInfo', 'financialAndPaymentInfo'] }
   expect(firefox).toMatchObject({ browser_specific_settings: { gecko: { data_collection_permissions } } })
 })
 

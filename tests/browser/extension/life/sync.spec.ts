@@ -8,8 +8,8 @@ inBoth((rig, name) => {
     const question = `(PopupNotifications.getNotification('addon-webext-permissions', gBrowser.selectedBrowser) && document.getElementById('addon-webext-permissions-notification'))`
     /** The browser takes no press in the first moment of it. */
     const answer = async (button: 'button' | 'secondaryButton') => {
-      await expect.poll(() => inWindow!(`${question}?.textContent`)).toContain(
-        'wants to collect: authentication information, personally identifying information, financial and payment information, browsing activity',
+      await expect.poll(() => inWindow!(`${question}?.textContent`)).toMatch(
+        /wants to collect: authentication information, personally identifying information, financial and payment information(?!,)/,
       )
       await expect.poll(() => inWindow!(`(${question}?.${button}.click(), !!${question})`)).toBe(false)
     }
