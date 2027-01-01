@@ -7,7 +7,8 @@ import { calls, dialog, toast } from './rows'
 test.use({ baseURL: 'http://localhost:4570' })
 
 const OTHER = 'another main password'
-const WRONG = /^Wrong password\. It was set on \d+ \w{3}$/
+/** A month has three letters, but September four. */
+const WRONG = /^Wrong password\. It was set on \d+ \w{3,4}$/
 /** How the vault stands with FKN: over the list only when somebody has to do something about it, and on the pages of the account and of the sync. */
 const line = (page: Page) => page.locator('[role=status]:not(.toast)')
 /** The button at the top of the list says it in any case. */
@@ -65,10 +66,21 @@ test('setup goes step by step', async ({ page }) => {
 test('an empty account gets nothing before the person said whose it is', async ({ page }) => {
   await stand(page, '/?tab')
   await saysOfFkn(page, 'Only on this device')
+  await page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')))
   await open(page, 'Settings', 'Vault', 'Sync')
   await expect(line(page)).toHaveText('Only on this device')
+  expect(await page.evaluate(async () => (await standIn.vault.status()).last), 'FKN is asked only after a press').toBeUndefined()
+  await page.evaluate(() => {
+    const { look } = standIn.mine.fkn
+    standIn.mine.fkn.look = () => {
+      standIn.calls.push(['look'])
+      return look()
+    }
+  })
   await press(page, 'Sign in to FKN')
   await expect(page.getByRole('button', { name: 'Sync with Ben' })).toBeVisible()
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 100)))
+  expect(await calls(page), 'and once for each').toEqual([['signIn'], ['look']])
   await expect(line(page)).toHaveText('No vault in this account')
   expect(await writes(page)).toBe(0)
   await press(page, 'Sync with Ben')
@@ -144,27 +156,18 @@ test('a sign-in begins once, and says when FKN was not reached', async ({ page }
 })
 
 test('another vault is looked at before both are put together', async ({ page }) => {
-  await stand(page, '/?tab')
-  await putOther(page, 'Bakery')
-  await open(page, 'Settings', 'Vault', 'Sync')
-  await press(page, 'Sign in to FKN')
-  await expect(line(page)).toHaveText('Another vault in this account')
-  await press(page, 'Open it')
+  await meetOther(page)
   await fill(page, 'Its main password', PASSWORD)
   await press(page, 'Open')
   await expect(page.getByRole('alert')).toHaveText(WRONG)
   await fill(page, 'Its main password', OTHER)
   await press(page, 'Open')
-  await expect(page.locator('main')).toContainText('1 itemBakery')
-  await putOther(page, 'Swimming pool', 'Tax office')
-  await press(page, 'Put both together')
-  await expect(page.getByRole('alert')).toHaveText('It was just changed')
-  await expect(page.locator('main')).toContainText('2 itemsSwimming poolTax officeThen its main password opens both.')
+  await expect(page.locator('main')).toContainText('1 itemBakeryThen its main password opens both.')
   expect(await writes(page), 'nothing of ours is there before the person said so').toBe(0)
   await press(page, 'Put both together')
   await saysOfFkn(page, 'Synced')
-  await search(page).fill('t')
-  await expect(names(page).filter({ hasText: /Tax|Trains/ })).toHaveText(['Tax office', 'Trains'])
+  await search(page).fill('ba')
+  await expect(names(page)).toHaveText(['Bakery', 'Bank'])
   await page.reload()
   await expect(search(page)).toBeVisible()
   await page.evaluate(() => {
@@ -173,6 +176,39 @@ test('another vault is looked at before both are put together', async ({ page })
   })
   await unlock(page, OTHER)
   await expect(search(page), 'it is the other vault now, with its main password').toBeVisible()
+})
+
+test('another vault that was changed meanwhile is looked at once more', async ({ page }) => {
+  await meetOther(page)
+  await fill(page, 'Its main password', OTHER)
+  await press(page, 'Open')
+  await expect(page.locator('main')).toContainText('1 itemBakery')
+  await putOther(page, 'Swimming pool', 'Tax office')
+  await press(page, 'Put both together')
+  await expect(toast(page)).toHaveText('It was just changed')
+  await press(page, 'Open')
+  await expect(page.locator('main')).toContainText('2 itemsSwimming poolTax office')
+  expect(await writes(page)).toBe(0)
+})
+
+test('another vault with a new main password is looked at once more', async ({ page }) => {
+  await meetOther(page)
+  await fill(page, 'Its main password', OTHER)
+  await press(page, 'Open')
+  await expect(page.locator('main')).toContainText('1 itemBakery')
+  await page.evaluate(async ({ before, next }) => {
+    const other = standIn.computer()
+    await other.unlockFrom(standIn.mine.fkn, before)
+    await other.changePassword(next)
+    await other.sync(standIn.mine.fkn)
+  }, { before: OTHER, next: 'a third main password' })
+  await press(page, 'Put both together')
+  await press(page, 'Open')
+  await expect(page.getByRole('alert'), 'there is a field for the new one').toHaveText(WRONG)
+  await fill(page, 'Its main password', 'a third main password')
+  await press(page, 'Open')
+  await expect(page.locator('main')).toContainText('1 itemBakery')
+  expect(await writes(page), 'nothing of ours').toBe(1)
 })
 
 test('what takes a while leaves somebody where they are by then', async ({ page }) => {
@@ -296,6 +332,50 @@ test('a yes counts for the vault that was there when it was asked', async ({ pag
   await saysOfFkn(page, 'Synced')
 })
 
+for (const where of ['there', 'one page back']) {
+  test(`a yes counts for no vault that came while nobody looked: ${where}`, async ({ page }) => {
+    await meetOther(page)
+    await expect(title(page)).toHaveText('Another vault')
+    if (where === 'one page back') await press(page, 'Back')
+    await putOther(page, 'Swimming pool')
+    await syncAlone(page)
+    if (where === 'one page back') await press(page, 'Open it')
+    await press(page, 'Replace it')
+    await sayYes(page)
+    await expect(toast(page), 'nobody had told them').toHaveText('It was just changed')
+    expect(await writes(page)).toBe(0)
+    await press(page, 'Replace it')
+    await sayYes(page)
+    await saysOfFkn(page, 'Synced')
+  })
+}
+
+for (const way of ['one page back', 'at the question']) {
+  test(`a yes counts for no vault that a slow look found once they were further on: ${way}`, async ({ page }) => {
+    await meetOther(page)
+    await page.evaluate(() => {
+      const { other } = standIn.vault
+      standIn.vault.other = (password) => other(password).finally(() => setTimeout(() => dispatchEvent(new Event('looked')), 50))
+    })
+    await hold(page)
+    await fill(page, 'Its main password', OTHER)
+    await press(page, 'Open')
+    await press(page, way === 'one page back' ? 'Back' : 'Replace it')
+    await putOther(page, 'Swimming pool')
+    await page.evaluate(() => new Promise((done) => {
+      addEventListener('looked', done, { once: true })
+      dispatchEvent(new Event('answer'))
+    }))
+    if (way === 'one page back') {
+      await press(page, 'Open it')
+      await press(page, 'Replace it')
+    }
+    await sayYes(page)
+    await expect(toast(page)).toHaveText('It was just changed')
+    expect(await writes(page)).toBe(0)
+  })
+}
+
 test('no yes takes away the file of a newer app', async ({ page }) => {
   await meetOther(page)
   await fknIs(page, 'silent')
@@ -396,6 +476,46 @@ for (const way of ['Open', 'Put both together']) {
     await expect(page.getByRole('button', { name: 'Replace it' }), 'nobody knows of one yet').toHaveCount(0)
   })
 }
+
+test('whoever goes on with another account meanwhile finds that one', async ({ page }) => {
+  await meetOther(page)
+  const now = (name: string) =>
+    page.evaluate((name) => {
+      standIn.mine.file = undefined
+      standIn.name = name
+    }, name)
+  await now('Ada')
+  await fill(page, 'Its main password', OTHER)
+  await press(page, 'Open')
+  await expect(page.getByRole('alert')).toHaveText('No vault in this account')
+  await press(page, 'Back')
+  await expect(page.getByRole('button', { name: 'Sync with Ada' }), 'it has looked again').toBeVisible()
+  await now('Eve')
+  await page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')))
+  await expect(page.getByRole('button', { name: 'Sync with Eve' }), 'so it does when they come back to this window').toBeVisible()
+  expect(await writes(page), 'nobody said yes').toBe(0)
+})
+
+test('a vault that never got to FKN looks there again once it is unlocked', async ({ page }) => {
+  await meetOther(page)
+  // the clock locks it just when they come back, and then a sync cannot tell what is there
+  await page.evaluate(async () => {
+    standIn.vault.lock()
+    await standIn.vault.sync()
+    standIn.tell()
+  })
+  await unlock(page)
+  await expect(page.getByRole('button', { name: 'Replace it' })).toBeVisible()
+  await press(page, 'Back')
+  await expect(line(page)).toHaveText('Another vault in this account')
+})
+
+test('whoever comes to another vault by its address has the sync one page back', async ({ page }) => {
+  await stand(page, '/?tab#other')
+  await expect(title(page)).toHaveText('Another vault')
+  await press(page, 'Back')
+  await expect(title(page)).toHaveText('Sync')
+})
 
 test('a question that was closed while it worked still says what went wrong', async ({ page }) => {
   await meetOther(page)

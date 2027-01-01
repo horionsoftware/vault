@@ -177,7 +177,7 @@ export const App = ({ host }: { host: Host }) => {
   // somebody only wanted to unlock it, and goes on in the web page
   useEffect(() => void (isOpen && place === 'back' && close()), [isOpen, place])
   const say = (text: string) => setSaid({ text })
-  const syncs = useSync(host.vault, isOpen && status.shared, refresh, say)
+  const syncs = useSync(host.vault, isOpen, !!(status?.shared || status?.last), refresh, say)
   const shape = host.popOut ? 'app popup' : host.openTab ? 'app popup window' : 'app'
   if (!status) return isStuck ? <div class={shape}><Front><p>Vault cannot use this browser's storage</p></Front></div> : null
 
