@@ -24,14 +24,24 @@ export const startVault = (store: Store, alone: Alone, ask: Reach) => {
     turn = now.catch(() => {})
     return now
   }
+  let locks = 0
+  /** For work that opens the vault. It can take long, and whoever locked it since they asked for that finds it locked. */
+  const opens = (work: (fkn: Fkn) => Promise<void>) => {
+    const before = locks
+    return reach(async (fkn) => {
+      await work(fkn)
+      if (locks !== before) device.lock()
+    })
+  }
 
   let last: Outcome | undefined
-  /** `over` and `asked` are the version and the account of the outcome that the person said yes to. */
+  /** `over` and `asked` are the version and the account of the outcome that the person said yes to, for the vault that is open then. */
   const attempt = async (over?: string | null, asked?: string) => {
+    const own = device.key()
     try {
       last = await reach(async (fkn) => {
         // an empty account has no version, and somebody else may have signed in since the person was asked
-        const isAsked = over !== null || (await fkn.name()) === asked
+        const isAsked = device.key() === own && (over !== null || (await fkn.name()) === asked)
         const met = await device.sync(fkn, isAsked ? over : undefined)
         return met.state === 'empty' ? { ...met, account: await fkn.name() } : met
       })
@@ -65,13 +75,20 @@ export const startVault = (store: Store, alone: Alone, ask: Reach) => {
     sync,
     /** Puts this vault in the place of what a sync met there. */
     replace: attempt,
-    unlockFrom: async (password: string) => {
-      // before it waits for its turn at FKN
-      const { vault: wasHere } = await device.status()
-      return reach((fkn) => device.unlockFrom(fkn, password, wasHere))
+    lock: (): void => {
+      locks += 1
+      device.lock()
+    },
+    unlockFrom: (password: string) => {
+      // before it waits for its turn at FKN, as below: there can be another vault by then
+      const here = device.status()
+      return opens(async (fkn) => device.unlockFrom(fkn, password, (await here).vault))
     },
     other: (password: string) => reach((fkn) => device.other(fkn, password)),
-    join: (password: string, version: string) => reach((fkn) => device.join(fkn, password, version)),
+    join: (password: string, version: string) => {
+      const own = device.key()
+      return opens((fkn) => device.join(fkn, password, version, own))
+    },
     /** `show` asks the person. Noted before it does: from then on they can be signed in, also when this window closes or FKN says nothing more. */
     signIn: async <T>(show: () => Promise<T>) => {
       await noteSignIn(true)

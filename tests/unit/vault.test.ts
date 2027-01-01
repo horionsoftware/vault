@@ -143,6 +143,78 @@ test('a vault that is taken off stays off, also when somebody just waited to ope
   expect(await vault.status(), 'and it comes again for whoever asks after that').toMatchObject({ vault: true, open: true })
 })
 
+/** Another vault in the account, with one login. */
+const putOther = async (mine: ReturnType<typeof account>) => {
+  const other = computer().window()
+  await other.create('another main password')
+  await other.set('shop', { password: 'made up' })
+  mine.put((await other.backup())!)
+}
+
+test('a locked vault stays locked when what somebody asked for before that ends late', async () => {
+  const { asked, vault, share } = await begin()
+  await share()
+  vault.lock()
+  const turn = Promise.withResolvers<void>()
+  asked.turn = turn.promise
+  const opened = vault.unlockFrom('correct horse battery staple')
+  await vault.unlock('correct horse battery staple')
+  vault.lock()
+  turn.resolve()
+  await opened
+  expect((await vault.status()).open).toBe(false)
+})
+
+test('a vault that is locked before the other one came stays as it was', async () => {
+  const { mine, asked, vault } = await begin()
+  await vault.set('bank', { password: 'first' })
+  await putOther(mine)
+  const { version } = await vault.other('another main password')
+  const turn = Promise.withResolvers<void>()
+  asked.turn = turn.promise
+  const joined = vault.join('another main password', version)
+  vault.lock()
+  turn.resolve()
+  await expect(joined).rejects.toThrow('password')
+  expect((await vault.status()).open).toBe(false)
+  await vault.unlock('correct horse battery staple')
+  expect((await vault.list()).map(({ id }) => id), 'so its PIN and an edit that is not finished still belong to it').toEqual(['bank'])
+})
+
+test('a vault that is locked while the disk takes both stays locked', async () => {
+  const { mine, vault, store } = await begin()
+  await vault.set('bank', { password: 'first' })
+  await putOther(mine)
+  const { version } = await vault.other('another main password')
+  const { write } = store
+  store.write = (kept) => (vault.lock(), write(kept))
+  await vault.join('another main password', version)
+  expect((await vault.status()).open).toBe(false)
+  await vault.unlock('another main password')
+  expect((await vault.list()).map(({ id }) => id).sort()).toEqual(['bank', 'shop'])
+})
+
+test('what somebody asked for is not done with the vault that was made after it', async () => {
+  const { mine, asked, vault } = await begin()
+  const makeAnew = async (work: () => Promise<unknown>) => {
+    const turn = Promise.withResolvers<void>()
+    asked.turn = turn.promise
+    const done = work()
+    await vault.forget()
+    await vault.create('another horse battery staple')
+    turn.resolve()
+    return done
+  }
+  expect(await makeAnew(() => vault.replace(null, 'Ben')), 'its first sync').toMatchObject({ state: 'empty' })
+  expect(mine.writes).toBe(0)
+  await putOther(mine)
+  const { version } = await vault.other('another main password')
+  await expect(makeAnew(() => vault.join('another main password', version)), 'putting it together with another one').rejects.toThrow('password')
+  vault.lock()
+  await vault.unlock('another horse battery staple')
+  expect(await vault.list()).toEqual([])
+})
+
 test('nobody signs in without that being noted, whatever else is written meanwhile', async () => {
   const { asked, vault, start, store } = await begin()
   const noted = async () => (await store.read()).signedIn

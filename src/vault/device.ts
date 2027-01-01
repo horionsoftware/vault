@@ -241,11 +241,11 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
       const { version, vault } = await there(fkn, password)
       return { version, list: listOf(vault.items) }
     },
-    /** Goes on with that `version` of the other vault, and adds this device's items to it. */
-    join: async (fkn: Fkn, password: string, version: string) => {
-      const own = key
+    /** Goes on with that `version` of the other vault, and adds to it what is in the one here that `own` opens. */
+    join: async (fkn: Fkn, password: string, version: string, own = key) => {
       const found = await there(fkn, password)
-      if (!own) throw new Refused('password')
+      // it was locked since they asked, or is another one by now
+      if (!own || own !== key) throw new Refused('password')
       if (found.version !== version) throw new Refused('other')
       await goOnWith(found, own)
     },
