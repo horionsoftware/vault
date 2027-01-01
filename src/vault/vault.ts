@@ -63,7 +63,11 @@ export const startVault = (store: Store, alone: Alone, reach: Reach) => {
       return reach((fkn) => device.unlockFrom(fkn, password, wasHere))
     },
     other: (password: string) => reach((fkn) => device.other(fkn, password)),
-    join: (password: string, version: string) => reach((fkn) => device.join(fkn, password, version)),
+    join: async (password: string, version: string) => {
+      await reach((fkn) => device.join(fkn, password, version))
+      // a sync from before has not seen what came in
+      changed = true
+    },
     /** `show` asks the person. Noted before it does: from then on they can be signed in, also when this window closes or FKN says nothing more. */
     signIn: async <T>(show: () => Promise<T>) => {
       await noteSignIn(true)

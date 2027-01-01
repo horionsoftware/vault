@@ -50,6 +50,26 @@ test('the yes to an empty account counts for that one and no other, also when th
   expect((await start().replace(null, 'Ada')).state).toBe('done')
 })
 
+test('a sync that began before both vaults were put together does not answer whoever asks after that', async () => {
+  const [mine, { store, alone }, other, held] = [account(), computer(), computer().window(), Promise.withResolvers<void>()]
+  await other.create('another main password')
+  mine.put((await other.backup())!)
+  const ends = [undefined, held.promise]
+  const vault = startVault(store, alone, async (work) => {
+    const end = ends.shift()
+    const answer = await work({ ...mine.fkn, name: async () => 'Ben', signOut: async () => {} })
+    await end
+    return answer
+  })
+  await vault.create('correct horse battery staple')
+  const { version } = await vault.sync()
+  const before = vault.sync()
+  await vault.join('another main password', version!)
+  const after = vault.sync()
+  held.resolve()
+  expect([(await before).state, (await after).state, (await vault.status()).unsent]).toEqual(['other', 'done', false])
+})
+
 test('one sync at a time, and whoever asks in the middle gets one that saw their change', async () => {
   const { mine, asked, vault, share } = await begin()
   await share()

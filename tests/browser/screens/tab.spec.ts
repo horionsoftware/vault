@@ -222,11 +222,128 @@ test('another vault is replaced only after a second yes', async ({ page }) => {
   await press(page, 'Open it')
   await press(page, 'Replace it')
   await expect(dialog(page)).toContainText('Replace the other vault?It will be gone.')
+  const yes = dialog(page).getByRole('button', { name: 'Replace it' })
+  for (const [why, words] of [['silent', 'FKN was not reached'], ['full', 'The FKN account is full']] as const) {
+    await fknIs(page, why)
+    await yes.click()
+    await expect(dialog(page), 'it was not replaced').toContainText(words)
+  }
   expect(await writes(page)).toBe(0)
-  await dialog(page).getByRole('button', { name: 'Replace it' }).click()
+  await fknIs(page)
+  await hold(page)
+  await yes.click()
+  await expect(dialog(page).getByRole('button', { name: 'Cancel' }), 'it cannot be called back by now').toHaveCount(0)
+  await dialog(page).getByRole('button', { name: 'Close' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  await answer(page)
   await saysOfFkn(page, 'Synced')
   const there = await page.evaluate(async (password) => (await standIn.computer().other(standIn.mine.fkn, password)).list.length, PASSWORD)
   expect(there).toBe(Object.keys(LOGINS).length)
+})
+
+/** At the page of another vault in the account, as somebody who has not synced here yet. */
+const meetOther = async (page: Page) => {
+  await stand(page, '/?tab')
+  await putOther(page, 'Bakery')
+  await open(page, 'Settings', 'Vault', 'Sync')
+  await press(page, 'Sign in to FKN')
+  await press(page, 'Open it')
+}
+/** A sync that nobody pressed for, after which the page looks again by itself, as in the extension. */
+const syncAlone = (page: Page) =>
+  page.evaluate(async () => {
+    await standIn.vault.sync()
+    const { folders } = standIn.vault
+    // the last thing that it reads, and then it shows all of it
+    const shown = new Promise((done) => {
+      standIn.vault.folders = () => (standIn.vault.folders = folders)().finally(() => requestAnimationFrame(() => requestAnimationFrame(done)))
+    })
+    standIn.tell()
+    await shown
+  })
+/** Answers the question whether the other vault should go. */
+const sayYes = (page: Page) => dialog(page).getByRole('button', { name: 'Replace it' }).click()
+
+test('a yes counts for the vault that somebody looked at, and for no other', async ({ page }) => {
+  await meetOther(page)
+  await fill(page, 'Its main password', OTHER)
+  await press(page, 'Open')
+  await expect(page.locator('main')).toContainText('1 itemBakery')
+  await putOther(page, 'Swimming pool')
+  await syncAlone(page)
+  await press(page, 'Replace it')
+  await sayYes(page)
+  await expect(toast(page)).toHaveText('It was just changed')
+  await expect(page.locator('main'), 'what they saw is no longer there').not.toContainText('Bakery')
+  expect(await writes(page)).toBe(0)
+})
+
+test('a yes counts for the vault that was there when it was asked', async ({ page }) => {
+  await meetOther(page)
+  await press(page, 'Replace it')
+  await putOther(page, 'Swimming pool')
+  await sayYes(page)
+  await expect(toast(page)).toHaveText('It was just changed')
+  await expect(dialog(page)).toHaveCount(0)
+  expect(await writes(page)).toBe(0)
+
+  // they know of that one now, also when FKN was not reached since
+  await fknIs(page, 'silent')
+  await syncAlone(page)
+  await fknIs(page)
+  await press(page, 'Replace it')
+  await sayYes(page)
+  await saysOfFkn(page, 'Synced')
+})
+
+test('no yes takes away the file of a newer app', async ({ page }) => {
+  await meetOther(page)
+  await fknIs(page, 'silent')
+  await syncAlone(page)
+  await page.evaluate(() => {
+    standIn.mine.put(new TextEncoder().encode('{"format":2}\n'))
+  })
+  await fknIs(page)
+  for (const time of ['first', 'second']) {
+    await press(page, 'Replace it')
+    await sayYes(page)
+    await expect(dialog(page), time).toContainText('Update Vault to sync')
+    await press(page, 'Cancel')
+  }
+  expect(await writes(page)).toBe(0)
+})
+
+test('whoever could not replace another vault hears why, and finds the way on', async ({ page }) => {
+  await meetOther(page)
+  await page.evaluate(() => {
+    const { write } = standIn.mine.fkn
+    standIn.mine.fkn.write = async () => null
+    addEventListener('answer', () => (standIn.mine.fkn.write = write), { once: true })
+  })
+  await press(page, 'Replace it')
+  await sayYes(page)
+  await expect(dialog(page), 'others were quicker each time').toContainText('Not saved')
+  await answer(page)
+  await fknIs(page, 'signed out')
+  await sayYes(page)
+  await expect(dialog(page)).toContainText('Signed out of FKN')
+  await press(page, 'Cancel')
+  await press(page, 'Back')
+  await press(page, 'Sign in to FKN')
+  await expect(line(page)).toHaveText('Another vault in this account')
+})
+
+test('both put together are at FKN at once, also on a device that was in sync before', async ({ page }) => {
+  await share(page)
+  await putOther(page, 'Bakery')
+  await comeBack(page)
+  await press(page, 'Open it')
+  await fill(page, 'Its main password', OTHER)
+  await press(page, 'Open')
+  await press(page, 'Put both together')
+  await saysOfFkn(page, 'Synced')
+  const there = await page.evaluate(async (password) => (await standIn.computer().other(standIn.mine.fkn, password)).list.length, OTHER)
+  expect(there).toBe(Object.keys(LOGINS).length + 1)
 })
 
 test('an empty account that is full takes the vault once there is room', async ({ page }) => {
@@ -240,6 +357,37 @@ test('an empty account that is full takes the vault once there is room', async (
   await press(page, 'Try again')
   await press(page, 'Sync with Ben')
   await expect(line(page)).toHaveText('Synced')
+})
+
+for (const way of ['Open', 'Put both together']) {
+  test(`whoever is signed out at another vault finds the sign-in one page back: ${way}`, async ({ page }) => {
+    await meetOther(page)
+    await fill(page, 'Its main password', OTHER)
+    if (way !== 'Open') await press(page, 'Open')
+    if (way !== 'Open') await expect(page.locator('main')).toContainText('1 itemBakery')
+    await fknIs(page, 'signed out')
+    await press(page, way)
+    await expect(page.getByRole('alert')).toHaveText('Signed out of FKN')
+    await press(page, 'Back')
+    await press(page, 'Sign in to FKN')
+    await press(page, 'Open it')
+    await expect(page.getByRole('button', { name: 'Replace it' })).toBeVisible()
+    await page.reload()
+    await expect(title(page)).toHaveText('Another vault')
+    await expect(page.getByRole('button', { name: 'Replace it' }), 'nobody knows of one yet').toHaveCount(0)
+  })
+}
+
+test('a question that was closed while it worked still says what went wrong', async ({ page }) => {
+  await meetOther(page)
+  await press(page, 'Replace it')
+  await hold(page)
+  await sayYes(page)
+  await dialog(page).getByRole('button', { name: 'Close' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  await fknIs(page, 'silent')
+  await answer(page)
+  await expect(toast(page)).toHaveText('FKN was not reached')
 })
 
 test('a copy at FKN that does not open is replaced only by the person', async ({ page }) => {
@@ -532,7 +680,7 @@ test('it says that it signs out for as long as that takes, and whoever goes on m
   await expect(dialog(page)).toContainText('The vault stays at FKN.')
   await hold(page)
   const said = await dialog(page).evaluateHandle((own) => {
-    const said: string[] = []
+    const said = [own.querySelector('p')!.innerText]
     const hear = () => void (said.at(-1) !== own.querySelector('p')!.innerText && said.push(own.querySelector('p')!.innerText))
     new MutationObserver(hear).observe(own, { subtree: true, childList: true, characterData: true })
     // another window has looked again before this one hears that the vault is gone, as with the background
@@ -552,7 +700,7 @@ test('it says that it signs out for as long as that takes, and whoever goes on m
   await page.evaluate(() => standIn.tell())
   await page.keyboard.press('Escape')
   await press(page, 'Agree')
-  expect(await said.jsonValue(), 'nothing else in between').toEqual(['Signing out of FKN'])
+  expect(await said.jsonValue(), 'nothing else in between').toEqual(['The vault stays at FKN.', 'Signing out of FKN'])
   await press(page, 'Create a vault')
   await fill(page, 'Main password', PASSWORD)
   await page.evaluate(() => new Promise((done) => {

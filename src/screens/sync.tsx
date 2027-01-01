@@ -1,5 +1,5 @@
 import { LockKeyhole, ShieldCheck, Trash2 } from 'lucide-preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { type Item, toItem } from '../vault/shown'
 import { number, useHere, whyOf, WORDS } from './here'
@@ -112,11 +112,20 @@ export const Sync = () => {
 
 /** Another vault is in the account. Whoever made it can read all that comes into it, so the person sees what is there before they add theirs. */
 export const Other = () => {
-  const { host: { vault }, status, refresh, go, ask } = useHere()
+  const { host: { vault }, status, refresh, go, ask, say } = useHere()
   const [password, setPassword] = useState('')
   const [found, setFound] = useState<{ version: string, items: Item[] }>()
+  /** The other vault that a sync met last. One that comes to something else has a version too, which nobody said yes to. */
+  const met = useRef<string | null>(null)
+  if (status.last?.state === 'other') met.current = status.last.version
+  const version = found?.version ?? met.current
+  /** Whoever has to sign in again finds the button for it one page back, where it goes by the last sync. */
+  const missed = async (error: unknown) => {
+    if (['signed out', 'shut'].includes(whyOf(error))) await vault.sync().then(refresh)
+    throw error
+  }
   const look = async () => {
-    const { version, list } = await vault.other(password)
+    const { version, list } = await vault.other(password).catch(missed)
     setFound({ version, items: list.filter(({ deleted }) => !deleted).map(toItem) })
   }
   const done = async () => {
@@ -129,9 +138,12 @@ export const Other = () => {
       text="It will be gone."
       button="Replace it"
       act={async () => {
-        // without a version it would only look again
-        await vault.replace(found?.version ?? (status.last?.state === 'other' ? status.last.version : undefined))
-        await done()
+        const { state } = await vault.replace(version)
+        if (state === 'done') return done()
+        await refresh()
+        if (state !== 'other') return WORDS[state] ?? 'Not saved'
+        setFound(undefined)
+        say('It was just changed')
       }}
       close={close}
     />
@@ -149,12 +161,13 @@ export const Other = () => {
             button="Put both together"
             send={async () => {
               try {
-                await vault.join(password, found.version)
+                await vault.join(password, found.version).catch(missed)
               } catch (error) {
                 if (whyOf(error) !== 'other') throw error
                 await look()
                 return 'It was just changed'
               }
+              await vault.sync()
               await done()
             }}
           >
@@ -163,7 +176,7 @@ export const Other = () => {
             <p>Then its main password opens both.</p>
           </Form>
         )}
-        <button type="button" onClick={() => void replace()}>Replace it</button>
+        {version && <button type="button" onClick={() => void replace()}>Replace it</button>}
       </div>
     </Screen>
   )

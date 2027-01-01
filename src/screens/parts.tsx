@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronLeft, CircleUserRound, Eye, EyeOff, type LucideIcon, PictureInPicture2 } from 'lucide-preact'
 import type { ComponentChildren, ComponentProps } from 'preact'
-import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 
 import type { Bytes } from '../vault/file'
 import { useHere, WORDS, wordsFor } from './here'
@@ -341,26 +341,33 @@ export const Dialog = ({ title, close, children }: { title: string, close: () =>
   )
 }
 
-/** One question before what cannot be taken back. The keyboard is on the way out. */
+/**
+ * One question before what cannot be taken back. It stays when `act` answers what went wrong, or throws, and one that was closed meanwhile still says it.
+ * The keyboard is on the way out.
+ */
 export const Ask = ({ title, text, button, isReady = true, act, close }: {
   title: string
   text?: string
   button: string
   isReady?: boolean
-  act: () => Promise<unknown>
+  act: () => Promise<string | void>
   close: () => void
 }) => {
+  const { say } = useHere()
   const { busy, said, run } = useWork()
+  const isHere = useRef(true)
+  useEffect(() => () => void (isHere.current = false), [])
   const go = async () => {
-    await act()
-    close()
+    const wrong = await run(act)
+    if (!wrong) close()
+    else if (!isHere.current) say(wrong)
   }
   return (
     <Dialog title={title} close={close}>
       {(said ?? text) && <p class={said && 'refusal'} aria-live="polite">{said ?? text}</p>}
       <div class="two">
-        <button type="button" class="main" aria-disabled={busy || !isReady} onClick={() => isReady && run(go)}>{button}</button>
-        <button type="button" autofocus onClick={close}>Cancel</button>
+        <button type="button" class="main" aria-disabled={busy || !isReady} onClick={() => isReady && !busy && void go()}>{button}</button>
+        <button type="button" autofocus onClick={close}>{busy ? 'Close' : 'Cancel'}</button>
       </div>
     </Dialog>
   )

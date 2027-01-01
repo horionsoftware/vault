@@ -131,6 +131,7 @@ const mutants = [
   ['who could not sign out of FKN counts as signed out', 'vault', 'await reach((fkn) => fkn.signOut())', 'await reach((fkn) => fkn.signOut()).catch(() => {})'],
   ['the yes to one empty account counts for another', 'vault', '(await fkn.name()) === asked', '(await fkn.name()) !== undefined || asked'],
   ['an error that FKN has not had before asks for a sign-in', '../fkn/calls', "?? 'silent'", "?? 'signed out'"],
+  ['whoever put two vaults together gets the answer of a sync from before', 'vault', '// a sync from before has not seen what came in\n      changed = true', ''],
   ['two syncs at once', 'vault', 'if (running) return', 'if (running && !running) return'],
   ['whoever asks in the middle gets the sync that did not see their change', 'vault', 'changed ? running', 'false ? running'],
   ['a secret of a counter gives a code', 'code', '/^otpauth:\\/\\/totp\\//i', '/^otpauth:/i'],
