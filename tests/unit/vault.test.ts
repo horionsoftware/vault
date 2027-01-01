@@ -68,24 +68,17 @@ test('a sync that began before a sign-in does not answer whoever asks after it',
   expect([(await before).state, (await after).state]).toEqual(['signed out', 'empty'])
 })
 
-test('a sync that began before both vaults were put together does not answer whoever asks after that', async () => {
-  const [mine, { store, alone }, other, held] = [account(), computer(), computer().window(), Promise.withResolvers<void>()]
-  await other.create('another main password')
-  mine.put((await other.backup())!)
-  const ends = [undefined, held.promise]
-  const vault = startVault(store, alone, async (work) => {
-    const end = ends.shift()
-    const answer = await work({ ...mine.fkn, name: async () => 'Ben', signOut: async () => {} })
-    await end
-    return answer
-  })
-  await vault.create('correct horse battery staple')
-  const { version } = await vault.sync()
+test('what somebody asks for waits for a sync from before, which then never says last how it stands', async () => {
+  const { asked, vault } = await begin()
+  const held = Promise.withResolvers<void>()
+  asked.closing = held.promise
   const before = vault.sync()
-  await vault.join('another main password', version!)
-  const after = vault.sync()
+  await expect.poll(() => asked.looks).toBe(1)
+  asked.closing = Promise.resolve()
+  const after = vault.replace(null, 'Ben')
+  await new Promise((done) => setTimeout(done, 50))
   held.resolve()
-  expect([(await before).state, (await after).state, (await vault.status()).unsent]).toEqual(['other', 'done', false])
+  expect([(await before).state, (await after).state, (await vault.status()).last?.state, asked.most]).toEqual(['empty', 'done', 'done', 1])
 })
 
 test('one sync at a time, and whoever asks in the middle gets one that saw their change', async () => {

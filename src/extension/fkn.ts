@@ -110,14 +110,12 @@ const run: Reach = async (work) => {
   }
 }
 
-/** One page at a time. In Firefox a background that was stopped in the middle left its tab loaded. */
-let before: Promise<unknown> =
-  import.meta.env.MODE === 'firefox' ? ours().then((tabs) => browser.tabs.discard(tabs.map(({ id }) => id!))).catch(() => {}) : Promise.resolve()
+/** In Firefox a background that was stopped in the middle left its tab loaded. */
+const cleaned = import.meta.env.MODE === 'firefox' && ours().then((tabs) => browser.tabs.discard(tabs.map(({ id }) => id!))).catch(() => {})
 
-export const reach: Reach = (work) => {
-  const now = before.then(() => awake(() => run(work)))
-  before = now.catch(() => {})
-  return now
+export const reach: Reach = async (work) => {
+  await cleaned
+  return awake(() => run(work))
 }
 
 /** Opens the page in a tab, where FKN asks the person, and answers once that tab is gone. It closes by itself when they are through. */

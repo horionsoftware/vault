@@ -16,7 +16,15 @@ export type Outcome = { state: Synced['state'] | Unreached['why'], version: stri
 export type Reach = <T>(work: (fkn: Fkn & { name: () => Promise<string>, signOut: () => Promise<void> }) => Promise<T>) => Promise<T>
 
 /** Everything that a screen can ask of the vault. */
-export const startVault = (store: Store, alone: Alone, reach: Reach) => {
+export const startVault = (store: Store, alone: Alone, ask: Reach) => {
+  let turn: Promise<unknown> = Promise.resolve()
+  /** One piece of work at a time, or an older one could say last how it stands. */
+  const reach: Reach = (work) => {
+    const now = turn.then(() => ask(work))
+    turn = now.catch(() => {})
+    return now
+  }
+
   let last: Outcome | undefined
   /** `over` and `asked` are the version and the account of the outcome that the person said yes to. */
   const attempt = async (over?: string | null, asked?: string) => {
@@ -36,7 +44,7 @@ export const startVault = (store: Store, alone: Alone, reach: Reach) => {
 
   let running: Promise<Outcome> | undefined
   let changed = false
-  /** One at a time. Whoever asks meanwhile shares the one that is running, or gets the one after it if something was changed since it began. */
+  /** Whoever asks while one runs shares it, or gets the one after it if something was changed since it began. */
   const sync = (): Promise<Outcome> => {
     if (running) return changed ? running.catch(() => {}).then(sync) : running
     changed = false
@@ -63,11 +71,7 @@ export const startVault = (store: Store, alone: Alone, reach: Reach) => {
       return reach((fkn) => device.unlockFrom(fkn, password, wasHere))
     },
     other: (password: string) => reach((fkn) => device.other(fkn, password)),
-    join: async (password: string, version: string) => {
-      await reach((fkn) => device.join(fkn, password, version))
-      // a sync from before has not seen what came in
-      changed = true
-    },
+    join: (password: string, version: string) => reach((fkn) => device.join(fkn, password, version)),
     /** `show` asks the person. Noted before it does: from then on they can be signed in, also when this window closes or FKN says nothing more. */
     signIn: async <T>(show: () => Promise<T>) => {
       await noteSignIn(true)
