@@ -5,22 +5,22 @@ One command on the owner's computer releases a version, on the day the owner say
 ## Each release
 
 In a checkout of the newest `main`, with `git`, `npm`, `zip`, `unzip` and GitHub's `gh`, signed in. On NixOS
-`nix shell nixpkgs#zip nixpkgs#unzip nixpkgs#age-plugin-yubikey nixpkgs#wl-clipboard` brings what may be missing, also for the keys below.
+`nix shell nixpkgs#{zip,unzip,age,age-plugin-yubikey,yubikey-manager,wl-clipboard}` brings what may be missing, also for the keys below.
 
 ```sh
 node scripts/release.mjs 0.1.0 --try
 ```
 
-builds and checks everything, and says what would go where. This publishes it, with [the keys](#the-keys) from its standard input:
+builds and checks everything, and says what would go where. With a command that prints [the keys](#the-keys) in place of `--try`, it publishes it:
 
 ```sh
-<the keys> | node scripts/release.mjs 0.1.0
+node scripts/release.mjs 0.1.0 <the command>
 ```
 
 1. It stops unless everything is committed and pushed, and GitHub's check of it is green.
 2. It makes the commit `release 0.1.0`, builds from the archive that Mozilla gets, and looks through the packages. Then it adds the source of FKN's
    library to that archive, which is not public and goes only to Mozilla's reviewers.
-3. It pushes the commit with the tag `v0.1.0`, and waits until GitHub has checked it.
+3. It runs the command for the keys, pushes the commit with the tag `v0.1.0`, and waits until GitHub has checked it.
 4. It hands everything over, and then publishes: the website, Chrome if there is a key for it, and at the end Firefox.
 5. It says what is where now, and which file has to go to which page **by hand**: to Chrome, which has no key, and to Edge, once Vault is there.
 
@@ -32,8 +32,8 @@ review**. While it still looks at the version before, choose **Cancel review** i
 **A new format of the vault file** takes two releases. The first only reads it. The second writes it, once the first is out everywhere, stores
 included.
 
-**It stopped?** Start the same command again, after a `git pull` if it asks for that. It goes on with the commit that it made, and does nothing
-twice. If GitHub's check was only cancelled, run that again first.
+**It stopped?** Start the same command again, after a `git pull` if it asks for that. Once its commit is pushed it goes on with that one, and does
+nothing twice. If GitHub's check was only cancelled, run that again first.
 
 **That commit is at fault,** because its check is red or a store refuses the package? Repair it on `main` and release the next number. The one that
 was begun stays as it is.
@@ -115,37 +115,44 @@ One JSON, without the parts that there is no key for:
 }
 ```
 
-The command never writes or prints it. Whatever prints it can stand before the `|`.
+The release never writes or prints it, and asks for it only once everything is built: a build runs programs of many others.
 
-**With two YubiKeys:** [age](https://age-encryption.org) keeps the JSON locked in a file, and
-[its plugin](https://github.com/str4d/age-plugin-yubikey) makes a key for it that never leaves the YubiKey. Each of the two opens the file, so keep
-them in different places. Once, with both plugged in and the JSON copied (`ykman list` says their numbers):
+**With two YubiKeys or more:** [age](https://age-encryption.org) keeps the JSON locked in a file.
+[Its plugin](https://github.com/str4d/age-plugin-yubikey), version 0.6 or newer, makes a key for it in each YubiKey, and each of them opens the file
+alone. So keep them in different places. Once, with all of them plugged in (Yubico's `ykman list` says their numbers):
 
 ```sh
 mkdir -p ~/.config/vault
 cd ~/.config/vault
 age-plugin-yubikey --generate --serial <number> --pin-policy never --touch-policy always > one.txt
 age-plugin-yubikey --generate --serial <number> --pin-policy never --touch-policy always > two.txt
+```
+
+Copy the JSON only now, and type this line yourself, because copying it would replace the JSON:
+
+```sh
 pbpaste | age -e -i one.txt -i two.txt -o keys.age    # Linux: wl-paste. A terminal does not take Google's long line
 ```
 
-Then delete every copy of the JSON that lies open on the computer, and copy something else. A release is now
+See that `age -d -i one.txt keys.age` shows the JSON, and the same for `two.txt`. Then delete every copy of it that lies open on the computer, and
+copy something else. A release is now
 
 ```sh
-age -d -i ~/.config/vault/one.txt ~/.config/vault/keys.age | node scripts/release.mjs 0.1.0
+node scripts/release.mjs 0.1.0 age -d -i ~/.config/vault/one.txt ~/.config/vault/keys.age
 ```
 
-It waits for a touch, so an agent can start it but not go on alone. To be asked for a PIN too, leave out `--pin-policy never`: then it has to be
-started in a terminal, where age asks. `one.txt` and `two.txt` are no secrets.
+Once everything is built the YubiKey blinks, and wants a touch within 15 seconds. Without one the release stops before anything has left, and you start
+it again. So an agent can start it but not go on alone. To be asked for a PIN too, leave out `--pin-policy never`: then it has to be started in a
+terminal, where age asks. `one.txt` and `two.txt` are no secrets.
 
-**Lost one?** It opens nothing without the file on your computer, and no vault of anybody hangs on it. Lock the keys again, for the other one and a new
-one, and delete `keys.age` only once `new.age` opens:
+A YubiKey that also signs the commits forgets the PIN for that whenever it opens the keys, and Git asks for it again. If age does not find the
+YubiKey, GnuPG still holds it: `gpgconf --kill scdaemon`.
 
-```sh
-age -d -i two.txt keys.age | age -e -i two.txt -i three.txt -o new.age
-```
+**Lost one?** It opens nothing without the file on your computer, and no vault of anybody hangs on it. Make a key in a new one, and lock the JSON again
+as above, for those that are left and the new one. `age -d -i two.txt keys.age` shows it. If the keys that are left come from before version 0.6, add
+`--type tag` for the new one: age locks no file for both kinds.
 
-**Lost both?** Lock the keys again from a copy, for two new ones. Without a copy, delete each key where it was made, and make a new one.
+**Lost all?** Lock the JSON again from a copy, for new ones. Without a copy, delete each key where it was made, and make a new one.
 
 **Lost the computer with one of them?** Whoever has both can open the file with a touch. So delete each key where it was made, and make a new one. Until
 then no version can be released, and what is out goes on working.

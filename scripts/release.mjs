@@ -1,15 +1,14 @@
 // Releases one version. docs/release.md says how, and where the keys come from.
 //
-//   node scripts/release.mjs 0.1.0 --try     builds and checks it, and says what would go where
-//   ... | node scripts/release.mjs 0.1.0     publishes it, with the keys as JSON from the standard input
+//   node scripts/release.mjs 0.1.0 --try          builds and checks it, and says what would go where
+//   node scripts/release.mjs 0.1.0 <a command>    publishes it, with the keys as JSON from what this command prints
 //
 // After a stop in the middle the same command goes on with the same commit, and does nothing twice.
 
-import { execFile } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
-import { text } from 'node:stream/consumers'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 
@@ -98,11 +97,11 @@ const packagesOf = async (version, clone, work) => {
 }
 
 /** They stay in this program: files, arguments and the environment can be read by others. An error about JSON would quote them. */
-const readKeys = async () => {
+const openKeys = ([program, ...args]) => {
   try {
-    return JSON.parse(process.stdin.isTTY ? '' : await text(process.stdin))
+    return JSON.parse(execFileSync(program, args, { stdio: ['inherit', 'pipe', 'inherit'] }))
   } catch {
-    throw new Error('The keys have to come as JSON from the standard input: docs/release.md')
+    throw new Error('The command gave no keys as JSON: docs/release.md')
   }
 }
 
@@ -114,13 +113,14 @@ const publish = async (places) => {
   for (const { send } of missing) await send()
 }
 
-const release = async (version, isTry, work) => {
+const release = async (version, isTry, command, work) => {
   const clone = join(work, 'clone')
   const commit = await commitOf(version, clone)
   say(`Building ${version} from ${commit}`)
   const it = { version, commit, ...(await packagesOf(version, clone, work)) }
-  // not before: a build runs programs of many others, and they could read the keys from the memory of this one
-  const keys = isTry ? {} : await readKeys()
+  // not before: a build runs programs of many others, and they could read the keys from the memory of this one.
+  // And the YubiKey that signs the commit forgets the PIN for that as soon as it opens the keys
+  const keys = isTry ? {} : openKeys(command)
   const places = [
     { name: 'Website', files: [it.site], at: 'https://dash.cloudflare.com', ...(keys.cloudflare && website(it, keys.cloudflare)) },
     { name: 'Chrome', files: [it.chrome], at: 'https://chrome.google.com/webstore/devconsole', ...(keys.chrome && chrome(it, keys.chrome)) },
@@ -147,10 +147,13 @@ const release = async (version, isTry, work) => {
 
 const work = mkdtempSync(join(tmpdir(), 'vault-'))
 try {
-  const [version, option] = process.argv.slice(2)
-  const isTry = option === '--try'
-  if (!/^\d+\.\d+\.\d+$/.test(version) || (option && !isTry)) throw new Error('node scripts/release.mjs 0.1.0 [--try]')
-  await release(version, isTry, work)
+  const [version, ...command] = process.argv.slice(2)
+  const [first = '-'] = command
+  const isTry = command.includes('--try')
+  if (!/^\d+\.\d+\.\d+$/.test(version) || (first.startsWith('-') && !isTry)) {
+    throw new Error('node scripts/release.mjs 0.1.0 --try, or a command that prints the keys in place of --try')
+  }
+  await release(version, isTry, command, work)
 } catch (error) {
   console.error(error.message)
   process.exitCode = 1

@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { generateKeyPairSync } from 'node:crypto'
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,7 +15,7 @@ vi.setConfig({ testTimeout: 200_000 })
 const root = fileURLToPath(new URL('../..', import.meta.url))
 
 const keys: Keys = {
-  cloudflare: { account: '0123456789abcdef0123456789abcdef', token: 'secret-of-cloudflare' },
+  cloudflare: { account: '0123456789abcdef0123456789abcdef', token: 'cf-secret' }, // short, since an error about JSON quotes ten letters
   chrome: {
     publisher: 'made-up-publisher',
     item: 'made-up-item',
@@ -26,6 +26,8 @@ const keys: Keys = {
   },
   firefox: { issuer: 'user:1:1', secret: 'secret-of-mozilla' },
 }
+/** The command that prints them. */
+const open = ['cat', '../keys.json']
 const secrets = [keys.cloudflare.token, keys.firefox.secret, ...keys.chrome.account.private_key.split('\n').slice(1, -2)]
 
 /** Builds at once what the real project builds in seconds: a website, and an extension for two browsers. `more.json` adds to it. */
@@ -126,9 +128,10 @@ const computer = (world: World = beginning(), before = join(all, 'origin')) => {
   const leftovers = () => readdirSync(temporary).filter((name) => name.startsWith('vault-'))
 
   const release = async (
-    args = ['0.1.0'],
-    { input = JSON.stringify(keys), meet = (_, answer) => answer() }: { input?: string | Promise<string>, meet?: Meet } = {},
+    args = ['0.1.0', ...open],
+    { json = JSON.stringify(keys), meet = (_, answer) => answer() }: { json?: string, meet?: Meet } = {},
   ) => {
+    writeFileSync(join(folder, 'keys.json'), json)
     const before = leftovers()
     const server = await serve(world, keys, meet, () => child.kill('SIGKILL'))
     const child = spawn(process.execPath, ['--import', join(root, 'tests/release/redirect.mjs'), 'scripts/release.mjs', ...args], {
@@ -137,7 +140,6 @@ const computer = (world: World = beginning(), before = join(all, 'origin')) => {
     })
     let output = ''
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (text) => (output += text))
-    Promise.resolve(input).then((input) => child.stdin.end(input))
     const code = await new Promise<number | null>((resolve) => child.on('close', resolve))
     server.close()
     for (const secret of secrets) expect(output).not.toContain(secret)
@@ -204,8 +206,7 @@ test('publishes a version everywhere, goes on from wherever it was stopped, and 
 test('tries a version without sending anything', async () => {
   const { world, origin, release } = computer()
   const asked = new Set<string>()
-  const { code, output } = await release(['0.1.0', '--try'], {
-    input: '',
+  const { code, output } = await release(['0.1.0', ...open, '--try'], {
     meet: (url, answer) => {
       asked.add(new URL(url.split(' ')[1]!).host)
       return answer()
@@ -227,7 +228,7 @@ test('tries a version without sending anything', async () => {
 
 test('leaves a place without its key to be done by hand', async () => {
   const { world, release } = computer()
-  const { code, output } = await release(undefined, { input: JSON.stringify({ cloudflare: keys.cloudflare, firefox: keys.firefox }) })
+  const { code, output } = await release(undefined, { json: JSON.stringify({ cloudflare: keys.cloudflare, firefox: keys.firefox }) })
   expect(output).toContain('Chrome: by hand, build/release/vault-0.1.0-chrome.zip to https://chrome.google.com/webstore/devconsole\n')
   expect(code).toBe(0)
   expect(world.sent).toEqual(['website', 'firefox'])
@@ -241,16 +242,18 @@ const change = ({ checkout }: Computer, files: Record<string, string>) => {
 const more = (files: Record<string, string>) => (it: Computer) => change(it, { 'more.json': JSON.stringify(files) })
 const headers = "/*\n  content-security-policy: default-src 'none'\n"
 
-test.each<[why: string, words: string, before: (it: Computer) => void, args?: string[], input?: string]>([
-  ['a version that is none', 'node scripts/release.mjs 0.1.0 [--try]', () => {}, ['0.1']],
-  ['a word that it does not know', 'node scripts/release.mjs 0.1.0 [--try]', () => {}, ['0.1.0', '--tyr']],
-  ['no keys', 'The keys have to come as JSON', () => {}, ['0.1.0'], ''],
-  ['keys that cannot be read', 'The keys have to come as JSON', () => {}, ['0.1.0'], `${secrets[0]} ${secrets[1]}`],
+test.each<[why: string, words: string, before: (it: Computer) => void, args?: string[], json?: string]>([
+  ['a version that is none', 'node scripts/release.mjs 0.1.0 --try', () => {}, ['0.1', ...open]],
+  ['a word that it does not know', 'node scripts/release.mjs 0.1.0 --try', () => {}, ['0.1.0', '--tyr']],
+  ['no command for the keys', 'node scripts/release.mjs 0.1.0 --try', () => {}, ['0.1.0']],
+  ['a command that is not there', 'The command gave no keys', () => {}, ['0.1.0', 'nobody-has-this']],
+  ['a command that fails', 'The command gave no keys', () => {}, ['0.1.0', 'sh', '-c', 'cat ../keys.json; exit 1']],
+  ['keys that cannot be read', 'The command gave no keys', () => {}, undefined, `${secrets[0]} ${secrets[1]}`],
   [
     'the two keys of Cloudflare mixed up',
     'cloudflare.account has to be the Account ID',
     () => {},
-    ['0.1.0'],
+    undefined,
     JSON.stringify({ cloudflare: { account: keys.cloudflare.token, token: keys.cloudflare.account } }),
   ],
   ['a change that is not committed', 'Something here is not committed', ({ checkout }) => write(checkout, { 'new.txt': '' })],
@@ -270,7 +273,7 @@ test.each<[why: string, words: string, before: (it: Computer) => void, args?: st
       for (const tag of ['v0.9.0', 'v0.10.0']) git(checkout, 'tag', tag)
       git(checkout, 'push', '--quiet', '--tags')
     },
-    ['0.9.0'],
+    ['0.9.0', ...open],
   ],
   [
     'a tag that stands on nothing of main',
@@ -298,21 +301,22 @@ test.each<[why: string, words: string, before: (it: Computer) => void, args?: st
   ['a website that does not say its version', 'site/index.html is not of 0.1.0', more({ 'site/index.html': 'Vault' })],
   ['another version', 'chrome/manifest.json is not of 0.1.0', more({ 'chrome/manifest.json': '{ "version": "0.0.9" }' })],
   ['a library without its license', 'firefox holds no license of @fkn/lib', more({ 'firefox/licenses/client.txt': '# Licenses' })],
-])('stops at %s before anything leaves', async (_, words, before, args, input) => {
+])('stops at %s before anything leaves', async (_, words, before, args, json) => {
   const it = computer()
   before(it)
   const tags = git(it.origin, 'tag')
-  const { code, output } = await it.release(args, { input })
+  const { code, output } = await it.release(args, { json })
   expect(output).toContain(words)
   expect(code).toBe(1)
   expect(it.world).toMatchObject({ ...beginning(), github: {} })
   expect(git(it.origin, 'tag')).toBe(tags)
 })
 
-test('reads the keys only once the build is through, whose programs could take them', { timeout: 60_000 }, async () => {
-  const { checkout, release } = computer()
-  const packed = vi.waitFor(() => statSync(join(checkout, 'build/release/vault-0.1.0-firefox.zip')), { timeout: 60_000 })
-  expect((await release(undefined, { input: packed.then(() => JSON.stringify(keys)) })).code).toBe(0)
+test('opens the keys only once the build is through, whose programs could take them, and lets their command ask for a touch', async () => {
+  const late = 'echo Touch it >&2; test -e build/release/vault-0.1.0-firefox.zip && cat ../keys.json'
+  const { code, output } = await computer().release(['0.1.0', 'sh', '-c', late])
+  expect(output).toContain('Touch it\n')
+  expect(code).toBe(0)
 })
 
 const refuse = (part: string, body: unknown, status = 200): Meet => async (url, answer) => (url.includes(part) ? { status, body } : answer())
@@ -350,7 +354,7 @@ test.each<[who: string, words: string, meet: Meet, before?: (world: World) => vo
 
 test('does not say a key that cannot be sent because a line break is in it', async () => {
   const token = `${keys.cloudflare.token}\n${keys.cloudflare.token}`
-  const { code, output } = await computer().release(undefined, { input: JSON.stringify({ cloudflare: { ...keys.cloudflare, token } }) })
+  const { code, output } = await computer().release(undefined, { json: JSON.stringify({ cloudflare: { ...keys.cloudflare, token } }) })
   expect(output).toContain('No answer from api.cloudflare.com: TypeError')
   expect(code).toBe(1)
 })
@@ -380,7 +384,7 @@ test('releases the next version over the one before, also when only a header is 
   await it.release()
   Object.assign(it.world.chrome, { submitted: undefined, published: it.world.chrome.submitted })
   more({ 'site/_headers': `${headers}  cache-control: no-transform\n  x-frame-options: DENY\n` })(it)
-  expect((await it.release(['0.1.1'])).code).toBe(0)
+  expect((await it.release(['0.1.1', ...open])).code).toBe(0)
   const sent = ['website', 'chrome', 'firefox', 'website', 'chrome', 'firefox']
   expect(it.world.sent).toEqual(sent)
   expect(it.world.cloudflare.live!.headers).toContain('x-frame-options')
