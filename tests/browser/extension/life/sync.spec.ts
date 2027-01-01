@@ -19,7 +19,8 @@ inBoth((rig, name) => {
     await own.type('Main password', PASSWORD)
     await own.type('Again', PASSWORD)
     await own.press('Create')
-    await expect.poll(own.text).toContain('Import')
+    // the last of its steps comes in late and moves the rest down
+    await expect.poll(own.text).toContain('Press Keep Tabs Hidden')
     await own.press('Sync')
     await own.press('Sign in to FKN')
     await answer('secondaryButton')
