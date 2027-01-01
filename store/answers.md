@@ -6,9 +6,9 @@ For the first version, which Chrome and Edge take only by hand. Mozilla gets the
 | Field | Answer |
 | --- | --- |
 | Name | FKN Vault, which comes from the package |
-| Publisher | Horion Corporation, admin@horionsoftware.com |
+| Publisher | FKN, whose [accounts](../docs/release.md#once-before-the-first-release) they are |
 | Description | [description.txt](./description.txt) |
-| Test instructions, notes for certification | [notes.txt](./notes.txt), and behind it `~/.config/vault/reviewers.txt`, which [stands in no public place](../docs/release.md#once-before-the-first-release). Where there is room for little, only the part "To try it" and the account |
+| Test instructions, notes for certification | [notes.txt](./notes.txt). Where there is room for little, only its steps 1 to 4. There is no login to give: Vault works without an account, and anybody can make one for Sync |
 | Language | English |
 | Category | Chrome: Privacy & Security. Edge: Productivity |
 | Website | https://vault.fkn.app |
@@ -48,7 +48,7 @@ websites it offers to save a login, fills in the logins, cards and addresses, an
 - **`publicSuffix`**: Tells which addresses belong to the same site, so that a login is offered only there, and a website gets only passkeys of its
   own.
 - **`identity`**: Asks FKN with the person's own sign-in there, without showing a window, when they use Sync. FKN answers websites, and of all
-  extensions only its own, so https://vault.fkn.app/carry/ opens for that and carries the locked file.
+  extensions only FKN WebExtension, so https://vault.fkn.app/carry/ opens for that and carries the locked file.
 - **`tabHide`**: Does the same as `identity` in a browser that has no such window, in a hidden tab.
 - **`privacy`**, asked for later: Turns off the browser's own password saving when the person presses that in the setup or in the
   settings, where the same press brings it back.

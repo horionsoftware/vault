@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 
 import { beginning, type Keys, type Meet, serve, type World } from './stand-ins'
 
@@ -113,8 +113,6 @@ beforeAll(() => {
   git(join(all, 'fkn'), 'tag', '@fkn/lib@1.0.0')
   commit(join(all, 'fkn'), { 'lib/src/index.ts': 'the next version' })
 })
-const reviewers = join(home, '.config/vault/reviewers.txt')
-beforeEach(() => write(home, { '.config/vault/reviewers.txt': 'The account for Sync.' }))
 afterAll(() => rmSync(all, { recursive: true, force: true }))
 
 /** A checkout with its origin and the servers of the stores, all as they were at some moment. */
@@ -189,7 +187,7 @@ test('publishes a version everywhere, goes on from wherever it was stopped, and 
   expect(namesIn('source')).toContain('build.mjs')
   expect(namesIn('source').filter((name) => name.startsWith('fkn-lib/'))).toEqual(['fkn-lib/lib/src/index.ts', 'fkn-lib/platform-policy/src/index.ts'])
   expect(unzip('source', '-p', 'fkn-lib/lib/src/index.ts'), 'of the version that is in Vault').toBe('as it is read')
-  expect(first.world.mozilla.notes).toBe('How to try it.\nThe account for Sync.')
+  expect(first.world.mozilla.notes).toBe('How to try it.')
 
   expect((await first.release()).code).toBe(0)
   expectReleased(first)
@@ -203,8 +201,7 @@ test('publishes a version everywhere, goes on from wherever it was stopped, and 
   }
 })
 
-test('tries a version without sending anything, also before there is an account for the reviewers', async () => {
-  rmSync(reviewers)
+test('tries a version without sending anything', async () => {
   const { world, origin, release } = computer()
   const asked = new Set<string>()
   const { code, output } = await release(['0.1.0', '--try'], {
@@ -214,7 +211,6 @@ test('tries a version without sending anything, also before there is an account 
       return answer()
     },
   })
-  expect(output).toContain(`The account for the reviewers is missing in ${reviewers}`)
   expect(output.split('\n').slice(-5)).toEqual([
     'Website: build/release/site to https://dash.cloudflare.com',
     'Chrome: build/release/vault-0.1.0-chrome.zip to https://chrome.google.com/webstore/devconsole',
@@ -246,8 +242,6 @@ const more = (files: Record<string, string>) => (it: Computer) => change(it, { '
 const headers = "/*\n  content-security-policy: default-src 'none'\n"
 
 test.each<[why: string, words: string, before: (it: Computer) => void, args?: string[], input?: string]>([
-  ['no account for the reviewers', `missing in ${reviewers}`, () => rmSync(reviewers)],
-  ['more notes than Mozilla reads', 'with the account there are 3000', (it) => change(it, { 'store/notes.txt': 'x'.repeat(2978) })],
   ['a version that is none', 'node scripts/release.mjs 0.1.0 [--try]', () => {}, ['0.1']],
   ['a word that it does not know', 'node scripts/release.mjs 0.1.0 [--try]', () => {}, ['0.1.0', '--tyr']],
   ['no keys', 'The keys have to come as JSON', () => {}, ['0.1.0'], ''],
