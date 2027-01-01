@@ -76,6 +76,8 @@ export const startVault = (store: Store, alone: Alone, reach: Reach) => {
       } finally {
         // a sign-out from before can have ended meanwhile
         await noteSignIn(true).catch(() => {})
+        // and a sync from before knows nothing of it
+        changed = true
       }
     },
     /** Whoever wants to sync here after that has to sign in first. */

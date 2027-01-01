@@ -50,6 +50,24 @@ test('the yes to an empty account counts for that one and no other, also when th
   expect((await start().replace(null, 'Ada')).state).toBe('done')
 })
 
+test('a sync that began before a sign-in does not answer whoever asks after it', async () => {
+  const [mine, { store, alone }, held] = [account(), computer(), Promise.withResolvers<void>()]
+  const answers = [async () => {
+    await held.promise
+    throw new Unreached('signed out')
+  }]
+  const vault = startVault(store, alone, async (work) => {
+    await answers.shift()?.()
+    return work({ ...mine.fkn, name: async () => 'Ben', signOut: async () => {} })
+  })
+  await vault.create('correct horse battery staple')
+  const before = vault.sync()
+  await vault.signIn(async () => {})
+  const after = vault.sync()
+  held.resolve()
+  expect([(await before).state, (await after).state]).toEqual(['signed out', 'empty'])
+})
+
 test('a sync that began before both vaults were put together does not answer whoever asks after that', async () => {
   const [mine, { store, alone }, other, held] = [account(), computer(), computer().window(), Promise.withResolvers<void>()]
   await other.create('another main password')

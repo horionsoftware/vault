@@ -114,6 +114,28 @@ test('stopped and started again it is as open as before, and whoever asks first 
   expect(await ask('list')).toMatchObject({ value: [{ id: 'one', fields: { password: 'secret' } }] })
 })
 
+test('after a sign-in it says whether FKN can be asked now, and when it was not reached', async () => {
+  // the one that this background goes by
+  const { Unreached } = await import('../../src/vault/vault')
+  const { reach } = parts
+  for (const [why, answer] of [['signed out', { value: false }], ['shut', { value: false }], ['silent', { unreached: 'silent' }]] as const) {
+    parts.reach = async () => { throw new Unreached(why) }
+    expect(await browser.ask('signIn'), why).toEqual(answer)
+  }
+  parts.reach = reach
+  expect(await browser.ask('signIn')).toEqual({ value: true })
+})
+
+test('the pages of the extension look again only once the outcome is there', async () => {
+  const { Unreached } = await import('../../src/vault/vault')
+  const seen: unknown[] = []
+  const look = async () => (await browser.ask('status') as unknown as { value: { last?: { state: string } } }).value.last?.state
+  Object.assign(chrome.runtime, { sendMessage: async () => void seen.push(await look()) })
+  parts.reach = async () => { throw new Unreached('full') }
+  await browser.ask('sync')
+  await expect.poll(() => seen.at(-1)).toBe('full')
+})
+
 test('a computer that slept past the picked time finds it locked, though no alarm came', async () => {
   const { storage, ask, isOpen } = browser
   storage.local.kept.lockAfter = 15

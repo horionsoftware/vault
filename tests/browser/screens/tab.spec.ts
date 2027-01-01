@@ -390,6 +390,34 @@ test('a question that was closed while it worked still says what went wrong', as
   await expect(toast(page)).toHaveText('FKN was not reached')
 })
 
+test('what a sign-in said is over once a sync went well', async ({ page }) => {
+  await share(page)
+  await fknIs(page, 'signed out')
+  await comeBack(page)
+  await page.evaluate(() => void (standIn.whyThen = 'silent'))
+  await press(page, 'Sign in')
+  await expect(line(page)).toHaveText('FKN was not reached')
+  await fknIs(page)
+  await comeBack(page)
+  await expect(line(page)).toHaveCount(0)
+  await saysOfFkn(page, 'Synced')
+})
+
+test('whoever begins anew in the same window hears as well that FKN was not reached', async ({ page }) => {
+  await share(page)
+  await open(page, 'Settings', 'Account security')
+  await press(page, 'Remove from this device')
+  await press(page, 'Remove')
+  await press(page, 'Agree')
+  await press(page, 'Create a vault')
+  for (const label of ['Main password', 'Again']) await fill(page, label, PASSWORD)
+  await press(page, 'Create')
+  await press(page, 'Sync')
+  await page.evaluate(() => void (standIn.whyThen = 'silent'))
+  await press(page, 'Sign in to FKN')
+  await expect(line(page), 'the last sync was one of the vault before').toHaveText('FKN was not reached')
+})
+
 test('a copy at FKN that does not open is replaced only by the person', async ({ page }) => {
   await share(page)
   await page.evaluate(() => {

@@ -1,6 +1,6 @@
 import { alone, store } from '../vault/disk'
 import { encode, lockKey, unlockKey } from '../vault/file'
-import { startVault } from '../vault/vault'
+import { startVault, Unreached } from '../vault/vault'
 import { startBadge } from './badge'
 import { answer, type Call } from './bridge'
 import { clear, copied } from './clipboard'
@@ -36,7 +36,8 @@ const { key, ...own } = startVault(
     },
   },
   alone,
-  (work) => reach(work).finally(tell),
+  // not waited for: the outcome is noted right after this, and only then do they look
+  (work) => reach(work).finally(() => void tell()),
 )
 const vault = { ...own, ...startMade({ key, ...own }) }
 
@@ -119,7 +120,8 @@ const asked = {
   signIn: async () => {
     await vault.signIn(signIn)
     const { state } = await vault.sync()
-    return !['signed out', 'shut', 'silent'].includes(state)
+    if (state === 'silent') throw new Unreached(state)
+    return !['signed out', 'shut'].includes(state)
   },
   hideTab,
   /** From the tab that asked for a passkey to the page where the person was. When it `opened` the vault, the popup goes on there. */

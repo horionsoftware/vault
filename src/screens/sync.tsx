@@ -31,7 +31,7 @@ export const useSync = (vault: { sync: () => Promise<unknown> }, isOn: boolean, 
 
 const useLine = () => {
   const { host: { vault, signIn, erases }, status, syncs, refresh, go } = useHere()
-  const { last } = status
+  const { shared, last } = status
   const { busy, said, run } = useWork()
   const act = (work: () => Promise<unknown>) => () => run(async () => void (await work().finally(refresh)))
   const connect = act(async () => (await signIn()) && vault.sync())
@@ -42,9 +42,12 @@ const useLine = () => {
     first: () => go('sync'),
     other: () => go('other'),
   }
+  // a sign-in that did not reach FKN has nothing more to say once a sync did
+  const isReached = shared && last && !['signed out', 'shut', 'silent'].includes(last.state)
+  const wrong = isReached && said === WORDS.silent ? undefined : said
   // after something went wrong there is always a button to press once more
-  const { text, button = said && 'Try again', does = 'sync' } = lineOf(status, busy || syncs, erases)
-  return { text: said ?? text, button, press: press[does], connect, busy }
+  const { text, button = wrong && 'Try again', does = 'sync' } = lineOf(status, busy || syncs, erases)
+  return { text: wrong ?? text, button, press: press[does], connect, busy }
 }
 
 /** Over the list, only while the person has to do something about it. */
