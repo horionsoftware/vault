@@ -95,7 +95,7 @@ for (const name of ['chrome', 'firefox'] as const) {
       expect(await get(first, 'replace', null, account)).toMatchObject({ state: 'done' })
 
       expect(await get(second, 'sync')).toEqual({ state: 'signed out', version: null })
-      await signIn(second, 'Connect your account', 'Sign in and connect')
+      await signIn(second, 'wants to use your account', 'Sign in and connect')
       expect(await get(second, 'sync')).toMatchObject({ state: 'locked' })
       await get(second, 'unlockFrom', main)
 
@@ -121,7 +121,7 @@ for (const name of ['chrome', 'firefox'] as const) {
         }
       })`)
       expect(await get(first, 'sync')).toEqual({ state: 'shut', version: null })
-      await signIn(first, 'Sign in again to open your encrypted files', 'Unlock with account password')
+      await signIn(first, 'sign in again to open your encrypted files', 'Unlock with account password')
       await sync(first)
 
       // whoever is still signed in at fkn.app has to sign in once more here
@@ -137,7 +137,7 @@ for (const name of ['chrome', 'firefox'] as const) {
       await presses('Create a vault')
       await type(await says('Again'), { password: other })
       await presses('Create', 'Sign in to FKN')
-      await connect(third, 'Connect your account', 'Sign in and connect')
+      await connect(third, 'wants to use your account', 'Sign in and connect')
       await says('Another vault in this account')
       await presses('Not now')
       // the next window knows nothing of that, and takes the vault off again
@@ -149,7 +149,7 @@ for (const name of ['chrome', 'firefox'] as const) {
       await third.page(`${web}/account`)
       await fkn(third, '/account', account)
       await presses('Open my vault', 'Sign in to FKN')
-      const card = await fkn(third, '/api', 'Connect your account')
+      const card = await fkn(third, '/api', 'wants to use your account')
       await expect(async () => {
         await card.press('Connect').catch(() => {})
         await expect.poll(async () => (await third.documents()).some(({ url }) => url.startsWith(`${web}/connect`)), { timeout: 2_000 }).toBe(true)

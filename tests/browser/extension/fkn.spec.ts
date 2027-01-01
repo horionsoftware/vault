@@ -72,7 +72,7 @@ for (const name of ['chrome', 'firefox'] as const) {
       expect(await inFront()).toBe(true)
       let over = false
       const signIn = device.ask('signIn').finally(() => (over = true))
-      await expect.poll(async () => (await card())?.evaluate('document.body.innerText')).toContain('Connect your account')
+      await expect.poll(async () => (await card())?.evaluate('document.body.innerText')).toMatch(/^Connect$/m)
       // a sync at the same time has a page of its own
       expect(await device.ask('sync')).toEqual(signedOut)
       expect([await inFront(), over]).toEqual([false, false])

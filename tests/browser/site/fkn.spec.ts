@@ -32,7 +32,7 @@ test('FKN comes into the page with the first sync, and shows only while a person
 
   const signedIn = page.evaluate(() => signIn())
   const card = frame.contentFrame()
-  await expect(card.getByText('Connect your account')).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Connect', exact: true })).toBeVisible()
   await expect(frame).toBeVisible()
   // FKN takes no press in the first moment of its card, and the frame can go some time after the card
   await expect(async () => {
