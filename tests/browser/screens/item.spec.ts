@@ -396,7 +396,7 @@ test.describe('beside a web page', () => {
     await answer(page, 'Autofill')
     const first = ['fill', 'card', { sure: false }]
     await expect.poll(() => calls(page)).toEqual([first, first, ['fill', 'card', { sure: false, frame: 'https://pay.example' }]])
-    await expect(toast(page)).toBeEmpty()
+    expect(await toast(page).innerText()).toBe('')
   })
 
   test('a login that asks for the main password goes nowhere before it', async ({ page }) => {

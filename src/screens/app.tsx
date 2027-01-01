@@ -164,10 +164,8 @@ export const App = ({ host }: { host: Host }) => {
   useEffect(() => void (document.documentElement.dataset.theme = settings.theme ?? ''), [settings.theme])
   // what somebody began in a web page is not begun again, and an item that wants the main password wants it again
   useEffect(() => host.leave?.({ place: /^(fill|back)/.test(place) ? '' : place.replace(/^item/, 'view') }), [place])
-  useEffect(() => {
-    const timer = said && setTimeout(setSaid, 5000)
-    return () => clearTimeout(timer)
-  }, [said])
+  // each goes after its own time, and takes no newer one along
+  useEffect(() => void (said && setTimeout(() => setSaid((now) => (now === said ? undefined : now)), 5000)), [said])
   const { status, items = [], folders = [], why } = seen ?? {}
   const isOpen = !!status?.open
   // the folder that the list was filtered by has another name now, or is gone

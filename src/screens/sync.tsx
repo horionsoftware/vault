@@ -35,10 +35,16 @@ export const useSync = (vault: { sync: () => Promise<unknown> }, isOpen: boolean
 }
 
 const useLine = () => {
-  const { host: { vault, signIn, erases }, status, syncs, refresh, go } = useHere()
-  const { shared, last } = status
-  const { busy, said, run } = useWork()
-  const act = (work: () => Promise<unknown>) => () => run(async () => void (await work().finally(refresh)))
+  const { host: { vault, signIn, erases }, status, syncs, refresh, go, say } = useHere()
+  const { last } = status
+  const { busy, run } = useWork()
+  const act = (work: () => Promise<unknown>) => async () => {
+    // what the press before came to is over
+    say('')
+    const wrong = await run(async () => void (await work().finally(refresh)))
+    if (wrong) say(wrong)
+  }
+  const now = act(async () => (await vault.sync()).state === 'done' && say('Synced'))
   const connect = act(async () => (await signIn()) && vault.sync())
   const press = {
     sync: act(vault.sync),
@@ -47,12 +53,8 @@ const useLine = () => {
     first: () => go('sync'),
     other: () => go('other'),
   }
-  // a sign-in that did not reach FKN has nothing more to say once a sync did
-  const isReached = shared && last && !['signed out', 'shut', 'silent'].includes(last.state)
-  const wrong = isReached && said === WORDS.silent ? undefined : said
-  // after something went wrong there is always a button to press once more
-  const { text, button = wrong && 'Try again', does = 'sync' } = lineOf(status, busy || syncs, erases)
-  return { text: wrong ?? text, button, press: press[does], connect, busy }
+  const { text, button, does = 'sync' } = lineOf(status, busy || syncs, erases)
+  return { text, button, press: press[does], connect, now, busy }
 }
 
 /** Over the list, only while the person has to do something about it. */
@@ -69,17 +71,12 @@ export const Line = () => {
 }
 
 export const Account = () => {
-  const { host: { vault }, status: { shared }, refresh, ask, say } = useHere()
-  const { text, button, press, busy } = useLine()
+  const { host: { vault }, status: { shared }, refresh, ask } = useHere()
+  const { text, button, press, now, busy } = useLine()
   const act = useAct()
   const lock = () => act(async () => {
     await vault.lock()
     await refresh()
-  })
-  const sync = () => act(async () => {
-    const { state } = await vault.sync()
-    await refresh()
-    if (state === 'done') say('Synced')
   })
   return (
     <Screen title="Account" back={() => back()}>
@@ -87,7 +84,7 @@ export const Account = () => {
         <div class="card">
           <div><span class="label">FKN</span><div role="status">{text}</div></div>
           {button ? <button type="button" class="main" aria-disabled={busy} onClick={() => void press()}>{button}</button>
-            : shared && <button type="button" aria-disabled={busy} onClick={() => void sync()}>Sync now</button>}
+            : shared && <button type="button" aria-disabled={busy} onClick={() => void now()}>Sync now</button>}
         </div>
         <ul class="lines">
           <Go icon={ShieldCheck} to="settings/security">Account security</Go>

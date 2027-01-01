@@ -137,15 +137,26 @@ test('a sign-in begins once, and says when FKN was not reached', async ({ page }
   await button.click({ force: true })
   await expect.poll(() => calls(page)).toEqual([['signIn']])
   await answer(page)
-  await expect(line(page)).toHaveText('FKN was not reached')
+  await expect(toast(page)).toHaveText('FKN was not reached')
+  await expect(line(page), 'that says what the last sync met').toHaveText('Only on this device')
   await page.evaluate(() => void (standIn.whyThen = undefined))
   await button.click()
   await expect(line(page)).toHaveText('No vault in this account')
+  expect(await toast(page).innerText(), 'what the press before came to').toBe('')
   expect(await calls(page), 'in the extension each one opens a tab').toEqual([['signIn'], ['signIn']])
 
   await press(page, 'Sync with Ben')
   await press(page, 'Done')
   await open(page, 'Vault')
+  await page.getByRole('button', { name: 'Account, Synced' }).click()
+  await hold(page)
+  const now = page.getByRole('button', { name: 'Sync now' })
+  await now.click()
+  await expect(now, 'it can take half a minute').toBeDisabled()
+  await answer(page)
+  await expect(toast(page)).toHaveText('Synced')
+  await expect(now).toBeEnabled()
+  await press(page, 'Back')
   await fknIs(page, 'signed out')
   await comeBack(page)
   await expect(line(page)).toHaveText('Signed out of FKN')
@@ -517,6 +528,31 @@ test('whoever comes to another vault by its address has the sync one page back',
   await expect(title(page)).toHaveText('Sync')
 })
 
+test('a message stays its time, also when that of the one before ends just then', async ({ page }) => {
+  await page.addInitScript(() => {
+    const [start, ends] = [setTimeout, [] as (() => void)[]]
+    const later = (work: () => void, time?: number) => (time === 5000 ? (ends.push(work), 0) : start(work, time))
+    Object.assign(globalThis, { ends, setTimeout: later })
+  })
+  const end = (which: number) =>
+    page.evaluate((which) => {
+      const { ends } = globalThis as unknown as { ends: (() => void)[] }
+      ends[which]!()
+      return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(ends.length))))
+    }, which)
+  await stand(page, '/?tab')
+  await open(page, 'Generator')
+  await press(page, 'Copy')
+  await expect(toast(page)).toHaveText('Password copied')
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 300)))
+  await press(page, 'Copy')
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 300)))
+  expect(await end(0), 'one for each').toBe(2)
+  expect(await toast(page).innerText()).toBe('Password copied')
+  await end(1)
+  expect(await toast(page).innerText()).toBe('')
+})
+
 test('a question that was closed while it worked still says what went wrong', async ({ page }) => {
   await meetOther(page)
   await press(page, 'Replace it')
@@ -527,34 +563,6 @@ test('a question that was closed while it worked still says what went wrong', as
   await fknIs(page, 'silent')
   await answer(page)
   await expect(toast(page)).toHaveText('FKN was not reached')
-})
-
-test('what a sign-in said is over once a sync went well', async ({ page }) => {
-  await share(page)
-  await fknIs(page, 'signed out')
-  await comeBack(page)
-  await page.evaluate(() => void (standIn.whyThen = 'silent'))
-  await press(page, 'Sign in')
-  await expect(line(page)).toHaveText('FKN was not reached')
-  await fknIs(page)
-  await comeBack(page)
-  await expect(line(page)).toHaveCount(0)
-  await saysOfFkn(page, 'Synced')
-})
-
-test('whoever begins anew in the same window hears as well that FKN was not reached', async ({ page }) => {
-  await share(page)
-  await open(page, 'Settings', 'Account security')
-  await press(page, 'Remove from this device')
-  await press(page, 'Remove')
-  await press(page, 'Agree')
-  await press(page, 'Create a vault')
-  for (const label of ['Main password', 'Again']) await fill(page, label, PASSWORD)
-  await press(page, 'Create')
-  await press(page, 'Sync')
-  await page.evaluate(() => void (standIn.whyThen = 'silent'))
-  await press(page, 'Sign in to FKN')
-  await expect(line(page), 'the last sync was one of the vault before').toHaveText('FKN was not reached')
 })
 
 test('a copy at FKN that does not open is replaced only by the person', async ({ page }) => {
