@@ -132,7 +132,7 @@ const lossOf = ({ shared, unsent, last }: Status) => {
   const state = last?.state ?? 'silent'
   if (!shared || ['empty', 'other', 'damaged'].includes(state)) return 'The vault is only on this device. It will be gone.'
   // the copy at FKN may be gone by now, with the account or for another vault
-  if (['signed out', 'shut', 'silent'].includes(state)) return `${WORDS[state]}. This may be the only copy.`
+  if (['signed out', 'shut', 'full', 'newer', 'silent'].includes(state)) return `${WORDS[state]}. This may be the only copy.`
   return unsent ? 'The last changes are only on this device. They will be gone.' : 'The vault stays at FKN.'
 }
 

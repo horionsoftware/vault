@@ -359,6 +359,25 @@ test('an empty account that is full takes the vault once there is room', async (
   await expect(line(page)).toHaveText('Synced')
 })
 
+test('a vault that got no room at FKN, or that nobody can look for there, may be the only copy', async ({ page }) => {
+  await meetOther(page)
+  await page.evaluate(() => void (standIn.isFull = true))
+  await fill(page, 'Its main password', OTHER)
+  await press(page, 'Open')
+  await press(page, 'Put both together')
+  await saysOfFkn(page, 'The FKN account is full')
+  await open(page, 'Settings', 'Account security')
+  await press(page, 'Remove from this device')
+  await expect(dialog(page), 'all of theirs is only here').toContainText('The FKN account is full. This may be the only copy.')
+  await press(page, 'Cancel')
+  await page.evaluate(() => {
+    standIn.isFull = false
+    standIn.mine.put(new TextEncoder().encode('{"format":2}\n'))
+  })
+  await press(page, 'Remove from this device')
+  await expect(dialog(page), 'it can be another vault').toContainText('Update Vault to sync. This may be the only copy.')
+})
+
 for (const way of ['Open', 'Put both together']) {
   test(`whoever is signed out at another vault finds the sign-in one page back: ${way}`, async ({ page }) => {
     await meetOther(page)
