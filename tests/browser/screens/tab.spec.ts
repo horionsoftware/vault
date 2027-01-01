@@ -844,14 +844,13 @@ test('a new device opens the vault of the account', async ({ page }) => {
   expect(await writes(page)).toBe(0)
 })
 
-test('a locked device says that its last changes are lost, when it cannot send them', async ({ page }) => {
+test('a locked device cannot tell that another vault took its place at FKN, and never says that it stays there', async ({ page }) => {
   await share(page)
-  await fknIs(page, 'silent')
-  await page.evaluate(() => standIn.vault.set('shop', { username: 'ada@work.example' }))
-  await changeElsewhere(page)
-  await fknIs(page)
+  await page.evaluate(() => standIn.vault.lock())
+  await putOther(page, 'Bakery')
+  await page.evaluate(() => standIn.tell())
   await press(page, 'Remove from this device')
-  await expect(dialog(page)).toContainText('The last changes are only on this device. They will be gone.')
+  await expect(dialog(page)).toContainText('Not synced yet. This may be the only copy.')
 })
 
 // Firefox gives nobody a way to FKN once somebody took back that anything may leave, and then it looks as if they were signed out
@@ -927,6 +926,21 @@ test('FKN hears nothing of a vault that never was there', async ({ page }) => {
   await press(page, 'Remove')
   await expect(page.getByRole('button', { name: 'Agree' })).toBeVisible()
   expect(await calls(page)).toEqual([])
+})
+
+test('a change since the last sync counts before a vault is removed, though that one went well', async ({ page }) => {
+  await share(page)
+  await hold(page)
+  await page.evaluate(async () => {
+    await standIn.vault.set('shop', { username: 'ada@work.example' })
+    standIn.vault.sync = async () => {
+      throw new Error('no disk')
+    }
+    standIn.tell()
+  })
+  await open(page, 'Settings', 'Account security')
+  await press(page, 'Remove from this device')
+  await expect(dialog(page)).toContainText('Not synced yet. This may be the only copy.')
 })
 
 test('it sends what waits before it says what is lost', async ({ page }) => {
