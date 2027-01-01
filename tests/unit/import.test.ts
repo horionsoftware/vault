@@ -3,7 +3,7 @@ import '../weak'
 
 import { readFile } from 'node:fs/promises'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { toBitwarden } from '../../src/vault/bitwarden'
 import { Refused } from '../../src/vault/file'
@@ -495,6 +495,14 @@ test('what came from Bitwarden goes back as it was', async () => {
     expect(says(items.find(({ id }) => id === before.id)!)).toEqual(says(expected))
   }
   expect(await found(toBitwarden(await one.list(), await one.folders())), 'and in again').toEqual(await found(PLAIN))
+})
+
+test('a passkey that counted goes on above all that a website has seen of it here', async () => {
+  const one = await device(await found(JSON.stringify({ items: [{ ...SHOP, login: { ...LOGIN, fido2Credentials: [{ ...PASSKEY, counter: '7' }] } }] })))
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_999)
+  const { items } = await out(one)
+  clock.mockRestore()
+  expect(items).toMatchObject([{ login: { fido2Credentials: [{ ...PASSKEY, counter: '1800000000' }] } }])
 })
 
 test('what was made or changed here goes out whole', async () => {

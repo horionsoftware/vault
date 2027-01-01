@@ -4,6 +4,7 @@ import { argon2idAsync } from '@noble/hashes/argon2.js'
 import { type Entry, type Line, RULES, several, toEntry, toFields, toFolders } from './entry'
 import { type Bytes, encode, join, Refused } from './file'
 import type { Fields } from './items'
+import { counted, type Passkey } from './passkey'
 import { ADDRESS, filled, hostOf, tidy } from './tidy'
 
 type Field = { name?: string | null, value?: string | null, type: number, linkedId?: number | null }
@@ -173,7 +174,7 @@ const toItem = (id: string, all: Fields, folderId?: string) => {
         password: password ?? null,
         totp: code ?? null,
         uris,
-        fido2Credentials: several(all, 'passkey').map(([, passkey]) => passkey),
+        fido2Credentials: several<Passkey>(all, 'passkey').map(([, passkey]) => counted(passkey)),
       },
     }
     : isWhole ? { type: TYPES[type] ?? number, [type]: parts }

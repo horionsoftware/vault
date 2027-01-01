@@ -92,11 +92,7 @@ export const startPasskeys = (vault: Pick<Vault, 'key' | 'status' | 'set' | 'use
   }
 
   const signIn = async (waits: Waits & Get, { item, passkey }: Found) => {
-    // one that counted in another password manager goes on with that, or the website could take it for a copy
-    const count = Number(passkey.counter ?? 0)
-    const next = count ? { ...passkey, counter: String(count + 1) } : passkey
-    if (count) await vault.set(item.id, { [`passkey ${passkey.credentialId}`]: next })
-    const isThere = await end(waits, { answer: await use(next, waits.get, waits.origin, (await vault.status()).shared) })
+    const isThere = await end(waits, { answer: await use(passkey, waits.get, waits.origin, (await vault.status()).shared) })
     if (!(await isPrivate(waits.tabId))) await vault.use(item.id)
     return isThere
   }

@@ -38,6 +38,13 @@ const hash = async (bytes: Bytes) => new Uint8Array(await crypto.subtle.digest('
 export const idOf = ({ credentialId }: Pick<Passkey, 'credentialId'>) =>
   credentialId.startsWith('b64.') ? credentialId.slice(4) : toText(Uint8Array.fromHex(credentialId.replaceAll('-', '')))
 
+/**
+ * One that counted in another password manager goes on with the clock, which is further every time and on every device, or a website could take it for a copy.
+ * The vault keeps no count of its own: that would say when somebody signed in. Any other one says 0 for ever.
+ */
+export const counted = (passkey: Passkey): Passkey =>
+  (Number(passkey.counter) ? { ...passkey, counter: String(Math.floor(Date.now() / 1000)) } : passkey)
+
 const sayAs = async ({ rpId, counter = 0 }: Passkey, isShared: boolean, made?: Bytes) => {
   const said = join(await hash(encode(rpId)), new Uint8Array(5))
   said[32] = HERE | VERIFIED | MOVABLE | (isShared ? COPIED : 0) | (made ? NEW : 0)
@@ -134,7 +141,7 @@ export const use = async (
   const id = idOf(passkey)
   const key = await crypto.subtle.importKey('pkcs8', fromText(keyValue), { name: keyAlgorithm, namedCurve: keyCurve }, false, ['sign'])
   const asked = clientData('get', challenge, origin)
-  const said = await sayAs(passkey, isShared)
+  const said = await sayAs(counted(passkey), isShared)
   // an import can bring one of the longer curve
   const how = { name: keyAlgorithm, hash: keyCurve === 'P-384' ? 'SHA-384' : 'SHA-256' }
   const signature = await crypto.subtle.sign(how, key, join(said, await hash(asked)))

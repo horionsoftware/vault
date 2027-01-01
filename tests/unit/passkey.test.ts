@@ -1,6 +1,6 @@
 import { createHash, createPublicKey, generateKeyPairSync, verify } from 'node:crypto'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { fromText, idOf, make, type Passkey, toText, use } from '../../src/vault/passkey'
 
@@ -129,12 +129,14 @@ test('one from another password manager signs in, also with a longer curve, an i
   const long = generateKeyPairSync('ec', { namedCurve: 'P-384' })
   const id = toText(crypto.getRandomValues(new Uint8Array(48)))
   const passkey: Passkey = {
-    credentialId: `b64.${id}`, keyType: 'public-key', keyAlgorithm: 'ECDSA', keyCurve: 'P-384', rpId: RP, userHandle: null, counter: '258',
+    credentialId: `b64.${id}`, keyType: 'public-key', keyAlgorithm: 'ECDSA', keyCurve: 'P-384', rpId: RP, userHandle: null, counter: '7',
     keyValue: long.privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url'),
   }
   const challenge = toText(new Uint8Array(16))
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_999)
   const signIn = await use(passkey, { challenge }, ORIGIN, true)
+  clock.mockRestore()
   expect(signIn.id).toBe(id)
   expect(signIn.response).not.toHaveProperty('userHandle')
-  check(signIn, challenge, long.publicKey.export({ format: 'der', type: 'spki' }).toString('base64url'), { count: 258, how: 'sha384' })
+  check(signIn, challenge, long.publicKey.export({ format: 'der', type: 'spki' }).toString('base64url'), { count: 1_800_000_000, how: 'sha384' })
 })

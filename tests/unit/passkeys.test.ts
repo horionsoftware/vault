@@ -240,20 +240,20 @@ test('whoever presses twice makes one, which takes the place of theirs in that l
   expect(idsIn(items[id!]!).sort()).toEqual([idOf(other), idOf(bob), next.made].sort())
 })
 
-test('one that counted in another password manager goes on with that, and any other says nothing', async () => {
+test('one that counted in another password manager goes on with the clock, any other says nothing, and no sign-in is written into the vault', async () => {
   const passkeys = start()
   const [counted, other] = [await passkeyFor('shop.example', 'ada', { counter: '7' }), await passkeyFor('shop.example', 'bob')]
   items = { one: loginWith(counted), two: loginWith(other) }
-  const countIn = async (passkey: Passkey) => {
-    told.length = did.length = 0
+  const countIn = async (passkey: Passkey, now: number) => {
+    vi.setSystemTime(now)
+    told.length = 0
     await passkeys.hear('one', get({ rpId: 'shop.example' }), where())
     await passkeys.pick(tab, idOf(passkey))
     const { answer: { response } } = answers()[0]!
     return new DataView(fromText(response.authenticatorData).buffer).getUint32(33)
   }
-  expect([await countIn(counted), did]).toEqual([8, [['set', false], ['use', 'one']]])
-  expect([await countIn(counted), await countIn(other)]).toEqual([9, 0])
-  expect(did).toEqual([['use', 'two']])
+  expect([await countIn(counted, 1_800_000_000_999), await countIn(counted, 1_800_000_001_000), await countIn(other, 1_800_000_002_000)]).toEqual([1_800_000_000, 1_800_000_001, 0])
+  expect(did).toEqual([['use', 'one'], ['use', 'one'], ['use', 'two']])
 })
 
 test('one that does not say whose it is signs in only where the website names it', async () => {
