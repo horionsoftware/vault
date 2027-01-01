@@ -77,6 +77,7 @@ export const WORDS: Record<string, string> = {
   damaged: 'The copy at FKN does not open',
   'signed out': 'Signed out of FKN',
   shut: 'FKN is locked',
+  full: 'The FKN account is full',
   silent: 'FKN was not reached',
   memory: 'Not enough memory',
 }

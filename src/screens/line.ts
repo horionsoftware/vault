@@ -10,6 +10,7 @@ export const lineOf = ({ shared, unsent, last }: Status, runs = false, erases = 
     case 'other': return { text, button: 'Open it', does: 'other' }
     case 'newer': return { text }
     case 'damaged': return { text, button: 'Replace it', does: 'replace' }
+    case 'full': return { text, button: 'Try again', does: 'sync' }
   }
   const failed = last && ['silent', 'busy', 'locked'].includes(last.state)
   if (!shared && !failed) return { text: erases ? 'The vault is gone after a week without a visit' : 'Only on this device', button: 'Sync', does: 'first' }

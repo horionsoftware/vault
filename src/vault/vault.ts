@@ -1,8 +1,8 @@
 import { type Alone, type Fkn, startDevice, type Store, type Synced } from './device'
 
-/** FKN could not be asked: nobody is signed in, its own lock is shut, or no answer came in time. */
+/** FKN did not do it: nobody is signed in, its own lock is shut, the account has no room for the vault, or it could not be asked just now. */
 export class Unreached extends Error {
-  why: 'signed out' | 'shut' | 'silent'
+  why: 'signed out' | 'shut' | 'full' | 'silent'
   constructor(why: Unreached['why']) {
     super(why)
     this.why = why

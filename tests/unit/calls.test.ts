@@ -35,11 +35,6 @@ vi.mock('@fkn/lib/cloud/fs', async () => {
     if (!here.who) throw Error('storage: not connected')
     return here.accounts[here.who]!
   }
-  const unlock = async () => {
-    if (!here.who) return false
-    if (!here.open) here.cards.push('Open your key')
-    return (here.open ||= here.press)
-  }
   const opened = async () => {
     const account = mine()
     // nobody presses on a page that nobody sees
@@ -47,6 +42,11 @@ vi.mock('@fkn/lib/cloud/fs', async () => {
     return account
   }
   const answers = {
+    unlock: async () => {
+      if (!here.who) return false
+      if (!here.open) here.cards.push('Open your key')
+      return (here.open ||= here.press)
+    },
     list: async () => (mine().file ? [{ path: 'another' }, { path: 'vault', updatedAt: mine().file!.stamp }] : [{ path: 'another' }]),
     encryption: async () => {
       const epoch = here.who ? here.accounts[here.who]!.epoch : null
@@ -65,7 +65,7 @@ vi.mock('@fkn/lib/cloud/fs', async () => {
       return account.file.stamp
     },
   }
-  const { list, encryption, readFileSealed, writeFile } = Object.fromEntries(
+  const { unlock, list, encryption, readFileSealed, writeFile } = Object.fromEntries(
     Object.entries(answers).map(([name, answer]) => [name, (...asked: never[]) => here.instead?.(name) ?? (answer as (...asked: never[]) => unknown)(...asked)]),
   )
   return { ...(await import('@fkn/lib/cloud/fs/errors')), unlock, list, encryption, readFileSealed, promises: { writeFile } }
@@ -164,28 +164,20 @@ test.each([
   ['signed out', Error('Not signed in')],
   ['shut', new StorageLockedError()],
   ['shut', Error('This account has no encryption keys yet')],
+  ['full', Error('Storage quota exceeded')],
+  ['full', Error('Object too large')],
+  ['full', Error('Object limit exceeded')],
   ['silent', Error('storage: api unreachable')],
-  ['silent', Error('storage: read failed (503)')],
-  ['silent', Error('storage: write failed (500)')],
-  ['silent', TypeError('Failed to fetch')],
-  ['silent', TypeError('Content-Length header of network response exceeds response Body.')],
-  ['silent', Error('Unexpected error.')],
-  ['silent', Error('FKN: the data plane worker is gone')],
-  ['silent', Error('storage query failed: 502')],
+  ['silent', Error('storage: transfer failed')],
   ['silent', Error('storage: the signed-in account changed, so this call was not made')],
-  ['silent', Error('FKN: the broker was replaced while this call was pending; retry it')],
-  ['silent', Error('Superseded key')],
-  ['silent', Error('Upload not found')],
+  ['silent', Error('osra: connection closed')],
+  ['silent', TypeError('Failed to fetch')],
+  ['silent', Error('words that came with its last release')],
 ] as const)('%s: "%o"', async (why, error) => {
-  here.instead = (name) => (name === 'list' ? undefined : Promise.reject(error))
-  for (const [, ask] of calls) await expect(ask()).rejects.toEqual(new Unreached(why))
-})
-
-test.each(['Storage quota exceeded', 'Object too large', 'storage: ifUpdatedAt is not a stamp'])('"%s" is thrown as it is', async (words) => {
-  const error = Error(words)
-  here.instead = (name) => (name === 'readFileSealed' || name === 'writeFile' ? Promise.reject(error) : undefined)
-  await expect(fkn.read()).rejects.toBe(error)
-  await expect(fkn.write(bytes(1), null)).rejects.toBe(error)
+  for (const [at, ask] of [['list', fkn.look], ['readFileSealed', fkn.read], ['writeFile', () => fkn.write(bytes(1), null)]] as const) {
+    here.instead = (name) => (name === at ? Promise.reject(error) : undefined)
+    await expect(ask(), at).rejects.toEqual(new Unreached(why))
+  }
 })
 
 test('signing in asks for the account, then for its key, and only for what is missing', async () => {
@@ -205,6 +197,11 @@ test('signing out leaves the file there', async () => {
   await expect(fkn.look()).rejects.toEqual(new Unreached('signed out'))
   here.who = 'Ben'
   expect(await fkn.read()).toMatchObject({ file: bytes(1) })
+})
+
+test('signing in says when FKN goes while it asks for the key', async () => {
+  here.instead = (name) => (name === 'unlock' ? Promise.reject(Error('FKN: the broker was replaced while this call was pending; retry it')) : undefined)
+  await expect(signIn()).rejects.toEqual(new Unreached('silent'))
 })
 
 test('signing in ends when FKN does not come', async () => {

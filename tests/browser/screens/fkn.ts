@@ -1,3 +1,4 @@
+import type { Fkn } from '../../../src/vault/device'
 import { type Reach, Unreached, type Vault } from '../../../src/vault/vault'
 import { account, computer } from '../../fakes'
 
@@ -12,6 +13,8 @@ const standIn = {
   why: 'signed out' as Unreached['why'] | undefined,
   /** What `signIn` makes of it. */
   whyThen: undefined as Unreached['why'] | undefined,
+  /** The account has no room for a vault. */
+  isFull: false,
   /** FKN answers after this. */
   wait: Promise.resolve(),
   /** Has the screens look again, as after a change in another window. */
@@ -38,7 +41,11 @@ export const reach: Reach = async (work) => {
     standIn.calls.push(['signOut'])
     standIn.why = 'signed out'
   }
-  return work({ ...standIn.mine.fkn, name: async () => standIn.name, signOut })
+  const write: Fkn['write'] = async (...given) => {
+    if (standIn.isFull) throw new Unreached('full')
+    return standIn.mine.fkn.write(...given)
+  }
+  return work({ ...standIn.mine.fkn, write, name: async () => standIn.name, signOut })
 }
 
 export const signIn = async () => {

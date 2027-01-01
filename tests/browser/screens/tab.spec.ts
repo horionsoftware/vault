@@ -89,17 +89,18 @@ test('it says why FKN was not asked, and what to do', async ({ page }) => {
     ['signed out', 'Signed out of FKN', 'Sign in'],
     ['shut', 'FKN is locked', 'Unlock'],
     ['silent', 'Not synced yet', 'Try again'],
+    ['full', 'The FKN account is full', 'Try again'],
   ] as const) {
     await fknIs(page, why)
     await comeBack(page)
     await expect(line(page)).toHaveText(text)
     await page.evaluate((id) => standIn.vault.remove(id), Object.keys(LOGINS)[(await writes(page)) - 1]!)
-    if (why === 'silent') await fknIs(page)
+    if (button === 'Try again') await fknIs(page)
     await press(page, button)
     await saysOfFkn(page, 'Synced')
     await expect(line(page)).toHaveCount(0)
   }
-  expect(await writes(page), 'each change that waited').toBe(4)
+  expect(await writes(page), 'each change that waited').toBe(5)
 
   // what came from FKN does not fit on the disk
   await page.evaluate(() => {
@@ -226,6 +227,19 @@ test('another vault is replaced only after a second yes', async ({ page }) => {
   await saysOfFkn(page, 'Synced')
   const there = await page.evaluate(async (password) => (await standIn.computer().other(standIn.mine.fkn, password)).list.length, PASSWORD)
   expect(there).toBe(Object.keys(LOGINS).length)
+})
+
+test('an empty account that is full takes the vault once there is room', async ({ page }) => {
+  await stand(page, '/?tab')
+  await open(page, 'Settings', 'Vault', 'Sync')
+  await press(page, 'Sign in to FKN')
+  await page.evaluate(() => void (standIn.isFull = true))
+  await press(page, 'Sync with Ben')
+  await expect(line(page)).toHaveText('The FKN account is full')
+  await page.evaluate(() => void (standIn.isFull = false))
+  await press(page, 'Try again')
+  await press(page, 'Sync with Ben')
+  await expect(line(page)).toHaveText('Synced')
 })
 
 test('a copy at FKN that does not open is replaced only by the person', async ({ page }) => {

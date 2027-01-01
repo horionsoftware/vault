@@ -18,6 +18,7 @@ test('one line says how the vault stands with FKN, and one button does something
   expect(line('silent', first)).toBe('Not synced yet | Try again')
   expect(line('empty', first)).toBe('Sync with Ben')
   expect(line('other', first)).toBe('Another vault in this account | Open it')
+  expect(line('full', first)).toBe('The FKN account is full | Try again')
 
   expect(line(undefined)).toBe('Synced')
   expect(line(undefined, { erases: true }), 'it is at FKN').toBe('Synced')
@@ -27,6 +28,7 @@ test('one line says how the vault stands with FKN, and one button does something
   for (const state of ['silent', 'busy', 'locked'] as const) expect(line(state), 'others may have changed something').toBe('Not synced yet | Try again')
   expect(line('signed out')).toBe('Signed out of FKN | Sign in')
   expect(line('shut')).toBe('FKN is locked | Unlock')
+  expect(line('full', { unsent: true })).toBe('The FKN account is full | Try again')
   expect(line('empty')).toBe('Sync with Ben')
   expect(line('other')).toBe('Another vault in this account | Open it')
   expect(line('newer')).toBe('Update Vault to sync')

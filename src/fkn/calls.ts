@@ -8,26 +8,23 @@ import { Unreached } from '../vault/vault'
 
 const path = 'vault'
 
-/** The errors that say that FKN cannot be asked just now. Any other one is a mistake of ours. */
+/** The errors of FKN that say more than that it cannot be asked just now. For that it has many words, and each of its releases can bring new ones. */
 const reasons: [Unreached['why'], RegExp][] = [
   ['signed out', /storage: not connected|Not signed in/],
   ['shut', /storage locked|This account has no encryption keys/],
-  ['silent', /storage: (api unreachable|read failed|write failed|the )|storage query failed|Unexpected error|FKN: the |Superseded key|Upload not found/],
-  // a transfer that breaks off is a TypeError in every browser, and each has other words for it
-  ['silent', /^TypeError/],
+  ['full', /Storage quota exceeded|Object too large|Object limit exceeded/],
 ]
+const sort = (error: unknown): never => {
+  if (error instanceof Unreached) throw error
+  throw new Unreached(reasons.find(([, words]) => words.test(String(error)))?.[0] ?? 'silent')
+}
 
 /** Half a minute lets a slow line send a vault, and Chrome gives the extension's page one minute for all of its calls. */
 const call =
   <Asked extends unknown[], Answer>(work: (...asked: Asked) => Promise<Answer>) =>
-  async (...asked: Asked): Promise<Answer> => {
+  (...asked: Asked): Promise<Answer> => {
     const late = new Promise<never>((_, reject) => setTimeout(reject, 30_000, new Unreached('silent')))
-    try {
-      return await Promise.race([work(...asked), late])
-    } catch (error) {
-      const why = reasons.find(([, words]) => words.test(String(error)))?.[0]
-      throw why ? new Unreached(why) : error
-    }
+    return Promise.race([work(...asked), late]).catch(sort)
   }
 
 /**
@@ -77,6 +74,5 @@ export const fkn = {
 export const signIn = async () => {
   // whether FKN is there at all, since the two after it have no limit: they wait for the person
   await call(encryption)()
-  await login()
-  return unlock()
+  return login().then(() => unlock()).catch(sort)
 }
