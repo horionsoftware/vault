@@ -139,6 +139,8 @@ const mutants = [
   ['a lock counts only once it is their turn at FKN', 'vault', 'const before = locks\n    return reach(async (fkn) => {', 'return reach(async (fkn) => {\n      const before = locks'],
   ['a yes for one vault counts for the next one', 'vault', 'device.key() === own && ', ''],
   ['a vault that is made anew meanwhile is put together with the other one', 'vault', 'device.join(fkn, password, version, own)', 'device.join(fkn, password, version)'],
+  ['a sync that failed here counts as the one before it', 'vault', "last = { state: error instanceof Unreached ? error.why : 'busy', version: null }\n      if (!(error instanceof Unreached)) throw error", "if (!(error instanceof Unreached)) throw error\n      last = { state: error.why, version: null }"],
+  ['the next vault goes by what the last one met', 'vault', 'if (!now.vault) last = undefined', ''],
   ['two syncs at once', 'vault', 'if (running) return', 'if (running && !running) return'],
   ['whoever asks in the middle gets the sync that did not see their change', 'vault', 'changed ? running', 'false ? running'],
   ['a secret of a counter gives a code', 'code', '/^otpauth:\\/\\/totp\\//i', '/^otpauth:/i'],

@@ -943,6 +943,19 @@ test('a change since the last sync counts before a vault is removed, though that
   await expect(dialog(page)).toContainText('Not synced yet. This may be the only copy.')
 })
 
+test('no outcome from before says that the vault stays at FKN', async ({ page }) => {
+  await share(page)
+  await putOther(page, 'Bakery')
+  await page.evaluate(() => {
+    standIn.mine.fkn.look = async () => {
+      throw new Error('no disk')
+    }
+  })
+  await open(page, 'Settings', 'Account security')
+  await press(page, 'Remove from this device')
+  await expect(dialog(page)).toContainText('This may be the only copy.')
+})
+
 test('it sends what waits before it says what is lost', async ({ page }) => {
   await share(page)
   await page.evaluate(async () => {

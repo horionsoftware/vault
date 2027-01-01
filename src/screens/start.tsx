@@ -142,7 +142,7 @@ export const Remove = ({ text, close }: { text?: string, close: () => void }) =>
   /** What it says once it was pressed. The status is that of a device without a vault by then. */
   const [now, setNow] = useState<string>()
   useEffect(() => {
-    if (!isKnown) vault.sync().then(refresh).catch(() => {}).finally(() => setKnown(true))
+    if (!isKnown) vault.sync().finally(refresh).catch(() => {}).finally(() => setKnown(true))
   }, [])
   const words = now ?? text ?? (isKnown ? lossOf(status) : 'Not synced yet')
   const forget = async () => {

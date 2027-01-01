@@ -81,6 +81,15 @@ test('what somebody asks for waits for a sync from before, which then never says
   expect([(await before).state, (await after).state, (await vault.status()).last?.state, asked.most]).toEqual(['empty', 'done', 'done', 1])
 })
 
+test('what the last sync met goes with the vault', async () => {
+  const { vault, share } = await begin()
+  await share()
+  await vault.forget()
+  expect((await vault.status()).last).toBeUndefined()
+  await vault.create('another horse battery staple')
+  expect((await vault.status()).last, 'the next one waits for a press of its own').toBeUndefined()
+})
+
 test('one sync at a time, and whoever asks in the middle gets one that saw their change', async () => {
   const { mine, asked, vault, share } = await begin()
   await share()
@@ -213,6 +222,18 @@ test('what somebody asked for is not done with the vault that was made after it'
   vault.lock()
   await vault.unlock('another horse battery staple')
   expect(await vault.list()).toEqual([])
+})
+
+test('a sync whose copy found no room here did not go well', async () => {
+  const { mine, vault, share, store } = await begin()
+  await share()
+  const phone = computer().window()
+  await phone.unlockFrom(mine.fkn, 'correct horse battery staple')
+  await phone.set('late', { password: 'late' })
+  await phone.sync(mine.fkn)
+  vi.spyOn(store, 'write').mockRejectedValueOnce(new Error('no room'))
+  await expect(vault.sync()).rejects.toThrow('no room')
+  expect((await vault.status()).last, 'and FKN was reached').toEqual({ state: 'busy', version: null })
 })
 
 test('nobody signs in without that being noted, whatever else is written meanwhile', async () => {

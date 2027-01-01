@@ -9,7 +9,7 @@ export class Unreached extends Error {
   }
 }
 
-/** `account` is whose an `empty` account is, so that the person can say yes to it. */
+/** `account` is whose an `empty` account is, so that the person can say yes to it. `busy` is also a sync that failed on this device. */
 export type Outcome = { state: Synced['state'] | Unreached['why'], version: string | null, account?: string }
 
 /** Gives FKN for as long as the work takes. The extension opens a page for that. */
@@ -46,8 +46,9 @@ export const startVault = (store: Store, alone: Alone, ask: Reach) => {
         return met.state === 'empty' ? { ...met, account: await fkn.name() } : met
       })
     } catch (error) {
+      // what came can also find no room here
+      last = { state: error instanceof Unreached ? error.why : 'busy', version: null }
       if (!(error instanceof Unreached)) throw error
-      last = { state: error.why, version: null }
     }
     return last
   }
@@ -71,7 +72,12 @@ export const startVault = (store: Store, alone: Alone, ask: Reach) => {
   return {
     ...device,
     /** `last` is what the last sync of this window came to. */
-    status: async () => ({ ...(await device.status()), last }),
+    status: async () => {
+      const now = await device.status()
+      // or the next vault here would go by it
+      if (!now.vault) last = undefined
+      return { ...now, last }
+    },
     sync,
     /** Puts this vault in the place of what a sync met there. */
     replace: attempt,
