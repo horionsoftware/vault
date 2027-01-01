@@ -274,11 +274,13 @@ test('another vault is replaced only after a second yes', async ({ page }) => {
     await fknIs(page, why)
     await yes.click()
     await expect(dialog(page), 'it was not replaced').toContainText(words)
+    expect(await toast(page).innerText(), 'once is enough').toBe('')
   }
   expect(await writes(page)).toBe(0)
   await fknIs(page)
   await hold(page)
   await yes.click()
+  await yes.click({ force: true })
   await expect(dialog(page).getByRole('button', { name: 'Cancel' }), 'it cannot be called back by now').toHaveCount(0)
   await dialog(page).getByRole('button', { name: 'Close' }).click()
   await expect(dialog(page)).toHaveCount(0)
@@ -526,6 +528,23 @@ test('whoever comes to another vault by its address has the sync one page back',
   await expect(title(page)).toHaveText('Another vault')
   await press(page, 'Back')
   await expect(title(page)).toHaveText('Sync')
+})
+
+test('no question stays over the locked screen', async ({ page }) => {
+  await meetOther(page)
+  await press(page, 'Replace it')
+  await page.evaluate(() => {
+    standIn.vault.lock()
+    standIn.tell()
+  })
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(field(page, 'Main password')).toBeFocused()
+  await press(page, 'Remove from this device')
+  await page.evaluate(() => new Promise((done) => {
+    standIn.tell()
+    setTimeout(done, 300)
+  }))
+  await expect(dialog(page), 'but one that is asked there does, also when it looks again').toContainText('The vault is only on this device. It will be gone.')
 })
 
 test('a message stays its time, also when that of the one before ends just then', async ({ page }) => {

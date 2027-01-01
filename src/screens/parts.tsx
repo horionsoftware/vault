@@ -330,7 +330,8 @@ export const Dialog = ({ title, close, children }: { title: string, close: () =>
     return () => {
       own.close()
       // what opened it can be gone, and then nothing else has the keyboard
-      if (own.contains(document.activeElement)) [...document.querySelectorAll('h1')].find((title) => !title.closest('[inert]'))?.focus()
+      const find = (what: string) => document.querySelector<HTMLElement>(what)
+      if (own.contains(document.activeElement)) (find('.front [autofocus]') ?? find('h1:not([inert] *)'))?.focus()
     }
   }, [])
   return (

@@ -174,6 +174,8 @@ export const App = ({ host }: { host: Host }) => {
   }, [folders])
   // somebody only wanted to unlock it, and goes on in the web page
   useEffect(() => void (isOpen && place === 'back' && close()), [isOpen, place])
+  // a question from before has no place over the locked screen
+  useEffect(() => void (status?.vault && !isOpen && dialog?.close()), [isOpen])
   const say = (text: string) => setSaid({ text })
   const syncs = useSync(host.vault, isOpen, !!(status?.shared || status?.last), refresh, say)
   const shape = host.popOut ? 'app popup' : host.openTab ? 'app popup window' : 'app'
