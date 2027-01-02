@@ -13,9 +13,10 @@ export type Memory = { used: Record<string, number>, choices: Choices, made: { v
 /**
  * All that a device keeps, always written as a whole: its copy of the vault, and which version at FKN is inside it. `end` is how the file of that version
  * ended. Ours ends otherwise as long as something waits here. `locked` is the vault's key under the answer of the passkey, and `memory` is locked under
- * the vault's key. `signedIn`: somebody signed in to FKN here, which lasts for longer than the vault, until they sign out.
+ * the vault's key, and so is `beside`, what was last seen of a Bitwarden account. `signedIn`: somebody signed in to FKN here, which lasts for longer than
+ * the vault, until they sign out.
  */
-export type Kept = { file?: Bytes, seen?: { version: string, end: string }, passkey?: Passkey & { locked: Bytes }, memory?: Bytes, signedIn?: true }
+export type Kept = { file?: Bytes, seen?: { version: string, end: string }, passkey?: Passkey & { locked: Bytes }, memory?: Bytes, beside?: Bytes, signedIn?: true }
 /** Gives back exactly what was written, or throws, unless it was asked for `anyway`. */
 export type Store = { read: (anyway?: true) => Promise<Kept>, write: (kept: Kept) => Promise<void> }
 /** Runs one piece of work at a time among all windows of the device. */
@@ -44,6 +45,9 @@ const REMEMBERED = 200
 
 /** The tag of AES-GCM, which no two files share. */
 const end = (file: Bytes) => file.slice(-16).toHex()
+
+/** An item is gone when nothing is left but what a device that had not heard of that can have written: a star, or another name for its folder. */
+export const isThere = (item: Item = {}) => Object.keys(shown(item)).some((name) => !['deleted', 'type', 'folder', 'favourite'].includes(name))
 
 /** One window's vault. All windows of a device share the store. `changed` runs after every change that is on the disk, and nobody waits for it. */
 export const startDevice = (store: Store, alone: Alone, changed = async () => {}) => {
@@ -85,11 +89,11 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
    */
   const take = (theirs: Vault, bytes: Bytes, version: string, own?: Bytes, wasHere = !!own) =>
     alone(async () => {
-      const { file, passkey, memory, ...kept } = await store.read()
+      const { file, passkey, memory, beside, ...kept } = await store.read()
       if (wasHere && !(own ? await keyOf(file, own) : file)) return undefined
       const both = file ? mergeCopies(await open(file, own ?? theirs.key), theirs) : theirs
-      // both belong to the key of the vault that was here
-      const stays = (await keyOf(file, theirs.key)) && { passkey, memory }
+      // they belong to the key of the vault that was here
+      const stays = (await keyOf(file, theirs.key)) && { passkey, memory, beside }
       await store.write({ ...kept, file: same(both, theirs) ? bytes : await save(both), seen: { version, end: end(bytes) }, ...stays })
       return both
     })
@@ -148,8 +152,6 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
     key = vault.key
   }
 
-  /** It is gone when nothing is left but what a device that had not heard of that can have written: a star, or another name for its folder. */
-  const isThere = (item: Item = {}) => Object.keys(shown(item)).some((name) => !['deleted', 'type', 'folder', 'favourite'].includes(name))
   /** One with a `kind` is not for the list. */
   const listOf = (items: Items) =>
     Object.entries(items).flatMap(([id, item]) => {
@@ -323,6 +325,23 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
           return [id, { ...missing(now), ...Object.fromEntries(Object.entries(fields).filter(isFresh)) }]
         })
         return set(items, Object.fromEntries(fresh), by(), seconds())
+      }),
+
+    /** For a Bitwarden account that is kept in step: all items with their earlier values, how the file of this moment ends, and what was noted of that account. */
+    whole: async () => {
+      const kept = await store.read()
+      const { items, key: own } = await opened(kept)
+      const beside: unknown = kept.beside && JSON.parse(new TextDecoder().decode(await unlockKey(kept.beside, own)))
+      return { items, end: end(kept.file!), beside }
+    },
+    /** Takes in writes that have their time, as it takes in a copy from FKN. */
+    takeIn: (writes: Items) => edit((items) => merge(items, writes)),
+    noteBeside: (beside?: unknown) =>
+      alone(async () => {
+        const kept = await store.read()
+        const own = await keyOf(kept.file)
+        if (!own) throw new Refused('password')
+        await store.write({ ...kept, beside: beside ? await lockKey(encode(JSON.stringify(beside)), own) : undefined })
       }),
 
     /** The locked file itself. */

@@ -1,15 +1,14 @@
 // Bitwarden's JSON export, as libs/common/src/models/export of https://github.com/bitwarden/clients has it.
-import { argon2idAsync } from '@noble/hashes/argon2.js'
-
+import { mainKey } from '../bitwarden/locks'
 import { type Entry, type Line, RULES, several, toEntry, toFields, toFolders } from './entry'
-import { type Bytes, encode, join, Refused } from './file'
+import { Refused } from './file'
 import type { Fields } from './items'
 import { counted, type Passkey } from './passkey'
-import { ADDRESS, filled, hostOf, tidy } from './tidy'
+import { ADDRESS, filled, hostOf, lineIds, tidy } from './tidy'
 
 type Field = { name?: string | null, value?: string | null, type: number, linkedId?: number | null }
 type Uri = { uri?: string | null, match?: number | null }
-type Item = {
+export type Item = {
   id?: string | null
   type: number
   name?: string | null
@@ -24,7 +23,7 @@ type Item = {
     password?: string | null
     totp?: string | null
     uris?: Uri[] | null
-    fido2Credentials?: { credentialId: string }[] | null
+    fido2Credentials?: Passkey[] | null
   } | null
 }
 type Group = { id: string, name: string }
@@ -43,7 +42,7 @@ type Plain = { passwordProtected?: false, encrypted?: boolean, folders?: Group[]
 /** What has no place in an entry of ours and goes back out. `type` is the number of a kind that Vault does not know. */
 type Kept = { type?: number, login?: object }
 
-const TYPES: Record<string, number> = { login: 1, note: 2, card: 3, identity: 4, sshKey: 5 }
+export const TYPES: Record<string, number> = { login: 1, note: 2, card: 3, identity: 4, sshKey: 5 }
 const [TEXT, HIDDEN, CHECKBOX, LINKED] = [0, 1, 2, 3]
 /** What a linked field can stand for. Its number is that of its place here. */
 const LINKS: Record<string, [first: number, parts: string[]]> = {
@@ -58,30 +57,14 @@ const LINKS: Record<string, [first: number, parts: string[]]> = {
 /** Ids and dates that a new account makes anew, and the key that locked an item there. */
 const LEFT_OUT = ['id', 'organizationId', 'key', 'creationDate', 'revisionDate', 'secureNote']
 
-const stretch = async ({ kdfType, kdfIterations, kdfMemory, kdfParallelism, ...file }: Locked, password: string): Promise<Bytes> => {
-  const salt = encode(file.salt)
-  if (kdfType === 0) {
-    const key = await crypto.subtle.importKey('raw', encode(password), 'PBKDF2', false, ['deriveBits'])
-    return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: kdfIterations }, key, 256))
-  }
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', salt))
-  // the page goes on meanwhile: the file has the numbers, and the largest that Bitwarden allows take minutes
-  return new Uint8Array(await argon2idAsync(encode(password), hash, { m: kdfMemory! * 1024, t: kdfIterations, p: kdfParallelism!, dkLen: 32 }))
-}
-
-const unlock = async (file: Locked, password: string) => {
+const unlock = async ({ kdfType, kdfIterations, kdfMemory, kdfParallelism, ...file }: Locked, password: string) => {
   if (!password) throw new Refused('password')
-  const main = await crypto.subtle.importKey('raw', await stretch(file, password), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  // the second half of HKDF (RFC 5869, "expand") without the first
-  const [aes, mac] = await Promise.all(['enc', 'mac'].map((part) => crypto.subtle.sign('HMAC', main, encode(`${part}\x01`))))
-  const [cipher, seal] = [
-    await crypto.subtle.importKey('raw', aes!, 'AES-CBC', false, ['decrypt']),
-    await crypto.subtle.importKey('raw', mac!, { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']),
-  ]
+  const key = await mainKey(password, file.salt, { kdfType, iterations: kdfIterations, memory: kdfMemory, parallelism: kdfParallelism })
   const open = async (locked: string, why: Refused['why']) => {
-    const [iv, text, tag] = locked.replace(/^2\./, '').split('|').map((part) => Uint8Array.fromBase64(part)) as [Bytes, Bytes, Bytes]
-    if (!(await crypto.subtle.verify('HMAC', seal, tag, join(iv, text)))) throw new Refused(why)
-    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, cipher, text))
+    const text = await key.open(locked).catch(() => {
+      throw new Refused(why)
+    })
+    return new TextDecoder().decode(text)
   }
   await open(file.encKeyValidation_DO_NOT_EDIT, 'password')
   return JSON.parse(await open(file.data, 'damaged')) as Plain
@@ -98,7 +81,7 @@ const fromField = ({ name, value, type, linkedId }: Field, kind: string): Omit<L
   }
 }
 
-const fromItem = (item: Item, groups: Map<string | undefined, string>): Fields => {
+export const fromItem = (item: Item, groups: Map<string | undefined, string>): Fields => {
   const { type: number, name, notes, favorite, reprompt, folderId, collectionIds, fields, login, ...others } = item
   const { username, password, totp, uris, fido2Credentials, ...settings } = login ?? {}
   const more = Object.entries(others).filter(([name]) => !LEFT_OUT.includes(name))
@@ -141,23 +124,39 @@ export const fromBitwarden = async (file: Plain | Locked, password: string) => {
   return [...items.map((item) => ({ id: item.id, fields: fromItem(item, groups) })), ...(groups.size ? [toFolders([...groups.values()])] : [])]
 }
 
-const toField = ({ name, value, hidden, type }: Line, kind: string): Field => {
+export const toField = ({ name, value, hidden, type }: Omit<Line, 'id'>, kind: string): Field => {
   const [first, parts] = LINKS[kind] ?? [0, []]
   if (type === 'linked') return { name, value: null, type: LINKED, linkedId: first + parts.indexOf(value) }
   return { name, value, type: type === 'checkbox' ? CHECKBOX : hidden ? HIDDEN : TEXT }
 }
 
-const toItem = (id: string, all: Fields, folderId?: string) => {
-  const { type, sites, parts, lines, name, username, password, code, notes, favourite, reprompt }: Entry = toEntry(all)
-  const { type: number, login: settings, ...others } = (all.bitwarden ?? {}) as Kept
+/** The lines of an entry that are an item's own fields there, and those that are among its websites. */
+const linesFor = ({ type, parts, lines }: Entry) => {
   // Bitwarden refuses a whole file for one key without its private half
   const isWhole = !['login', 'note'].includes(type) && (type !== 'sshKey' || !!parts.privateKey)
   const isAddress = ({ id, value }: Line) => id.startsWith(ADDRESS) && !hostOf(value)
+  const loose = isWhole ? [] : several<Omit<Line, 'id'>>(toFields({ parts }), 'line').map(([id, line]) => ({ id, ...line }))
+  return { isWhole, own: [...lines.filter((line) => !isAddress(line)), ...loose], addresses: lines.filter(isAddress) }
+}
+
+/** What each field is called here that comes back from there under another name: Bitwarden keeps no id of a line. */
+export const namesHere = (fields: Fields) => {
+  const { own, addresses } = linesFor(toEntry(fields))
+  return new Map([
+    ...lineIds(own).map((id, at) => [`line ${id}`, `line ${own[at]!.id}`] as const),
+    ...addresses.map(({ id, value }) => [`line ${ADDRESS}${value.trim()}`, `line ${id}`] as const),
+  ])
+}
+
+export const toItem = (id: string, all: Fields, folderId?: string) => {
+  const entry = toEntry(all)
+  const { type, sites, parts, name, username, password, code, notes, favourite, reprompt } = entry
+  const { type: number, login: settings, ...others } = (all.bitwarden ?? {}) as Kept
+  const { isWhole, own, addresses } = linesFor(entry)
   const uris = [
     ...sites.map(({ address, rule }) => ({ uri: address, match: rule ? RULES.indexOf(rule) : null })),
-    ...lines.filter(isAddress).map(({ value }) => ({ uri: value, match: null })),
+    ...addresses.map(({ value }) => ({ uri: value, match: null })),
   ]
-  const loose = isWhole ? [] : (Object.values(toFields({ parts })) as Omit<Line, 'id'>[]).map((line) => ({ id, ...line }))
   return {
     ...others,
     id,
@@ -166,7 +165,7 @@ const toItem = (id: string, all: Fields, folderId?: string) => {
     notes: notes ?? null,
     favorite: !!favourite,
     reprompt: reprompt ? 1 : 0,
-    fields: [...lines.filter((line) => !isAddress(line)), ...loose].map((line) => toField(line, type)),
+    fields: own.map((line) => toField(line, type)),
     ...(type === 'login' ? {
       type: TYPES.login,
       login: {
