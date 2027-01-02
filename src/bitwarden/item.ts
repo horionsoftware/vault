@@ -87,12 +87,12 @@ const unfold = (raw: Raw, { name, notes, fields, passwordHistory, typeData: { ty
   const passkeys = (own.fido2Credentials as Passkey[] | undefined)?.map((one) => ({ ...one, counter: String(one.counter), discoverable: String(one.discoverable) }))
   return { ...parts(raw), name, notes, fields, passwordHistory, [kind]: { ...rename(own, RENAMED[kind]?.toReversed()), fido2Credentials: passkeys } } as unknown as Open
 }
-/** Bitwarden's programs cannot open any of a sealed item in which a name, a part of a key, a list or a tick is `null`. */
+/** Bitwarden's programs cannot open any of a sealed item in which a part of a key, a list or a tick is `null`. */
 const fold = (item: Open, kind: string, before?: Content): Content => {
   const own = rename(item[kind as keyof Open] as object, RENAMED[kind])
   return {
     ...before,
-    name: item.name ?? '',
+    name: item.name,
     notes: item.notes,
     fields: item.fields,
     passwordHistory: item.passwordHistory,
@@ -181,7 +181,9 @@ const put = (item: Open, send: Fields, type: string, folders: Map<string, string
     else if (name === 'reprompt') next.reprompt = value ? 1 : 0
     else if (name === 'username' || name === 'password') own[name] = text
     else if (name === 'code') own.totp = text
-    else if (name === 'name' || name === 'notes') next[name] = text
+    else if (name === 'notes') next.notes = text
+    // no item there is without one
+    else if (name === 'name') next.name = text ?? ''
   }
   if ('password' in send && login?.password) {
     const now = new Date().toISOString()

@@ -111,6 +111,7 @@ export const bitwarden = async (clock: () => number, isNew = false) => {
     if (encryptedByKeyId !== (isNew ? keyId.toHex() : key.id)) return error(400, 'Cipher was not encrypted with the current user key. Please try again.')
     const readable = open(others)
     if (readable.length) return say(400, { object: 'error', message: `not locked: ${readable.join(', ')}` })
+    if (!isWhole && !body.name) return error(400, 'The Name field is required.')
     if (isLocked(body.name) && body.name.length > 1000 || body.notes?.length > 10_000 || body.data?.length > 500_000) return say(400, { object: 'error', message: 'The model state is invalid.' })
     const item = only(isWhole ? [...BESIDE, 'data'] : KEPT, body)
     for (const list of isWhole ? [] : ['fields', 'passwordHistory']) item[list] = item[list]?.map((one: Raw) => only(PARTS[list]!, one)) ?? null
