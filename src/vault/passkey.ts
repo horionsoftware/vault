@@ -40,7 +40,7 @@ export const idOf = ({ credentialId }: Pick<Passkey, 'credentialId'>) =>
 
 /**
  * One that counted in another password manager goes on with the clock, which is further every time and on every device, or a website could take it for a copy.
- * The vault keeps no count of its own: that would say when somebody signed in. Any other one says 0 for ever.
+ * The vault keeps no count of its own: each write there has its time, which would say when somebody signed in. Any other passkey says 0 for ever.
  */
 export const counted = (passkey: Passkey): Passkey =>
   (Number(passkey.counter) ? { ...passkey, counter: String(Math.floor(Date.now() / 1000)) } : passkey)

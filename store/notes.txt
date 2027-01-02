@@ -4,23 +4,23 @@ To try it
 3. Sign out, open the sign-in page and press into an empty field. Press the login in the menu to fill it in.
 4. At https://webauthn.io type a name, press "Register", and "Save" in the card. Press "Authenticate", and the passkey in the card.
 
-To try Sync, make a free account at https://fkn.app/register and open the link in its mail. Then open "Settings", "Vault", "Sync", sign in to FKN, and press "Sync with" and the account's name. We give no login: all else works without an account.
+To try Sync, make a free account at https://fkn.app/register and open the link in its mail. Then open "Settings", "Vault", "Sync", sign in to FKN, and press "Sync with" and the account's name. We give no login: the rest needs no account.
 
 What runs in web pages
-- page.js, on all but vault.fkn.app, also in tabs open before: finds fields for logins, cards and addresses, and puts the icon and the frame below there. It hands what was typed to sign in to the background at Enter, at a press beside the fields or in the menu, and when the page goes.
+- page.js, on all but vault.fkn.app, also in tabs open before: finds fields for logins, cards and addresses, and puts the icon and the frame below there. It hands what was typed to sign in to the background at Enter, a press beside the fields or in the menu, a submit, and when the page goes.
 - passkeys.js, in the world of https pages and localhost, but not vault.fkn.app and fkn.app: replaces navigator.credentials.create and get for passkeys, and the two functions that say whether there can be any. It asks Vault through page.js, and one is made or used only on a press.
-- inside.html, in a frame over the page: the menu under a field, and the card that offers to save or asks about a passkey. No website can read it. In Firefox a style hides the page's popovers meanwhile.
+- inside.html, in a frame over the page: the menu under a field, and the card that offers to save or asks about a passkey. No website can read it. In Firefox a style hides the page's popovers while the menu is open.
 - fill.js, in the tab Vault is used on, and in one where a sign-in waits to be saved: says which of these fields are there, and fills in what was pressed.
 - carry.js, only on https://vault.fkn.app/carry/, an empty page: carries the locked file to FKN and back, since FKN answers only websites and FKN WebExtension. It opens unseen, in Firefox in one hidden tab that stays, and in front only to sign in. FKN's other code runs in a frame of that page, as a website.
 
 Data
-- Nothing of the vault leaves the device until the person signs in to FKN for Sync. Then one locked file goes to their account. Only they can open it. The manifest names what is in it as optional data, and Firefox asks first. The file has addresses of logins and when they were saved, but no visits, so no browsing activity.
-- Does a file that only the person can open count at all? If not, we take the optional data out.
+- Nothing of the vault leaves the device until the person signs in to FKN for Sync. Then one locked file goes to their account. Only they can open it. The manifest names what is in it as optional data, and Firefox asks first. The file has the websites of logins and when they were saved, but no visits, so no browsing activity.
+- Does a file only the person can open count as collected data? If not, we take the optional data out.
 - Nothing typed on a page in a private window is kept.
-- The clipboard is read only to clear what Vault copied, and to see that a copy arrived.
+- The clipboard is read only to clear what Vault copied, and to see that it arrived.
 
 The code
 - https://github.com/horionsoftware/vault, MIT, built and minified by Vite.
 - To build build/firefox from the archive, not a clone: "npm ci" and "npm run build", with the Node of .node-version.
-- The libraries come unchanged from npm, in the versions of package-lock.json. FKN's, @fkn/lib, is in carry.js, its source in "fkn-lib" of the archive.
+- The libraries come unchanged from npm, as in package-lock.json. FKN's, @fkn/lib, is in carry.js, its source in "fkn-lib" of the archive.
 - innerHTML is only in Preact, for what Vault does not use.
