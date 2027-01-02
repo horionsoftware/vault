@@ -248,7 +248,7 @@ test('a passkey shows since when it is there, and can be taken off its login', a
 
 test('a verification code runs out and comes anew, and what makes none stays hidden', async ({ page }) => {
   await page.clock.install({ time: '2026-12-28T10:00:00Z' })
-  await stand(page, '/?tab', { shop: LOGINS.shop!, odd: { name: 'Odd', code: 'steam://GEZDGNBV' } })
+  await stand(page, '/?tab', { shop: LOGINS.shop!, odd: { name: 'Odd', code: 'otpauth://hotp/Odd?secret=GEZDGNBV' } })
   await page.getByRole('button', { name: 'Shop ada' }).click()
   const code = () => values(page).then((all) => all['Verification code'])
   await expect.poll(code).toMatch(/^\d{3} \d{3}$/)
@@ -269,7 +269,7 @@ test('a verification code runs out and comes anew, and what makes none stays hid
   await page.getByRole('button', { name: 'Odd', exact: true }).click()
   await expect.poll(code).toBe(HIDDEN)
   await press(page, 'Show, Verification code')
-  expect(await code()).toBe('steam://GEZDGNBV')
+  expect(await code()).toBe('otpauth://hotp/Odd?secret=GEZDGNBV')
 })
 
 test('what stood in a field before is under earlier values', async ({ page }) => {
