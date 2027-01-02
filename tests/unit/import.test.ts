@@ -174,6 +174,11 @@ test('a regular expression stays as somebody typed it', async () => {
   expect(shop).toMatchObject({ sites: [at('^shop\\.', 'pattern')] })
 })
 
+test('a rule that a later version wrote goes out as none', async () => {
+  const { items } = await out(await device({ shop: { type: 'login', name: 'Shop', 'site https://shop.example': 'later' } }))
+  expect(items).toMatchObject([{ login: { uris: [{ uri: 'https://shop.example', match: null }] } }])
+})
+
 test('a kind that Vault does not know comes in whole, and goes back out', async () => {
   const pass = item(6, { type: 8, name: 'Passport', passport: { surname: 'Person', passportNumber: 'X1' } })
   const all = await found(JSON.stringify({ items: [pass] }))

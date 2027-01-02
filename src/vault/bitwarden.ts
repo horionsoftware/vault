@@ -155,7 +155,7 @@ export const toItem = (id: string, all: Fields, folderId?: string) => {
   const { type: number, login: settings, ...others } = (all.bitwarden ?? {}) as Kept
   const { isWhole, own, addresses } = linesFor(entry)
   const uris = [
-    ...sites.map(({ address, rule }) => ({ uri: address, match: rule ? RULES.indexOf(rule) : null })),
+    ...sites.map(({ address, rule }) => ({ uri: address, match: RULES.includes(rule!) ? RULES.indexOf(rule!) : null })),
     ...addresses.map(({ value }) => ({ uri: value, match: null })),
   ]
   return {
