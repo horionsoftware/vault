@@ -51,8 +51,12 @@ export const startFills = (vault: Pick<Vault, 'key' | 'list' | 'use'>) => {
     const own = all.filter(isOf(new URL(url!).origin))
     if (item.entry.type === 'login') {
       const { rule } = await settings.read()
+      const isFor = (href: string) => groupOf(item.entry.sites, placeOf(href), rule) !== 'other'
       const [first] = own
-      return !!first && (sure || groupOf(item.entry.sites, placeOf(first.href), rule) !== 'other') && into([first], item, before)
+      if (!first) return false
+      // it can be for the page, and not for a frame of the same owner that has the form
+      if (!sure && frame !== first.origin && !isFor(first.href)) return isFor(url!) && first.origin
+      return into([first], item, before)
     }
     // A shop can have the form for a card in a frame of its bank, or a frame for each field. Any other frame, such as an advert, could show such a form as
     // well. So it is one that somebody was in already, or agrees to

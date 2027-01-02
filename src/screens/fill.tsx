@@ -101,7 +101,7 @@ export const useFill = () => {
       if (answer === always) await act(() => vault.set(id, { [`site ${new URL(page!.href).origin}`]: true }))
       const given = { sure: isOther, before }
       const first = await page!.fill(id, given).catch(() => false)
-      // the form for a card can be a frame of another site, and any frame can ask for one
+      // the form can be a frame of another site, and any frame can ask for a card
       const isFilled = typeof first !== 'string' ? first : !!(await doubt([['This page', page!.href], ['Its form', first]], [once])) && (await page!.fill(id, { ...given, frame: first }).catch(() => false))
       if (!isFilled && typeof first !== 'string') say('No field for it on this page')
       return isFilled === true

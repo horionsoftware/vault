@@ -105,6 +105,21 @@ inBoth((rig) => {
     expect(await valuesIn(hosts[2])).toEqual(['', ''])
   })
 
+  test('a login for the page alone goes into a frame of the same owner once the person has read where it is', async () => {
+    const { ask, popup, visit, originOf } = rig()
+    const [shop, near] = [originOf('shop.example'), originOf('login.shop.example')]
+    await ask('set', 'one', { name: 'Shop', username: 'ada', password: 'secret', [`site ${shop}`]: 'host' })
+    const page = await visit(`<h1>Shop</h1><iframe src="${near}/frame?${encodeURIComponent(form)}"></iframe>`)
+    await openBeside('ada')
+    expect(await suggestions()).toContain('ada')
+    await popup.press('Fill', 'Shop')
+    await expect.poll(popup.text).toContain('Another website')
+    for (const site of [shop, near]) expect(await popup.text()).toContain(new URL(site).host)
+    await popup.press('Autofill')
+    await expect.poll(async () => (await page.documents()).find(({ url }) => url.startsWith(near))!.evaluate(VALUES)).toEqual(['ada', 'secret'])
+    await expect.poll(popup.isOpen).toBe(false)
+  })
+
   test('a card goes into a frame of another website once the person has read whose it is', async () => {
     const { ask, popup, visit, originOf } = rig()
     await ask('set', 'card', toFields({ type: 'card', name: 'Debit card', parts: { number: '4111 1111 1111 1111', code: '123' } }))

@@ -71,7 +71,7 @@ export type Draft = { id: string, before: Entry, after: Entry, origin?: string }
 export type Left = { place?: string, query?: string, folder?: string, type?: string }
 
 /**
- * What a person agreed to: that a login goes into a site it was not saved for, or a card into this `frame` of another site. `before` is the password from
+ * What a person agreed to: that a login goes into a site it was not saved for, or an item into this `frame` of another site. `before` is the password from
  * before an edit, for a page that asks for the old one and the new one.
  */
 export type Given = { sure?: boolean, frame?: string, before?: string }

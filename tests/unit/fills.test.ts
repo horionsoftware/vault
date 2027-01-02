@@ -73,6 +73,27 @@ test('a frame of another website never gets a login, and one of the same owner o
   expect(parts.filled.map(([origin]) => origin)).toEqual(['https://login.shop.example', SHOP])
 })
 
+test('a login for the page needs a yes for the form in a frame that it is not for', async () => {
+  const ways: [page: string, login: Fields, kept?: object][] = [
+    [SHOP, login('Shop', [SHOP]), { rule: 'host' }],
+    ['http://shop.example', login('Shop', ['http://shop.example'])],
+    [SHOP, login('Shop', [], { [`site ${SHOP}/`]: 'exact' })],
+  ]
+  for (const [url, fields, kept = {}] of ways) {
+    const { fill } = start({ shop: fields, bank: login('Bank', ['https://bank.example']) })
+    const near = seen(url.replace('//', '//login.'))
+    visit(`${url}/`, near)
+    Object.assign(parts, { kept, filled: [] })
+    expect(await fill(7, 'shop'), url).toBe(near.origin)
+    expect(await fill(7, 'bank'), 'nor is this one for the page').toBe(false)
+    expect(await fill(7, 'shop', { frame: 'https://other.shop.example' }), 'somebody agreed to another one').toBe(near.origin)
+    expect(parts.filled).toEqual([])
+    expect(await fill(7, 'shop', { frame: near.origin })).toBe(true)
+  }
+  visit(SHOP, seen('https://login.shop.example'))
+  expect(await start({ shop: login('Shop', [SHOP]) }).fill(7, 'shop'), 'the usual rule takes all of the same owner').toBe(true)
+})
+
 test('a card goes into a frame of another website once somebody was in it, or agrees', async () => {
   const { fill } = start({ card: { type: 'card', name: 'Visa', number: '4111111111111111' } })
   const [pay, advert] = [seen('https://pay.example', ['card'], true), seen('https://advert.example', ['card'])]
