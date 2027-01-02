@@ -107,6 +107,7 @@ const asked = {
   connectBitwarden: bitwarden.connect,
   agreeBitwarden: bitwarden.agree,
   meetBitwarden: bitwarden.meet,
+  syncBitwarden: bitwarden.again,
   dropBitwarden: bitwarden.drop,
   setPin: pin.set,
   openWithPin: pin.open,

@@ -1,8 +1,8 @@
 import { Refused } from '../vault/file'
 import type { Fields } from '../vault/items'
 import { Unreached } from '../vault/vault'
-import { change, make, type Raw, read } from './item'
-import { type Key, keyOf, mainKey, type Slow } from './locks'
+import { change, make, type Raw, read, secretOf } from './item'
+import { type Key, keyOf, mainKey, type Slow, textIn } from './locks'
 import type { There } from './merge'
 
 /**
@@ -28,15 +28,21 @@ export type Whole = { revision: number, email: string, items: There[], folders: 
 const SAYS = { 'bitwarden-client-version': '2026.11.3', 'device-type': '21' }
 /** The servers take 60 changes in a minute. */
 const PACE = 1050
+/** And so many items in one of them. */
+const AT_ONCE = 500
+
+/** Nobody was reached, or only something in between, such as the filter of a company: it says yes and no in a way of its own. */
+const silent = (): never => {
+  throw new Unreached('silent')
+}
 
 export const startAccount = (account: Account, memory: { read: () => Promise<Memory>, write: (change: Memory) => Promise<void> }, pace = PACE) => {
   const urlOf = (part: 'api' | 'identity') => (account.server.includes('//') ? `${account.server}/${part}` : `https://${part}.${account.server}`)
   // without the cookies of the person's own visits there
   const send = async (url: string, { headers, ...more }: RequestInit) => {
-    const answer = await fetch(url, { ...more, headers: { ...SAYS, ...headers }, credentials: 'omit', cache: 'no-store' }).catch(() => undefined)
-    // it is away, has too much to do, or something before it says no
-    if (!answer || answer.status === 429 || answer.status === 403 || answer.status >= 500) throw new Unreached('silent')
-    return answer
+    const answer = await fetch(url, { ...more, headers: { ...SAYS, ...headers }, credentials: 'omit', cache: 'no-store' }).catch(silent)
+    // it has too much to do, or something before it says no
+    return answer.status === 429 || answer.status === 403 || answer.status >= 500 ? silent() : answer
   }
 
   const signIn = async () => {
@@ -55,7 +61,7 @@ export const startAccount = (account: Account, memory: { read: () => Promise<Mem
     const { access_token: token, expires_in: seconds, error } = await answer.json().catch(() => ({}))
     if (error === 'invalid_client_version') throw new Refused('newer')
     if (error) throw new Unreached('signed out')
-    if (!token) throw new Unreached('silent')
+    if (!token) silent()
     await memory.write({ token, until: Date.now() + (seconds - 60) * 1000 })
     return token as string
   }
@@ -78,9 +84,13 @@ export const startAccount = (account: Account, memory: { read: () => Promise<Mem
       if (isSecond) throw new Unreached('signed out')
       return ask(path, method, body, true)
     }
-    const text = await answer.text()
-    if (!answer.ok) throw new Declined(text)
-    return text && JSON.parse(text)
+    const said = await answer.text().then((text) => text && JSON.parse(text)).catch(silent)
+    if (answer.ok) return said
+    if (said.object !== 'error') silent()
+    throw new Declined(Object.values<string[]>(said.validationErrors ?? {})[0]?.[0] ?? said.message)
+  }
+  const askFor = async (path: string, ids: string[], more = {}) => {
+    for (let at = 0; at < ids.length; at += AT_ONCE) await ask(path, 'PUT', { ids: ids.slice(at, at + AT_ONCE), ...more })
   }
 
   let key: Key
@@ -89,6 +99,8 @@ export const startAccount = (account: Account, memory: { read: () => Promise<Mem
   let raws = new Map<string, Raw>()
   let names = new Map<string | undefined, string>()
   const ids = () => new Map([...names].map(([id, name]) => [name, id!]))
+  /** The items of ours by the keys that they get there. */
+  let owners = new Map<string, string>()
 
   /** The account's key, opened with the main password as often as it is another one, since that is slow. */
   const keyIn = async ({ kdf, salt, masterKeyEncryptedUserKey: locked }: { kdf: Slow, salt: string, masterKeyEncryptedUserKey: string }) => {
@@ -108,29 +120,37 @@ export const startAccount = (account: Account, memory: { read: () => Promise<Mem
   /** What came back of an item that was written. */
   const came = async (raw: Raw) => {
     raws.set(raw.id, raw)
-    return read(raw, key, names)
+    return read(raw, key, names, owners)
+  }
+  /** One that is gone for good is the only thing that a server says no to here. */
+  const find = async (id: string) => {
+    const raw = await ask(`/ciphers/${id}`).catch((error) => (error instanceof Declined ? undefined : Promise.reject(error)))
+    return raw && came(raw)
   }
 
   return {
     /** A number that is another one as soon as anything in the account has changed. */
     revision: (): Promise<number> => ask('/accounts/revision-date'),
-    read: async (): Promise<Omit<Whole, 'revision'>> => {
+    /** `ours` are the ids of the items here. */
+    read: async (ours: string[] = []): Promise<Omit<Whole, 'revision'>> => {
       const { profile, ciphers, folders, userDecryption } = await ask('/sync?excludeDomains=true')
       // a server in trouble can answer with nothing in it, and that would look as if everything was deleted
-      if (!profile?.id || !Array.isArray(ciphers) || !userDecryption?.masterPasswordUnlock) throw new Unreached('silent')
+      if (!profile?.id || !Array.isArray(ciphers) || !userDecryption?.masterPasswordUnlock) silent()
       // this number goes up once Bitwarden's programs take something only in a newer form
       if (profile.accountKeys?.securityState?.securityVersion > 2) throw new Refused('newer')
       key = await keyIn(userDecryption.masterPasswordUnlock)
       whose = { encryptedFor: profile.id, encryptedByKeyId: key.id }
       // one that does not open stays there, and is none here. When none of them does, they are in a form that came later
-      const named = (folders as { id: string, name: string }[]).map(({ id, name }) => key.open(name).then((bytes) => [[id, new TextDecoder().decode(bytes)] as const], () => []))
+      const named = (folders as { id: string, name: string }[]).map(({ id, name }) => key.open(name).then((bytes) => [[id, textIn(bytes)] as const], () => []))
       names = new Map((await Promise.all(named)).flat())
       if (named.length && !names.size) throw new Refused('newer')
       raws = new Map((ciphers as Raw[]).map((raw) => [raw.id, raw]))
-      return { email: profile.email, items: await Promise.all([...raws.values()].map((raw) => read(raw, key, names))), folders: ids() }
+      owners = new Map(await Promise.all(ours.map(async (id) => [(await secretOf(id, key)).toHex(), id] as const)))
+      return { email: profile.email, items: await Promise.all([...raws.values()].map((raw) => read(raw, key, names, owners))), folders: ids() }
     },
+    find,
 
-    make: async (fields: Fields) => came(await ask('/ciphers', 'POST', { ...(await make(fields, key, ids())), ...whose })),
+    make: async (ours: string, fields: Fields) => came(await ask('/ciphers', 'POST', { ...(await make(ours, fields, key, ids())), ...whose })),
     /** `undefined` when it is another one by now than the one that was read. */
     change: async (id: string, fields: Fields, type: string) => {
       const raw = raws.get(id)!
@@ -138,15 +158,14 @@ export const startAccount = (account: Account, memory: { read: () => Promise<Mem
         return await came(await ask(`/ciphers/${id}`, 'PUT', { ...(await change(raw, fields, type, key, ids())), ...whose }))
       } catch (error) {
         if (!(error instanceof Declined)) throw error
-        const now = await ask(`/ciphers/${id}`).catch((other) => (other instanceof Declined ? undefined : Promise.reject(other)))
-        if (now?.revisionDate === raw.revisionDate) throw error
+        if ((await find(id))?.at === Date.parse(raw.revisionDate)) throw error
         return undefined
       }
     },
     /** To the trash there and back. Nothing is ever deleted for good. */
-    remove: (ids: string[]) => ask('/ciphers/delete', 'PUT', { ids }),
-    restore: (ids: string[]) => ask('/ciphers/restore', 'PUT', { ids }),
-    move: (all: string[], folder?: string) => ask('/ciphers/move', 'PUT', { ids: all, folderId: folder ? ids().get(folder) : null }),
+    remove: (all: string[]) => askFor('/ciphers/delete', all),
+    restore: (all: string[]) => askFor('/ciphers/restore', all),
+    move: (all: string[], folder?: string) => askFor('/ciphers/move', all, { folderId: folder ? ids().get(folder) : null }),
     addFolder: async (name: string) => {
       const { id } = await ask('/folders', 'POST', { name: await key.lock(name) })
       names.set(id, name)

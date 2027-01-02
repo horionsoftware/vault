@@ -1,4 +1,4 @@
-import { type Key, keyOf, mainKey, seal, unseal } from '../src/bitwarden/locks'
+import { type Key, keyOf, mainKey, seal, textIn, unseal } from '../src/bitwarden/locks'
 import { encode, random } from '../src/vault/file'
 
 // A stand-in for Bitwarden's servers, which does what theirs do (server v2026.11.4) with everything that Vault asks of them. rigs/bitwarden-server of
@@ -118,7 +118,12 @@ export const bitwarden = async (clock: () => number, isNew = false) => {
     const readable = open(others)
     if (readable.length) return say(400, { object: 'error', message: `not locked: ${readable.join(', ')}` })
     if (!isWhole && !body.name) return error(400, 'The Name field is required.')
-    if (isLocked(body.name) && body.name.length > 1000 || body.notes?.length > 10_000 || body.data?.length > 500_000) return say(400, { object: 'error', message: 'The model state is invalid.' })
+    const long = [['Name', body.name, 1000], ['Notes', body.notes, 10_000], ['Data', body.data, 500_000]].find(([, text, most]) => text?.length > most)
+    if (long) {
+      const [name, , most] = long
+      const why = `The field ${name} ${name === 'Data' ? `must be a string with a maximum length of ${most}` : `exceeds the maximum encrypted value length of ${most} characters`}.`
+      return say(400, { object: 'error', message: 'The model state is invalid.', validationErrors: { [name]: [why] } })
+    }
     const item = only(isWhole ? [...BESIDE, 'data'] : KEPT, body)
     for (const list of isWhole ? [] : ['fields', 'passwordHistory']) item[list] = item[list]?.map((one: Raw) => only(PARTS[list]!, one)) ?? null
     if (item.login) {
@@ -149,6 +154,7 @@ export const bitwarden = async (clock: () => number, isNew = false) => {
     }
     if (of === 'folders' && method === 'POST') {
       if (!isLocked(body.name)) return error(400, 'not locked')
+      if (body.name.length > 1000) return error(400, 'The field Name exceeds the maximum encrypted value length of 1000 characters.')
       const id = crypto.randomUUID()
       there.folders.set(id, body.name)
       touch()
@@ -161,6 +167,7 @@ export const bitwarden = async (clock: () => number, isNew = false) => {
       return say(200)
     }
     if (of !== 'ciphers') return error(404, 'Resource not found.')
+    if (body?.ids?.length > 500) return error(400, 'You can only do that with up to 500 items at a time.')
     if (method === 'POST' && !id) return keep(crypto.randomUUID(), body)
     if (method === 'PUT' && id === 'delete') {
       for (const item of mine(body.ids)) Object.assign(item, { deletedDate: now(), revisionDate: now() })
@@ -229,7 +236,7 @@ export const bitwarden = async (clock: () => number, isNew = false) => {
     return uris ? { ...item, login: { ...item.login, uris } } : item
   }
   const unlock = async (value: any, own: Key): Promise<any> =>
-    isLocked(value) ? new TextDecoder().decode(await own.open(value))
+    isLocked(value) ? textIn(await own.open(value))
     : Array.isArray(value) ? Promise.all(value.map((one) => unlock(one, own)))
     : value && typeof value === 'object' ? Object.fromEntries(await Promise.all(Object.entries(value).map(async ([part, one]) => [part, await unlock(one, own)])))
     : value
@@ -319,6 +326,15 @@ export const bitwarden = async (clock: () => number, isNew = false) => {
       for (const { raw, item, own } of all) await saveOne(raw, item, own)
       for (const [id, name] of names) there.folders.set(id, await key.lock(name))
       touch()
+    },
+    /** One of their programs for phones gives a copy the very same key. */
+    copy: async (id: string) => {
+      const other = await openOne(there.items.get(id)!)
+      const now = { ...other.raw, id: crypto.randomUUID() as string, creationDate: new Date(clock()).toISOString() }
+      await saveOne(now, { ...other.item, name: `${other.item.name} - Clone` }, other.own)
+      Object.assign(there.items.get(now.id)!, { key: other.raw.key })
+      touch()
+      return now.id
     },
     addFolder: async (name: string) => {
       const id = crypto.randomUUID() as string

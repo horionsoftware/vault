@@ -726,10 +726,30 @@ test('every quarter of an hour it sends what waits, and asks FKN for nothing els
 const startAccount = async () => {
   let now = Date.now()
   const there = await bitwarden(() => (now += 1000))
-  vi.stubGlobal('fetch', there.fetch)
+  /** The names under which Bitwarden lists whoever signs in. */
+  const devices = new Set<unknown>()
+  let held: { asked: RegExp, came: () => void, go: Promise<void> } | undefined
+  vi.stubGlobal('fetch', async (url: string, options: Parameters<typeof there.fetch>[1]) => {
+    const { pathname } = new URL(url)
+    if (pathname.endsWith('/token')) devices.add((options.body as URLSearchParams).get('deviceIdentifier'))
+    if (held?.asked.test(`${options.method ?? 'GET'} ${pathname}`)) {
+      const { came, go } = held
+      held = undefined
+      came()
+      await go
+    }
+    return there.fetch(url, options)
+  })
   const value = async (call: string, ...given: unknown[]) => ((await browser.ask(call, ...given)) as { value: any }).value
   return {
     there,
+    devices,
+    /** The next such request waits. Answers when it `came`, and how to let it `go`. */
+    hold: (asked: RegExp) => {
+      const [came, go] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+      held = { asked, came: came.resolve, go: go.promise }
+      return { came: came.promise, go: go.resolve }
+    },
     value,
     stands: async () => (await value('status')).bitwarden,
     names: async () => (await there.list()).map(({ name }) => name),
@@ -754,7 +774,7 @@ test('a Bitwarden account is kept only once it opens, a person looks first, and 
   await heard.alarm!({ name: 'bitwarden' })
   expect(writes(), 'nobody said yes').toEqual([])
   await ask('agreeBitwarden')
-  expect(await stands()).toEqual({ state: 'done', email: 'ada@mail.example', stuck: [], at: Date.now() })
+  expect(await stands()).toEqual({ state: 'done', email: 'ada@mail.example', stuck: {}, apart: 0, at: Date.now() })
   expect([await names(), (await value('list')).map(({ fields }: any) => fields.name).sort()]).toEqual([['Mine', 'Theirs'], ['Mine', 'Theirs']])
 
   await ask('set', 'next', { name: 'Next' })
@@ -801,6 +821,99 @@ test('what opens the Bitwarden account goes when the vault locks, also in the mi
   await expect.poll(names).toEqual(['One'])
 })
 
+test('a lock ends what goes to Bitwarden after the one request that is on its way, and the next time does the rest', async () => {
+  const { ask, storage } = browser
+  const { there, hold, names, writes, stands } = await startAccount()
+  for (const name of ['One', 'Two', 'Three']) await ask('set', name, { name })
+  await ask('connectBitwarden', there.account())
+  const { came, go } = hold(/POST .*ciphers/)
+  const agreed = ask('agreeBitwarden')
+  await came
+  await ask('lock')
+  go()
+  await agreed
+  expect([writes(), storage.session.kept]).toEqual([['POST /ciphers'], {}])
+  await ask('unlock', 'correct horse battery staple')
+  await expect.poll(stands, { timeout: 10_000 }).toMatchObject({ state: 'done' })
+  expect(await names(), 'the first one is known again').toEqual(['One', 'Three', 'Two'])
+}, 20_000)
+
+test('nor does anything of the account stay that is written just when somebody locks the vault', async () => {
+  const { ask, storage } = browser
+  const { there } = await startAccount()
+  await ask('connectBitwarden', there.account())
+  await ask('agreeBitwarden')
+  await ask('lock')
+  const { get } = storage.session
+  let locked: Promise<unknown> | undefined
+  storage.session.get = async (name) => {
+    const kept = await get(name)
+    // it has just signed in, and puts that beside what is there
+    if (name === 'bitwarden' && there.signIns > 1 && !locked) await (locked = ask('lock'))
+    return kept
+  }
+  await ask('unlock', 'correct horse battery staple')
+  await expect.poll(() => locked).toBeDefined()
+  await locked
+  await new Promise((done) => setTimeout(done, 100))
+  expect(storage.session.kept).toEqual({})
+})
+
+for (const on of [/GET .*sync/, /POST .*ciphers/]) {
+  test(`another vault in the place of this one gets nothing of its Bitwarden account, and gives it nothing: ${on.source}`, async () => {
+    const { ask, storage } = browser
+    const { there, hold, names, value, stands } = await startAccount()
+    await there.add({ type: 2, name: 'Theirs' })
+    await ask('connectBitwarden', there.account())
+    await ask('agreeBitwarden')
+    await there.add({ type: 2, name: 'Later' })
+    const { came, go } = hold(on)
+    void ask('set', 'mine', { name: 'Mine' })
+    await came
+    await ask('forget')
+    await ask('create', 'the password of somebody else')
+    await ask('set', 'else', { name: 'Of somebody else' })
+    go()
+    await ask('meetBitwarden')
+    expect((await value('list')).map(({ fields }: any) => fields.name)).toEqual(['Of somebody else'])
+    expect([await stands(), Object.keys(storage.session.kept), 'bitwarden at' in storage.local.kept]).toEqual([undefined, ['key'], false])
+    expect((await names()).filter((name) => name !== 'Mine')).toEqual(['Later', 'Theirs'])
+  })
+}
+
+test('whoever mistypes something is one device there all the same, and another one only with another account', async () => {
+  const { ask } = browser
+  const { there, devices } = await startAccount()
+  for (const password of ['one', 'two']) await ask('connectBitwarden', { ...there.account(), password })
+  await ask('connectBitwarden', there.account())
+  expect(devices.size).toBe(1)
+  await ask('connectBitwarden', there.account())
+  expect(devices.size).toBe(2)
+})
+
+test('until the first look ends it says that an account is set, and a press sends again what was not taken', async () => {
+  const { ask } = browser
+  const { there, hold, stands, writes } = await startAccount()
+  await ask('connectBitwarden', there.account())
+  await ask('agreeBitwarden')
+  await ask('set', 'long', { name: 'Long', notes: 'x'.repeat(10_000) })
+  const stuck = { state: 'done', stuck: { long: expect.stringContaining('Notes') } }
+  await expect.poll(stands).toMatchObject(stuck)
+  await ask('lock')
+  const { came, go } = hold(/GET/)
+  await ask('unlock', 'correct horse battery staple')
+  await came
+  expect(await stands()).toEqual({ state: 'looks', email: 'ada@mail.example', at: expect.any(Number) })
+  go()
+  await expect.poll(stands).toMatchObject(stuck)
+
+  const before = writes().length
+  await ask('meetBitwarden')
+  expect(writes()).toHaveLength(before)
+  await ask('syncBitwarden')
+  expect(writes()).toHaveLength(before + 1)
+})
+
 test('nothing goes to Bitwarden that Firefox was told to keep in', async () => {
   const { ask } = browser
   const { there, stands, names } = await startAccount()
@@ -830,7 +943,7 @@ test('when Bitwarden was last in step is known after the browser was closed, and
   await expect.poll(stands).toEqual({ state: 'silent', email: 'ada@mail.example', at })
   there.trouble = undefined
   await ask('meetBitwarden')
-  expect(await stands()).toEqual({ state: 'done', email: 'ada@mail.example', stuck: [], at: Date.now() })
+  expect(await stands()).toEqual({ state: 'done', email: 'ada@mail.example', stuck: {}, apart: 0, at: Date.now() })
 })
 
 test('another Bitwarden account begins anew, and a new key for the same one does not', async () => {
@@ -852,6 +965,14 @@ test('another Bitwarden account begins anew, and a new key for the same one does
   await ask('connectBitwarden', { password: 'another main password' })
   await ask('set', 'one', { notes: 'n' })
   await expect.poll(async () => (await first.there.list()).map(({ name, notes }) => [name, notes])).toEqual([['One', 'n']])
+  // both at once, and neither is any good without the other
+  first.there.secret = 'the newest'
+  first.there.tokens.clear()
+  await first.there.changePassword('the newest main password')
+  await ask('meetBitwarden')
+  expect(await ask('connectBitwarden', { secret: 'the newest' })).toEqual({ refused: 'password' })
+  await ask('connectBitwarden', { secret: 'the newest', password: 'the newest main password' })
+  expect(await first.stands()).toMatchObject({ state: 'done' })
 
   const second = await startAccount()
   await second.there.add({ type: 2, name: 'Two' })

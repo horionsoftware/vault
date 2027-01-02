@@ -474,12 +474,13 @@ test('a Bitwarden account is connected with its key, and somebody looks before a
   await expect(field(page, 'client_id')).toHaveCount(0)
   expect((await calls(page)).at(-1), 'a main password is what somebody typed').toEqual(['connect', { server: 'bitwarden.eu', client: 'user.1', secret: 'key', password: ' seven lamps ' }])
 
-  await after(page, { state: 'done', email, at: new Date(2026, 11, 22, 14, 5).getTime(), stuck: ['bank'] })
+  await after(page, { state: 'done', email, at: new Date(2026, 11, 22, 14, 5).getTime(), stuck: { bank: 'The notes are too long.' }, apart: 2 })
   await press(page, 'Synchronize')
-  await expect(card).toHaveText(`${email}SyncedLast synced22 Dec 2026, 14:05Sync now`)
+  await expect(card).toHaveText(`${email}SyncedOnly in Bitwarden2 itemsLast synced22 Dec 2026, 14:05Sync now`)
   await press(page, 'Sync now')
-  await expect.poll(() => calls(page).then((all) => all.slice(-2))).toEqual([['agree'], ['meet']])
-  await page.getByRole('main').getByRole('listitem').getByRole('button', { name: 'Bank' }).last().click()
+  await expect.poll(() => calls(page).then((all) => all.slice(-2))).toEqual([['agree'], ['sync']])
+  await expect(page.getByRole('heading', { name: 'Not synced' })).toBeVisible()
+  await page.getByRole('main').getByRole('listitem').getByRole('button', { name: 'Bank The notes are too long.' }).click()
   await expect(title(page)).toHaveText('View login')
   await press(page, 'Back')
 
@@ -491,22 +492,25 @@ test('a Bitwarden account is connected with its key, and somebody looks before a
   expect((await calls(page)).at(-1)).toEqual(['drop'])
 })
 
-test('a new key or main password of Bitwarden is asked for alone, and the list says so', async ({ page }) => {
+test('a new key or main password of Bitwarden is asked for, or both, and the list says so', async ({ page }) => {
   await stand(page, '/?tab', LOGINS)
   const line = page.locator('.line')
-  for (const [state, says, label, name] of [
-    ['password', 'Bitwarden has another master password', "Bitwarden's master password", 'password'], ['signed out', 'Bitwarden does not know this API key', 'client_secret', 'secret'],
+  const [key, main] = ['client_secret', "Bitwarden's master password"] as const
+  for (const [state, says, label, other, given] of [
+    ['password', 'Bitwarden has another master password', main, key, { password: 'new' }], ['signed out', 'Bitwarden does not know this API key', key, main, { secret: 'new' }],
+    ['password', 'Bitwarden has another master password', main, key, { password: 'new', secret: 'as well' }],
   ] as const) {
     await stands(page, { state, email })
     await expect(line).toHaveText(`${says}Look`)
     await press(page, 'Look')
     await expect(page.locator('.card')).toHaveText(`${email}${says}`)
-    await expect(page.locator('.screen').last().locator('input, select')).toHaveCount(1)
+    await expect(page.locator('.screen').last().locator('input, select')).toHaveCount(2)
     await fill(page, label, 'new')
-    await after(page, { state: 'done', email, at: 0, stuck: [] })
+    if ('password' in given && 'secret' in given) await fill(page, other, 'as well')
+    await after(page, { state: 'done', email, at: 0, stuck: {}, apart: 0 })
     await press(page, 'Save')
-    await expect(page.locator('.card')).toContainText('Synced')
-    expect((await calls(page)).at(-1)).toEqual(['connect', { [name]: 'new' }])
+    await expect(page.locator('.card'), 'what is empty stays as it was').toHaveText(new RegExp(`^${email}SyncedLast synced`))
+    expect((await calls(page)).at(-1)).toEqual(['connect', given])
     await press(page, 'Back')
     await expect(names(page), 'where they came from').not.toHaveCount(0)
     await expect(line).toHaveCount(0)
@@ -515,12 +519,17 @@ test('a new key or main password of Bitwarden is asked for alone, and the list s
     await stands(page, { state, email })
     await expect(line).toHaveText(`${says}Look`)
   }
+  await stands(page, { state: 'looks', email })
+  await expect(line, 'a moment after the vault opens').toHaveCount(0)
   await stands(page, { state: 'silent', email, at: Date.now() - 20 * 3_600_000 })
   await expect(line, 'nobody can do anything about that').toHaveCount(0)
   await stands(page, { state: 'silent', email, at: new Date(2026, 11, 22, 14, 5).getTime() })
   await expect(line, 'until the copy there is an old one').toHaveText(/^Not synced with Bitwarden since 22 Dec( 2026)?Look$/)
   await press(page, 'Look')
   await expect(page.locator('.card')).toHaveText(`${email}Bitwarden was not reachedLast synced22 Dec 2026, 14:05Sync now`)
+  await stands(page, { state: 'looks', email })
+  await expect(page.locator('.card')).toHaveText(`${email}Not synced yetSync now`)
+  await expect(field(page, 'client_id'), 'an account is set').toHaveCount(0)
 })
 
 test('the website has no Bitwarden account, since no website may ask there', async ({ page }) => {

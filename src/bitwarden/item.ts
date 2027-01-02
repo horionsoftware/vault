@@ -1,10 +1,10 @@
 import { fromItem, type Item, toField, toItem } from '../vault/bitwarden'
 import { type Line, type Rule, RULES, typeOf } from '../vault/entry'
-import { encode, random } from '../vault/file'
+import { encode } from '../vault/file'
 import { equal, type Fields } from '../vault/items'
 import { counted, type Passkey } from '../vault/passkey'
 import { ADDRESS, lineIds, tidy } from '../vault/tidy'
-import { type Key, keyOf, seal, unseal } from './locks'
+import { type Key, keyOf, seal, textIn, unseal } from './locks'
 import { asThere, type There } from './merge'
 
 /**
@@ -13,6 +13,7 @@ import { asThere, type There } from './merge'
  */
 export type Raw = {
   id: string
+  creationDate: string
   revisionDate: string
   deletedDate?: string | null
   /** Of an item that is shared. Its texts are locked with a key of those who share it. */
@@ -54,7 +55,7 @@ const walk = async (value: unknown, work: (text: string) => Promise<string>): Pr
   if (!value || typeof value !== 'object') return value
   return Object.fromEntries(await Promise.all(Object.entries(value).map(async ([name, one]) => [name, await walk(one, work)])))
 }
-const openEach = async (raw: object, key: Key) => (await walk(raw, async (text) => new TextDecoder().decode(await key.open(text)))) as Open
+const openEach = async (raw: object, key: Key) => (await walk(raw, async (text) => textIn(await key.open(text)))) as Open
 
 /** All texts that stay readable. The dates of a passport are none of them. */
 const READABLE = ['folderId', 'archivedDate', 'creationDate', 'passwordRevisionDate', 'lastUsedDate']
@@ -131,16 +132,23 @@ const bare = (passkey: Passkey): Passkey => {
   return { ...WHOLE, ...others }
 }
 
-/** An item there, for a comparison. Without fields when it belongs to others, or does not open. `folders` has the names by their ids. */
-export const read = async (raw: Raw, account: Key, folders: Map<string | undefined, string>): Promise<There> => {
-  const one = { id: raw.id, at: Date.parse(raw.revisionDate) }
+/** The key of an item that Vault makes there comes from its id here. So each device knows it again, whatever became of the answer. */
+export const secretOf = (id: string, account: Key) => account.derive(`FKN Vault item ${id}`)
+
+/**
+ * An item there, for a comparison. Without fields when it belongs to others, or does not open. `folders` has the names by their ids, and `owners` the ids of
+ * ours by the keys that they get there.
+ */
+export const read = async (raw: Raw, account: Key, folders: Map<string | undefined, string>, owners = new Map<string, string>()): Promise<There> => {
+  const one = { id: raw.id, made: Date.parse(raw.creationDate), at: Date.parse(raw.revisionDate) }
   // of a shared one sometimes only a part comes
   if (raw.organizationId || raw.partialData) return one
   try {
-    const key = await keyFor(raw, account)
+    const secret = raw.key && (await account.open(raw.key))
+    const key = secret ? await keyOf(secret) : account
     const fields = fromItem(isSealed(raw) ? unfold(raw, await unseal(raw.data!, key)) : await openEach(parts(raw), key), folders)
     const passkeys = Object.entries(fields).filter(([name]) => name.startsWith('passkey '))
-    return { ...one, fields: { ...asThere({ ...fields, deleted: !!raw.deletedDate }), ...Object.fromEntries(passkeys), ...(!!fields.bitwarden && { bitwarden: fields.bitwarden }) } }
+    return { ...one, own: secret ? owners.get(secret.toHex()) : undefined, fields: { ...asThere({ ...fields, deleted: !!raw.deletedDate }), ...Object.fromEntries(passkeys), ...(!!fields.bitwarden && { bitwarden: fields.bitwarden }) } }
   } catch {
     return one
   }
@@ -213,8 +221,8 @@ export const change = async (raw: Raw, send: Fields, type: string, account: Key,
 }
 
 /** What to send for an item that is not there yet. It gets a key of its own, as Bitwarden's programs do it. */
-export const make = async (fields: Fields, account: Key, folders: Map<string, string>) => {
-  const secret = random(64)
+export const make = async (ours: string, fields: Fields, account: Key, folders: Map<string, string>) => {
+  const secret = await secretOf(ours, account)
   const key = await keyOf(secret)
   const all = { ...asThere(fields), bitwarden: fields.bitwarden }
   const { id: _, ...item } = toItem('', all, folders.get(fields.folder as string)) as Open

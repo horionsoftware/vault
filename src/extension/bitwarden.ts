@@ -1,8 +1,7 @@
 import { type Account, type Memory, startAccount } from '../bitwarden/account'
-import { ACCOUNT } from '../bitwarden/merge'
 import { meetOnce } from '../bitwarden/sync'
 import type { Bitwarden } from '../screens/host'
-import type { Kept } from '../vault/device'
+import { BITWARDEN, type Kept } from '../vault/device'
 import { Refused } from '../vault/file'
 import { equal, type Items, shown } from '../vault/items'
 import { Unreached, type Vault } from '../vault/vault'
@@ -27,45 +26,55 @@ export const startBitwarden = (vault: Pick<Vault, 'key' | 'whole' | 'takeIn' | '
     read: async () => (await read<Memory>('bitwarden')) ?? {},
     write: async (change: Memory) => write('bitwarden', { ...(await memory.read()), ...change }),
   }
-  const accountIn = async () => shown((await vault.whole()).items[ACCOUNT] ?? {}) as Partial<Account> & { email?: string }
+  const accountIn = async () => shown((await vault.whole()).items[BITWARDEN] ?? {}) as Partial<Account> & { email?: string }
 
   /** The next write is ours, and no reason to go there again. */
   let isOurs = false
-  const device = {
-    ...vault,
-    takeIn: async (writes: Items) => {
-      isOurs = true
-      await vault.takeIn(writes).finally(() => (isOurs = false))
-    },
+  const takeIn = async (writes: Items) => {
+    isOurs = true
+    await vault.takeIn(writes).finally(() => (isOurs = false))
   }
   const hear = async () => (await vault.status()).shared && vault.sync()
 
-  const look = async (isAgreed: boolean): Promise<Bitwarden | undefined> => {
+  type How = { isAgreed?: boolean, isAsked?: boolean }
+  const look = async (how: How) => {
+    const own = vault.key()
+    if (!own) return
+    /** Once somebody has locked the vault, or has another one here, nothing goes out any more, and nothing comes in. */
+    const only = <Given extends unknown[], Value>(work: (...given: Given) => Promise<Value>) => async (...given: Given) => {
+      if (vault.key() !== own) throw new Unreached('shut')
+      return work(...given)
+    }
+    const note = only(async (now: Bitwarden) => {
+      const before = await last()
+      await write('bitwarden last', now)
+      // the time alone is no news
+      if (!equal({ ...before, at: 0 }, { ...now, at: 0 })) void tell()
+    })
     const { client, email } = await accountIn()
-    if (!client) return undefined
+    if (!client) {
+      const before = await last()
+      await chrome.storage.session.remove(OPEN)
+      return void (before && tell())
+    }
     // already now: a browser can stop this script in the middle
     await chrome.alarms.create('bitwarden', { delayInMinutes: OFTEN })
     const { [LAST]: at } = await chrome.storage.local.get<{ [LAST]?: number }>(LAST)
-    if (!(await mayLeave())) return { state: 'kept in', email, at }
+    if (!(await last())) await note({ state: 'looks', email, at })
+    if (!(await mayLeave())) return note({ state: 'kept in', email, at })
+    const device = { whole: only(vault.whole), takeIn: only(takeIn), noteBitwarden: only(vault.noteBitwarden) }
     try {
-      const met = await meetOnce(device, (account) => startAccount(account, memory), { isAgreed, hear })
-      if (met.state === 'off') return undefined
-      if (met.state === 'asks') return { ...met, email, at }
+      const met = await meetOnce(device, (account) => startAccount(account, { read: only(memory.read), write: only(memory.write) }), { ...how, hear })
+      if (met.state === 'off') return
+      if (met.state === 'asks') return await note({ ...met, email, at })
       const now = Date.now()
       await chrome.storage.local.set({ [LAST]: now })
-      return { ...met, email, at: now }
+      await note({ ...met, email, at: now })
     } catch (error) {
-      return { state: error instanceof Unreached || error instanceof Refused ? error.why : 'silent', email, at }
+      await note({ state: error instanceof Unreached || error instanceof Refused ? error.why : 'silent', email, at })
     }
   }
-  const run = async (isAgreed = false) => {
-    if (!vault.key()) return
-    const now = await awake(() => look(isAgreed))
-    const before = await last()
-    await (now ? write('bitwarden last', now) : chrome.storage.session.remove(OPEN))
-    // the time alone is no news
-    if (!equal({ ...before, at: 0 }, { ...now, at: 0 })) void tell()
-  }
+  const run = (how: How = {}) => awake(() => look(how)).catch(() => {})
 
   let turn: Promise<unknown> = Promise.resolve()
   /** One at a time. */
@@ -80,19 +89,23 @@ export const startBitwarden = (vault: Pick<Vault, 'key' | 'whole' | 'takeIn' | '
     (next ??= inTurn(() => {
       next = undefined
       return run()
-    }).catch(() => {}))
+    }))
 
   const leave = async () => {
-    await vault.erase(ACCOUNT)
+    await vault.erase(BITWARDEN)
     await vault.noteBitwarden()
     await chrome.storage.local.remove(LAST)
   }
 
   let end: string | undefined
+  /** Bitwarden lists each name that somebody signs in with, so one that mistypes something goes on with the same. */
+  let name = crypto.randomUUID()
   return {
     /** Nothing when no account is set. */
     status: last,
     meet,
+    /** Somebody pressed for it, so what was not taken before is sent once more. */
+    again: () => inTurn(() => run({ isAsked: true })),
     /** Something was written on this device. */
     changed: ({ file }: Kept) => {
       const now = file?.slice(-16).toHex()
@@ -105,12 +118,13 @@ export const startBitwarden = (vault: Pick<Vault, 'key' | 'whole' | 'takeIn' | '
     connect: async (given: Partial<Account>) => {
       await inTurn(async () => {
         const before = await accountIn()
-        const account = { ...(given.client ? { device: crypto.randomUUID() } : before), ...given } as Account
+        const account = { ...(given.client ? { device: name } : before), ...given } as Account
         let mine: Memory = {}
         const own = { read: async () => mine, write: async (change: Memory) => void (mine = { ...mine, ...change }) }
         const { email } = await awake(() => startAccount(account, own).read())
+        if (given.client) name = crypto.randomUUID()
         if (given.client && before.client) await leave()
-        await vault.set(ACCOUNT, { kind: ACCOUNT, ...account, email })
+        await vault.set(BITWARDEN, { kind: BITWARDEN, ...account, email })
         await write('bitwarden', mine)
       })
       await meet()
@@ -118,8 +132,8 @@ export const startBitwarden = (vault: Pick<Vault, 'key' | 'whole' | 'takeIn' | '
     /** The person has seen what is to be done. */
     agree: () =>
       inTurn(async () => {
-        await vault.set(ACCOUNT, { since: Date.now() })
-        await run(true)
+        await vault.set(BITWARDEN, { since: Date.now() })
+        await run({ isAgreed: true })
       }),
     drop: () =>
       inTurn(async () => {

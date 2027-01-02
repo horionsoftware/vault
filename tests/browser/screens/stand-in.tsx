@@ -85,7 +85,7 @@ const extension = (): Host => ({
     return () => {}
   },
   signIn: () => real.signIn(signIn),
-  bitwarden: { connect: meets('connect'), agree: act('agree'), meet: act('meet'), drop: act('drop') },
+  bitwarden: { connect: meets('connect'), agree: act('agree'), sync: act('sync'), drop: act('drop') },
   settings,
   draft: {
     read: async () => (vault.key() && (await session.get<{ draft?: Draft }>()).draft) || undefined,

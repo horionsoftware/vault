@@ -33,7 +33,7 @@ export const host: Host = {
       return isLet
     },
     agree: background.agreeBitwarden,
-    meet: async () => void ((await mayLeave()) && (await background.meetBitwarden())),
+    sync: async () => void ((await mayLeave()) && (await background.syncBitwarden())),
     drop: background.dropBitwarden,
   },
   pin: { set: background.setPin, open: background.openWithPin },

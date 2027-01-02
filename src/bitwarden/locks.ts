@@ -16,7 +16,16 @@ export type Key = {
   open: (locked: string) => Promise<Bytes>
   /** A text, or the bytes of another key. */
   lock: (what: string | Bytes) => Promise<string>
+  /** 64 bytes, always the same for that text, which nobody finds out without this key. */
+  derive: (text: string) => Promise<Bytes>
 }
+
+const deriver = (bytes: Bytes) => async (text: string) => {
+  const key = await crypto.subtle.importKey('raw', bytes, { name: 'HMAC', hash: 'SHA-512' }, false, ['sign'])
+  return new Uint8Array(await crypto.subtle.sign('HMAC', key, encode(text)))
+}
+/** With a mark at its start, if it has one: whatever was locked comes back letter by letter. */
+export const textIn = (bytes: Bytes) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)
 
 const boxIn = (locked: string) => Uint8Array.fromBase64(locked.replace(/^7\./, ''))
 
@@ -55,6 +64,7 @@ const oldKey = async (bytes: Bytes): Promise<Key> => {
       const tag = new Uint8Array(await crypto.subtle.sign('HMAC', seal, join(iv, text)))
       return `2.${[iv, text, tag].map((part) => part.toBase64()).join('|')}`
     },
+    derive: deriver(bytes),
   }
 }
 
@@ -66,6 +76,7 @@ const newKey = (bytes: Bytes): Key => {
     isNew: true,
     open: async (locked) => openBox(boxIn(locked), cipher),
     lock: async (what) => `7.${(await (typeof what === 'string' ? makeBox(encode(what), 'text', cipher) : makeBox(what, 'key', cipher))).toBase64()}`,
+    derive: deriver(bytes),
   }
 }
 

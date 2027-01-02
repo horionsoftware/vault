@@ -4,10 +4,10 @@ import { beforeEach, expect, test as once, vi } from 'vitest'
 
 import { type Memory, startAccount } from '../../src/bitwarden/account'
 import { keyOf, mainKey } from '../../src/bitwarden/locks'
-import { ACCOUNT } from '../../src/bitwarden/merge'
 import { meetOnce } from '../../src/bitwarden/sync'
-import type { Device } from '../../src/vault/device'
+import { BITWARDEN, type Device } from '../../src/vault/device'
 import { encode, random } from '../../src/vault/file'
+import { readExport } from '../../src/vault/import'
 import type { Fields } from '../../src/vault/items'
 import { type Bitwarden, bitwarden as standIn, PASSWORD } from '../bitwarden'
 import { account, computer } from '../fakes'
@@ -31,6 +31,9 @@ const test = (name: string, work: () => Promise<void>, time?: number) => {
 }
 const bitwarden = (clock: () => number) => standIn(clock, isNew)
 
+/** Both are in step, and nothing stays out. */
+const DONE = { state: 'done', stuck: {}, apart: 0 }
+
 const memoryOf = () => {
   let kept: Memory = {}
   return { read: async () => kept, write: async (change: Memory) => void (kept = { ...kept, ...change }) }
@@ -39,13 +42,16 @@ const memoryOf = () => {
 const connect = (there: Bitwarden, device: Device, hear?: () => Promise<unknown>) => {
   vi.stubGlobal('fetch', there.fetch)
   const memory = memoryOf()
-  const meet = (isAgreed = false) => meetOnce(device, (account) => startAccount(account, memory, 0), { isAgreed, hear })
+  const go = (how: object) => meetOnce(device, (account) => startAccount(account, memory, 0), { ...how, hear })
+  const meet = (isAgreed = false) => go({ isAgreed })
   return {
     device,
     meet,
-    sign: async () => device.set(ACCOUNT, { kind: ACCOUNT, device: crypto.randomUUID(), ...there.account() }),
+    /** Somebody presses for it. */
+    ask: () => go({ isAsked: true }),
+    sign: async () => device.set(BITWARDEN, { kind: BITWARDEN, device: crypto.randomUUID(), ...there.account() }),
     agree: async () => {
-      await device.set(ACCOUNT, { since: clock.now })
+      await device.set(BITWARDEN, { since: clock.now })
       return meet(true)
     },
   }
@@ -77,7 +83,7 @@ const sentOf = async (there: Bitwarden, id: string) => JSON.stringify([there.sen
 const settle = async (there: Bitwarden, ...all: { meet: () => Promise<unknown> }[]) => {
   for (const { meet } of all) await meet()
   const before = there.asked.length
-  for (const { meet } of all) expect(await meet()).toEqual({ state: 'done', stuck: [] })
+  for (const { meet } of all) expect(await meet()).toEqual(DONE)
   expect(there.asked.slice(before).filter((asked) => !/revision-date|sync/.test(asked))).toEqual([])
 }
 
@@ -108,7 +114,7 @@ test('nothing is done before the person has seen what there is to do', async () 
   expect(await meet()).toEqual({ state: 'asks', question: { email: 'ada@mail.example', both: 1, here: { ...none, made: 1 }, there: { ...none, made: 1 } } })
   expect(await device.backup()).toBe(before)
   expect(there.asked.filter((asked) => !asked.startsWith('GET'))).toEqual([])
-  expect(await agree()).toEqual({ state: 'done', stuck: [] })
+  expect(await agree()).toEqual(DONE)
   expect((await there.list()).map(({ name }) => name)).toEqual(['Bank', 'Only here', 'Only there'])
   expect(Object.values(await shows(device)).map(({ name }) => name).sort()).toEqual(['Bank', 'Only here', 'Only there'])
 })
@@ -212,7 +218,7 @@ test('a kind of item that Vault only knows from a file gets there whole, and no 
   const { there, device, meet } = await pair({ a: { type: 'passport', name: 'Passport', ...lines('2022-03-04'), bitwarden: { type: 8 } } })
   expect(await there.list()).toMatchObject([{ type: 8, name: 'Passport', passport: parts('2022-03-04') }])
   await device.set('a', lines('2022-03-05'))
-  expect(await meet()).toEqual({ state: 'done', stuck: [] })
+  expect(await meet()).toEqual(DONE)
   expect(await there.list()).toMatchObject([{ passport: parts('2022-03-05') }])
   await settle(there, { meet })
 })
@@ -226,7 +232,7 @@ test('an item keeps the form in which it came, and one from here has that of its
   const before = ids.map(form)
   for (const id of ids) await device.set(id, { password: 'second', 'site https://more.example': true })
   await device.set('mine', { name: 'Mine' })
-  expect(await meet()).toEqual({ state: 'done', stuck: [] })
+  expect(await meet()).toEqual(DONE)
   expect(ids.map(form)).toEqual(before)
   const [mine, ...others] = (await there.list()).reverse()
   expect(form(mine!.id)).toEqual([isNew, expect.any(String)])
@@ -249,7 +255,7 @@ once('an account that Bitwarden moves to the new kind goes on where it was', asy
   const stand = async () => [await shows(device), await shows(device, true)]
   const [before, first] = [await stand(), there.asked.length]
   await there.renew()
-  expect(await meet()).toEqual({ state: 'done', stuck: [] })
+  expect(await meet()).toEqual(DONE)
   expect(there.asked.slice(first)).toEqual(['GET /accounts/revision-date', 'GET /sync'])
   expect(await stand()).toEqual(before)
   await device.set('a', { password: 'second' })
@@ -274,7 +280,7 @@ test('what nobody here knows stays in a sealed item, wherever it is', async () =
   const before = await there.inside(id)
   const line = Object.keys((await shows(device))[id]).find((name) => name.startsWith('line '))!
   await device.set(id, { name: 'The bank', password: 'second', 'site https://bank.example': 'host', [line]: { name: 'PIN', value: '2', hidden: false } })
-  expect(await meet()).toEqual({ state: 'done', stuck: [] })
+  expect(await meet()).toEqual(DONE)
   expect(await there.inside(id)).toEqual({
     ...before,
     name: 'The bank',
@@ -291,7 +297,7 @@ test('what an item lacks that Bitwarden needs is there, and empty', async () => 
   const credentialId = crypto.randomUUID()
   await device.set('a', { name: null, notes: 'n', [`passkey ${credentialId}`]: { credentialId, ...PASSKEY, prf: 'c2VjcmV0' } })
   await device.set('b', { 'line 0 publicKey': null })
-  expect(await meet()).toEqual({ state: 'done', stuck: [] })
+  expect(await meet()).toEqual(DONE)
   const all = await there.list()
   const [a, b] = [1, 5].map((type) => all.find((item) => item.type === type)!)
   expect(a).toMatchObject({ notes: 'n', login: { fido2Credentials: [{ credentialId, counter: '0', discoverable: 'false' }] } })
@@ -301,17 +307,20 @@ test('what an item lacks that Bitwarden needs is there, and empty', async () => 
 })
 
 test('what was locked wrongly never gets there', async () => {
-  const { there, device, meet } = await pair({ a: { name: 'A' } })
+  const { there, device, meet, ask } = await pair({ a: { name: 'A' } })
   const before = there.asked.length
   await device.set('a', { name: 'a right one' })
   const encrypt = crypto.subtle.encrypt.bind(crypto.subtle)
   const broken = vi.spyOn(crypto.subtle, 'encrypt').mockImplementation((how, key, bytes) => {
     const text = String.fromCharCode(...bytes as Uint8Array)
-    return encrypt(how, key, Uint8Array.from(text.replace('right', 'wrong'), (letter) => letter.charCodeAt(0)))
+    // what the device notes for itself goes nowhere
+    return encrypt(how, key, text.includes('"ours"') ? bytes : Uint8Array.from(text.replace('right', 'wrong'), (letter) => letter.charCodeAt(0)))
   })
-  await expect(meet()).rejects.toThrow('does not open as it was')
-  broken.mockRestore()
+  const met = await meet().finally(() => broken.mockRestore())
+  expect(met).toEqual({ ...DONE, stuck: { a: 'the locked item does not open as it was' } })
+  expect(await meet(), 'nothing of it has changed').toEqual(met)
   expect(there.asked.slice(before).filter((asked) => !asked.startsWith('GET'))).toEqual([])
+  expect(await ask()).toEqual(DONE)
   await settle(there, { meet })
   expect((await there.list())[0]!.name).toBe('a right one')
 })
@@ -362,7 +371,7 @@ test('what somebody brings back or changes here is made once more there, when it
   await meet()
   there.emptyTrash()
   await device.restore('a')
-  expect(await meet()).toEqual({ state: 'done', stuck: [] })
+  expect(await meet()).toEqual(DONE)
   expect([Object.keys(await shows(device)).join(''), (await there.list()).map(({ name }) => name).join('')]).toEqual(['abc', 'ABC'])
 
   const idOf = async (name: string) => (await there.list()).find((item) => item.name === name)!.id
@@ -428,11 +437,11 @@ test('a folder with many items gets its new name in a few requests', async () =>
   const { there, device, meet } = await pair(Object.fromEntries(Array.from({ length: 30 }, (_, at) => [`i${at}`, { name: `I${at}`, folder: 'Work' }])))
   const before = there.asked.length
   await device.setFolder('Office', 'Work')
-  expect(await meet(), 'nobody is asked about that').toEqual({ state: 'done', stuck: [] })
+  expect(await meet(), 'nobody is asked about that').toEqual(DONE)
   expect(there.asked.slice(before).map((asked) => asked.replace(/[\da-f-]{36}/, 'id'))).toEqual(['GET /accounts/revision-date', 'GET /sync', 'POST /folders', 'PUT /ciphers/move', 'DELETE /folders/id'])
   expect(new Set((await there.list()).map(({ folder }) => folder))).toEqual(new Set(['Office']))
   await there.renameFolder([...there.folders.keys()][0]!, 'Work again')
-  expect(await meet()).toEqual({ state: 'done', stuck: [] })
+  expect(await meet()).toEqual(DONE)
   expect(await device.folders()).toEqual(['Work again'])
   await device.setFolder(undefined, 'Work again')
   await device.setFolder('Empty')
@@ -485,9 +494,9 @@ test('what belongs to others, or does not open, stays as it is and comes in nowh
   const { sign, meet, agree, device } = connect(there, await begin({ [shared.id]: { name: 'Shared', password: 'another' }, mine: { name: 'Mine' } }))
   await sign()
   expect(await meet()).toMatchObject({ state: 'asks', question: { both: 0, here: { made: 0 }, there: { made: 1 } } })
-  await agree()
+  expect(await agree(), 'somebody hears of it').toEqual({ state: 'done', stuck: { [shared.id]: 'Shared in Bitwarden, or in a form that Vault cannot read' }, apart: 3 })
   await device.remove(shared.id)
-  await meet()
+  expect(await meet()).toEqual({ ...DONE, apart: 3 })
   expect(Object.keys(await shows(device))).toEqual(['mine'])
   expect([...there.items.values()].slice(0, 4)).toEqual(before)
   expect(there.items.size).toBe(5)
@@ -504,7 +513,7 @@ test('a folder whose name does not open stays as it is, and so does where its it
   await sign()
   await agree()
   await device.set(item, { password: 'second' })
-  expect(await meet()).toEqual({ state: 'done', stuck: [] })
+  expect(await meet()).toEqual(DONE)
   expect([(await shows(device))[item].password, await device.folders()]).toEqual(['second', ['Work']])
   expect([there.folders.get(id), there.items.get(item)!.folderId]).toEqual([lost, id])
 })
@@ -512,19 +521,24 @@ test('a folder whose name does not open stays as it is, and so does where its it
 test('one item that the account does not take stops no other, and is not sent again before it changes', async () => {
   const { there, device, meet } = await pair({ a: { name: 'A' }, b: { name: 'B' } })
   const tooLong = 'x'.repeat(isNew ? 400_000 : 10_000)
+  const why = isNew ? 'The field Data must be a string with a maximum length of 500000.' : 'The field Notes exceeds the maximum encrypted value length of 10000 characters.'
+  const stuck = { a: why, long: why }
   await device.set('a', { notes: tooLong })
   await device.set('long', { name: 'Long', notes: tooLong })
   await device.set('b', { notes: 'short' })
-  expect(await meet()).toEqual({ state: 'done', stuck: ['a', 'long'] })
+  expect(await meet()).toEqual({ ...DONE, stuck })
   expect((await there.list()).map(({ name, notes }) => [name, notes])).toEqual([['A', null], ['B', 'short']])
   const before = there.asked.length
   await device.set('b', { notes: 'shorter' })
-  expect(await meet()).toEqual({ state: 'done', stuck: ['a', 'long'] })
+  expect(await meet()).toEqual({ ...DONE, stuck })
   expect(there.asked.slice(before).filter((asked) => !asked.startsWith('GET'))).toHaveLength(1)
-  expect(await meet()).toEqual({ state: 'done', stuck: ['a', 'long'] })
+  expect(await meet()).toEqual({ ...DONE, stuck })
+  await device.set('a', { username: 'ada' })
+  await device.set('long', { username: 'ada' })
+  expect(await meet(), 'another field is no reason to forget it').toEqual({ ...DONE, stuck })
   await device.set('a', { notes: 'x' })
   await device.set('long', { notes: 'x' })
-  expect(await meet()).toEqual({ state: 'done', stuck: [] })
+  expect(await meet()).toEqual(DONE)
   expect((await there.list()).map(({ name, notes }) => [name, notes])).toEqual([['A', 'x'], ['B', 'shorter'], ['Long', 'x']])
   await settle(there, { meet })
 })
@@ -539,7 +553,7 @@ test('whoever was quicker there is not written over', async () => {
     if (asked.startsWith('PUT') && !edits++) Object.assign(there.items.get(id)!, { revisionDate: new Date(tick() + 5000).toISOString(), favorite: true })
     return undefined
   }
-  expect(await meet()).toEqual({ state: 'done', stuck: [] })
+  expect(await meet()).toEqual(DONE)
   expect((await there.list())[0]).toMatchObject({ favorite: true, login: { password: 'first' } })
   await meet()
   expect((await there.list())[0]).toMatchObject({ favorite: true, login: { password: 'from here' } })
@@ -566,7 +580,7 @@ test('the main password stays here, one sign-in lasts an hour, and each refusal 
   there.trouble = undefined
   await there.changePassword('another main password')
   await expect(meet()).rejects.toMatchObject({ why: 'password' })
-  await device.set(ACCOUNT, { password: 'another main password' })
+  await device.set(BITWARDEN, { password: 'another main password' })
   await meet()
   expect((await there.list())[0]!.name).toBe('C')
   there.secret = 'a new one'
@@ -604,7 +618,7 @@ test('what another device has just taken there is no new item, once FKN was hear
   await device.sync(fkn.fkn)
   const before = there.asked.length
   await other.meet()
-  expect([heard, Object.keys((await window.whole()).items).sort()]).toEqual([1, ['a', 'b', ACCOUNT]])
+  expect([heard, Object.keys((await window.whole()).items).sort()]).toEqual([1, ['a', 'b', BITWARDEN]])
   expect(there.asked.slice(before).filter((asked) => !asked.startsWith('GET'))).toEqual([])
 })
 
@@ -652,7 +666,7 @@ test('what was noted of a connection counts for that one alone', async () => {
   await other.device.unlockFrom(fkn.fkn, MAIN)
   await other.meet()
   // the other device is away while the person ends it here, and begins anew
-  await device.erase(ACCOUNT)
+  await device.erase(BITWARDEN)
   await sign()
   await agree()
   await device.sync(fkn.fkn)
@@ -667,7 +681,7 @@ test('what was noted of a connection counts for that one alone', async () => {
   const next = connect(empty, device)
   await other.device.sync(fkn.fkn)
   await device.sync(fkn.fkn)
-  await device.erase(ACCOUNT)
+  await device.erase(BITWARDEN)
   await next.sign()
   await next.agree()
   await device.sync(fkn.fkn)
@@ -677,11 +691,391 @@ test('what was noted of a connection counts for that one alone', async () => {
   expect((await empty.list()).map(({ name }) => name)).toEqual(['A2', 'B'])
 })
 
+test('an item that is shared there for a while goes on where it was, with what changed meanwhile', async () => {
+  const { there, device, meet } = await pair({ a: { type: 'login', name: 'A', username: 'ada', password: 'first' } })
+  await meet()
+  const raw = [...there.items.values()][0]!
+  Object.assign(raw, { organizationId: crypto.randomUUID() })
+  there.revision = tick()
+  await device.set('a', { password: 'second' })
+  expect((await meet() as { stuck: object }).stuck).toHaveProperty('a')
+  expect((await there.list())[0]!.login.password).toBe('first')
+  Object.assign(raw, { organizationId: null })
+  await there.edit(raw.id, ({ login }) => ({ login: { ...login, username: 'eve' } }))
+  expect(await meet()).toEqual(DONE)
+  expect((await there.list())[0]!.login).toMatchObject({ username: 'eve', password: 'second' })
+  expect((await shows(device)).a).toMatchObject({ username: 'eve', password: 'second' })
+})
+
+test('one text or folder that cannot get there stops no other', async () => {
+  const { there, device, meet } = await pair({ a: { name: 'A' } })
+  const long = 'f'.repeat(1000)
+  await device.set('b', { name: 'B', notes: '\uFEFFas Windows begins a text' })
+  await device.set('c', { name: 'C', notes: 'half a sign \uD83D' })
+  await device.set('d', { name: 'D', folder: long })
+  await device.set('e', { name: 'E', folder: 'Work' })
+  const stuck = { c: 'the locked item does not open as it was' }
+  expect(await meet()).toEqual({ ...DONE, stuck })
+  expect(await meet()).toEqual({ ...DONE, stuck })
+  expect((await there.list()).map(({ name, notes, folder }) => [name, notes ?? undefined, folder])).toEqual([
+    ['A', undefined, undefined], ['B', '\uFEFFas Windows begins a text', undefined], ['D', undefined, undefined], ['E', undefined, 'Work'],
+  ])
+  await device.set('a', { folder: long })
+  for (let round = 0; round < 3; round += 1) expect(await meet()).toEqual({ ...DONE, stuck })
+  const now = await shows(device)
+  expect([now.a.folder, now.d.folder], 'nothing of it is lost here').toEqual([long, long])
+})
+
+test('whatever says yes or no in between is no word of Bitwarden about an item', async () => {
+  const { there, device, meet } = await pair({ a: { name: 'A', password: 'p' }, b: { name: 'B' }, c: { name: 'C' }, d: { name: 'D', folder: 'F' } })
+  let folder = 'F'
+  for (const [status, page] of [[200, '<html>Blocked by the filter of a company</html>'], [400, '{"blocked":"by the filter of a company"}']] as const) {
+    for (const on of [/^POST .ciphers/, /^PUT .ciphers.[^/]{36}/, /^PUT .ciphers.delete/, /^PUT .ciphers.restore/, /^POST .folders/, /^PUT .ciphers.move/, /^DELETE .folders/]) {
+      const name = `${status} ${on}`
+      await device.set(name, { name })
+      await device.set('a', { password: name })
+      const { deleted } = (await device.list()).find(({ id }) => id === 'b')!
+      for (const [id, isGone] of [['b', deleted], ['c', !deleted]] as const) await (isGone ? device.restore(id) : device.remove(id))
+      await device.setFolder(name, folder)
+      folder = name
+      let asked = 0
+      there.trouble = (now) => (on.test(now) && !(asked++) ? new Response(page, { status }) : undefined)
+      await expect(meet(), name).rejects.toMatchObject({ why: 'silent' })
+      there.trouble = undefined
+      expect(await meet(), name).toEqual(DONE)
+      const ours = Object.values(await shows(device)).map((item) => [item.name, item.password, item.folder]).sort()
+      expect((await there.list()).map((item) => [item.name, item.login?.password, item.folder]).sort(), name).toEqual(ours)
+      expect([(await there.list(true)).map((item) => item.name), await there.folderNames()], name).toEqual([[deleted ? 'C' : 'B'], [name]])
+    }
+  }
+}, 20_000)
+
+test('an item that becomes another kind stays there as it is until the new one is taken', async () => {
+  const [publicKey, privateKey] = [{ name: 'Public key', value: 'ssh-rsa A', hidden: false }, { name: 'Private key', value: 'P', hidden: true }]
+  const { there, device, meet } = await pair({ key: { type: 'sshKey', name: 'Key', 'line 0 publicKey': publicKey } })
+  await device.set('key', { 'line 0 privateKey': privateKey, notes: 'x'.repeat(isNew ? 400_000 : 10_000) })
+  for (let round = 0; round < 2; round += 1) expect((await meet() as { stuck: object }).stuck).toHaveProperty('key')
+  expect([Object.keys(await shows(device)), (await there.list()).map(({ name, type }) => [name, type]), await there.list(true)]).toEqual([['key'], [['Key', 2]], []])
+  await device.set('key', { notes: null })
+  await settle(there, { meet })
+  expect([(await there.list()).map(({ name, type }) => [name, type]), (await there.list(true)).map(({ type }) => type)]).toEqual([[['Key', 5]], [2]])
+  expect(Object.keys(await shows(device))).toEqual(['key'])
+})
+
+test('an item that becomes another kind and goes to the trash at once lies in the trash there', async () => {
+  const [publicKey, privateKey] = [{ name: 'Public key', value: 'ssh-rsa A', hidden: false }, { name: 'Private key', value: 'P', hidden: true }]
+  const { there, device, meet } = await pair({ key: { type: 'sshKey', name: 'Key', 'line 0 publicKey': publicKey } })
+  await device.set('key', { 'line 0 privateKey': privateKey })
+  await device.remove('key')
+  expect(await meet()).toEqual(DONE)
+  await settle(there, { meet })
+  expect([await there.list(), (await there.list(true)).map(({ type }) => type).sort()]).toEqual([[], [2, 5]])
+  await device.restore('key')
+  await settle(there, { meet })
+  expect([(await there.list()).map(({ name, type }) => [name, type]), Object.keys(await shows(device))]).toEqual([[['Key', 5]], ['key']])
+})
+
+test('an item that is missing in one answer is asked for before anything of it goes to the trash', async () => {
+  const { there, device, meet } = await pair({ a: { name: 'A' }, b: { name: 'B' } })
+  await meet()
+  const [id] = there.items.keys()
+  // a server that leaves out what it thinks nobody here knows
+  const whole = there.items
+  there.trouble = (asked) => {
+    there.items = asked === 'GET /sync' ? new Map([...whole].filter(([other]) => other !== id)) : whole
+    return undefined
+  }
+  await device.set('b', { notes: 'n' })
+  expect(await meet()).toEqual(DONE)
+  await device.set('a', { notes: 'n' })
+  expect(await meet()).toEqual(DONE)
+  there.trouble = undefined
+  there.items = whole
+  await settle(there, { meet })
+  expect([Object.keys(await shows(device)), (await there.list()).map(({ name, notes }) => [name, notes])]).toEqual([['a', 'b'], [['A', 'n'], ['B', 'n']]])
+})
+
+test('an item that Vault made there is known again, whatever became of the answer and of the connection', async () => {
+  const { there, device, meet, sign, agree } = await pair({ one: { type: 'login', name: 'One', password: 'first' }, two: { type: 'login', name: 'Two', password: 'first' } })
+  await device.set('new', { type: 'login', name: 'New', password: 'first' })
+  there.trouble = (asked) => (asked === 'POST /ciphers' ? 'lost' : undefined)
+  await expect(meet()).rejects.toThrow('silent')
+  there.trouble = undefined
+  await device.set('new', { password: 'second' })
+  await meet()
+  expect((await there.list()).map(({ name, login }) => [name, login.password])).toEqual([['New', 'second'], ['One', 'first'], ['Two', 'first']])
+
+  // somebody ends it, goes on here and there, and begins anew
+  await device.erase(BITWARDEN)
+  await device.noteBitwarden()
+  await device.set('one', { password: 'second' })
+  await there.edit((await there.list())[2]!.id, ({ login }) => ({ login: { ...login, password: 'second' } }))
+  await sign()
+  expect(await meet()).toMatchObject({ question: { both: 3, here: { made: 0, changed: 1 }, there: { made: 0, changed: 1 } } })
+  await agree()
+  await settle(there, { meet })
+  expect((await there.list()).map(({ name, login }) => [name, login.password])).toEqual([['New', 'second'], ['One', 'second'], ['Two', 'second']])
+  expect(Object.keys(await shows(device)).sort()).toEqual(['new', 'one', 'two'])
+})
+
+test('a copy that somebody makes there is an item of its own, also with the very same key', async () => {
+  const { there, device, meet } = await pair({ a: { type: 'login', name: 'A', password: 'p' } })
+  const [{ id }] = await there.list() as [{ id: string }]
+  const copy = await there.copy(id)
+  await settle(there, { meet })
+  expect(await there.list(true)).toEqual([])
+  expect(await shows(device)).toMatchObject({ a: { name: 'A' }, [copy]: { name: 'A - Clone' } })
+  await there.edit(copy, ({ login }) => ({ login: { ...login, password: 'q' } }))
+  await settle(there, { meet })
+  expect(await shows(device)).toMatchObject({ a: { password: 'p' }, [copy]: { password: 'q' } })
+})
+
+test('what two devices send there at the same moment stays once', async () => {
+  const fkn = account()
+  const there = await bitwarden(tick)
+  const logins = Object.fromEntries(Array.from({ length: 30 }, (_, at) => [`i${at}`, { type: 'login', name: `I${at}`, password: 'p' }]))
+  const first = connect(there, await begin(logins))
+  await first.sign()
+  await first.device.set(BITWARDEN, { since: 1 })
+  await first.device.sync(fkn.fkn, null)
+  const window = computer().window()
+  await window.unlockFrom(fkn.fkn, MAIN)
+  const second = connect(there, window, async () => window.sync(fkn.fkn))
+  let late: Promise<unknown> | undefined
+  there.trouble = (asked) => {
+    if (asked === 'POST /ciphers' && there.items.size === 10) late ??= second.meet()
+    return undefined
+  }
+  await first.meet()
+  await late
+  there.trouble = undefined
+  expect(there.items.size, 'both made some of them').toBeGreaterThan(30)
+  for (const one of [first, second, first, second]) {
+    await one.meet()
+    await one.device.sync(fkn.fkn)
+  }
+  await settle(there, first, second)
+  expect([new Set((await there.list()).map(({ name }) => name)).size, (await there.list()).length]).toEqual([30, 30])
+  for (const { device } of [first, second]) expect([Object.keys(await shows(device)).length, await shows(device, true)]).toEqual([30, {}])
+})
+
+test('whoever sees one of them there twice and throws one away keeps the other', async () => {
+  const { there, device, meet } = await pair({ a: { type: 'login', name: 'A', password: 'p' } })
+  const [raw] = [...there.items.values()] as [{ id: string }]
+  const id = crypto.randomUUID()
+  there.items.set(id, { ...raw, id, creationDate: new Date(tick()).toISOString() })
+  there.trash(raw.id)
+  await settle(there, { meet })
+  expect([Object.keys(await shows(device)), await shows(device, true), (await there.list()).map((item) => item.id)]).toEqual([['a'], {}, [id]])
+})
+
+test('a file of that account that somebody imports once more makes no second item, and takes nothing back', async () => {
+  const counts = { credentialId: crypto.randomUUID(), ...PASSKEY, userName: 'ada', counter: '0', creationDate: '2026-12-01T00:00:00.000Z', prf: 'c2VjcmV0' }
+  for (const where of ['here', 'there']) {
+    const { there, device, meet } = await pair({ mine: { type: 'login', name: 'Bank', username: 'ada', password: 'first', 'line k': { name: 'PIN', value: '1', hidden: true } } })
+    const [{ id }] = await there.list() as [{ id: string }]
+    const [item] = await there.list()
+    const file = encode(JSON.stringify({ encrypted: false, folders: [], items: [item] }))
+    await device.set('mine', { notes: 'typed later', [`passkey ${counts.credentialId}`]: counts })
+    await meet()
+    await device.add(await readExport(file) as Record<string, Fields>)
+    await meet()
+    expect(Object.keys(await shows(device))).toEqual(['mine'])
+    if (where === 'here') await device.set('mine', { password: 'second' })
+    else await there.edit(id, ({ login }) => ({ login: { ...login, password: 'second' } }))
+    await settle(there, { meet })
+    expect((await shows(device)).mine, where).toMatchObject({ password: 'second', notes: 'typed later', 'line k': { value: '1' }, [`passkey ${counts.credentialId}`]: { prf: 'c2VjcmV0' } })
+    expect(await there.list()).toMatchObject([{ notes: 'typed later', fields: [{ name: 'PIN' }], login: { password: 'second', fido2Credentials: [{}] } }])
+  }
+})
+
+test('a further field that an import brings once more is the one that is there', async () => {
+  const there = await bitwarden(tick)
+  const id = await there.add(LOGIN)
+  const { device, sign, agree, meet } = connect(there, await begin())
+  await sign()
+  await agree()
+  await device.set(id, { 'line k': { name: 'PIN', value: '1234', hidden: true } })
+  await meet()
+  await device.add(await readExport(encode(JSON.stringify({ encrypted: false, folders: [], items: await there.list() }))) as Record<string, Fields>)
+  await settle(there, { meet })
+  expect(Object.keys((await shows(device))[id]).filter((name) => name.startsWith('line'))).toEqual(['line k'])
+  expect((await there.list())[0]!.fields).toHaveLength(1)
+})
+
+test('what is imported there once more, with new ids, is no new item', async () => {
+  const passkey = { credentialId: crypto.randomUUID(), ...PASSKEY, userName: 'ada', counter: '0', creationDate: '2026-12-01T00:00:00.000Z', prf: 'c2VjcmV0' }
+  const { there, device, meet } = await pair({ a: { type: 'login', name: 'A', password: 'first', [`passkey ${passkey.credentialId}`]: passkey } })
+  await device.set('a', { password: 'second' })
+  await meet()
+  const [{ id, creationDate: _, revisionDate: __, deletedDate: ___, folder: ____, ...rest }] = await there.list() as [{ id: string } & Record<string, unknown>]
+  there.erase(id)
+  await there.add(rest)
+  await settle(there, { meet })
+  expect(await shows(device)).toMatchObject({ a: { password: 'second', [`passkey ${passkey.credentialId}`]: { prf: 'c2VjcmV0' } } })
+  expect([Object.keys(await shows(device)), await shows(device, true), (await device.earlier('a')).map(({ value }) => value)]).toEqual([['a'], {}, ['first']])
+})
+
+test('a field keeps its value when another one gets the label that it had', async () => {
+  const field = (name: string, value: string) => ({ type: 0, name, value })
+  const values = (item: any) => item.fields.map(({ name, value }: any) => `${name} ${value}`).sort()
+  for (const [before, change, more, after] of [
+    [[field('PIN', '1')], { 'line 00 PIN': { name: 'Old PIN', value: '1', hidden: false } }, field('PIN', '2'), ['Old PIN 1', 'PIN 2']],
+    [[field('Code', '1'), field('Code', '2')], { 'line 00 Code': null }, field('Code', '3'), ['Code 2', 'Code 3']],
+  ] as const) {
+    const { there, device, meet } = await pair()
+    const id = await there.add({ ...LOGIN, fields: before })
+    await meet()
+    await device.set(id, change)
+    await meet()
+    await there.edit(id, ({ fields }) => ({ fields: [...fields, more] }))
+    await settle(there, { meet })
+    expect(values((await there.list())[0])).toEqual(after)
+    expect(Object.entries((await shows(device))[id]).flatMap(([name, line]: [string, any]) => (name.startsWith('line') ? [`${line.name} ${line.value}`] : [])).sort()).toEqual(after)
+  }
+})
+
+test('a folder that is gone there does not come back for what lies in the trash', async () => {
+  const { there, device, meet } = await pair({ a: { name: 'A', folder: 'Work' }, b: { name: 'B', folder: 'Work' } })
+  await device.remove('a')
+  await meet()
+  there.emptyTrash()
+  there.dropFolder([...there.folders.keys()][0]!)
+  await settle(there, { meet })
+  expect([await there.folderNames(), (await shows(device)).b]).toEqual([[], { name: 'B' }])
+})
+
+test('what comes back from the trash lies in its folder there, also when that one had gone with it', async () => {
+  const { there, device, meet } = await pair({ a: { name: 'A', folder: 'Work' } })
+  await device.remove('a')
+  await settle(there, { meet })
+  expect(await there.folderNames()).toEqual([])
+  await device.restore('a')
+  await settle(there, { meet })
+  expect(await there.list()).toMatchObject([{ name: 'A', folder: 'Work' }])
+})
+
+test('an item keeps its folder in the trash, and one that comes back leaves it with all others', async () => {
+  const { there, device, meet } = await pair({ a: { name: 'A', folder: 'Work' }, b: { name: 'B', folder: 'Work' }, c: { name: 'C', folder: 'Work' } })
+  await device.remove('a')
+  there.trash((await there.list())[1]!.id)
+  await settle(there, { meet })
+  expect([await shows(device, true), (await there.list(true)).map(({ name, folder }) => [name, folder])]).toEqual([
+    { a: { name: 'A', folder: 'Work' }, b: { name: 'B', folder: 'Work' } }, [['A', 'Work'], ['B', 'Work']],
+  ])
+  // with a change, without one, and on the other side
+  await device.restore('a')
+  await device.set('a', { notes: 'n' })
+  there.untrash((await there.list(true))[1]!.id)
+  await meet()
+  await device.remove('c')
+  await meet()
+  await device.restore('c')
+  await meet()
+  there.dropFolder([...there.folders.keys()][0]!)
+  await settle(there, { meet })
+  expect([await shows(device), (await there.list()).map(({ name, folder }) => [name, folder])]).toEqual([
+    { a: { name: 'A', notes: 'n' }, b: { name: 'B' }, c: { name: 'C' } }, [['A', undefined], ['B', undefined], ['C', undefined]],
+  ])
+})
+
+test('with the trash the later one counts, also for a device that was away', async () => {
+  const fkn = account()
+  const first = await pair({ a: { name: 'A' }, b: { name: 'B' } })
+  const { there } = first
+  await first.device.sync(fkn.fkn, null)
+  const window = computer().window()
+  await window.unlockFrom(fkn.fkn, MAIN)
+  const second = connect(there, window)
+  await second.meet()
+  const idOf = async (name: string) => [...(await there.list()), ...(await there.list(true))].find((item) => item.name === name)!.id
+  // at the first computer, which is then switched off
+  for (const id of ['a', 'b']) await first.device.remove(id)
+  await first.meet()
+  await first.device.sync(fkn.fkn)
+  // on the phone, and then at the second one
+  there.untrash(await idOf('A'))
+  await second.device.sync(fkn.fkn)
+  await second.meet()
+  expect([(await there.list()).map(({ name }) => name), Object.keys(await shows(second.device)), Object.keys(await shows(second.device, true))]).toEqual([['A'], ['a'], ['b']])
+  // and a clock that is hours behind is none of its business
+  clock.now -= 5 * 3_600_000
+  await second.device.restore('b')
+  await settle(there, second)
+  expect((await there.list()).map(({ name }) => name)).toEqual(['A', 'B'])
+})
+
+test('somebody who threw an item away before they connect gets it back when they took it back there later', async () => {
+  const there = await bitwarden(tick)
+  const [back, gone] = [await there.add({ ...LOGIN, name: 'Back' }), await there.add({ ...LOGIN, name: 'Gone' })]
+  const login = (name: string) => ({ type: 'login', name, username: 'ada', password: 'first', 'site https://bank.example': true })
+  const { device, sign, agree, meet } = connect(there, await begin())
+  await device.add({ [back]: login('Back'), [gone]: login('Gone') })
+  for (const id of [back, gone]) await device.remove(id)
+  there.trash(back)
+  there.untrash(back)
+  await sign()
+  await agree()
+  await settle(there, { meet })
+  expect([Object.keys(await shows(device)), (await there.list()).map(({ name }) => name), (await there.list(true)).map(({ name }) => name)]).toEqual([[back], ['Back'], ['Gone']])
+})
+
+test('nothing of the account shows in the list, also when one device ends it while another one goes on with it', async () => {
+  const fkn = account()
+  const { there, device, meet } = await pair()
+  await device.sync(fkn.fkn, null)
+  const second = connect(there, computer().window())
+  await second.device.unlockFrom(fkn.fkn, MAIN)
+  await device.erase(BITWARDEN)
+  await second.device.set('n', { name: 'New' })
+  await second.meet()
+  await second.device.sync(fkn.fkn)
+  await device.sync(fkn.fkn)
+  expect((await device.whole()).items[BITWARDEN]).toMatchObject({ 'pair n': [expect.anything()] })
+  expect(Object.keys(await shows(device))).toEqual(['n'])
+  expect(await meet()).toEqual({ state: 'off' })
+})
+
+test('a backup brings no Bitwarden account along, and two vaults that are put together wait for a yes', async () => {
+  const theirs = await pair({ their: { name: 'Theirs' } })
+  const mine = connect(theirs.there, await begin({ my: { name: 'Mine' } }))
+  await mine.device.bringBack((await theirs.device.backup())!, MAIN)
+  expect([await mine.meet(), Object.keys(await shows(mine.device)).sort()]).toEqual([{ state: 'off' }, ['my', 'their']])
+
+  const fkn = account()
+  await theirs.device.sync(fkn.fkn, null)
+  const first = await pair({ other: { name: 'Other' } })
+  const last = connect(theirs.there, await begin({ last: { name: 'Last' } }))
+  const plain = account()
+  await (await begin({ plain: { name: 'Plain' } })).sync(plain.fkn, null)
+  const alone = await pair({ alone: { name: 'Alone' } })
+  // the one that was connected later goes on, then only the other vault has one at all, and then only this one
+  for (const [{ device, meet }, { fetch, list }, { fkn: other }] of [[first, first.there, fkn], [last, theirs.there, fkn], [alone, alone.there, plain]] as const) {
+    vi.stubGlobal('fetch', fetch)
+    await device.join(other, MAIN, (await device.other(other, MAIN)).version)
+    expect(await meet()).toMatchObject({ state: 'asks', question: { both: 1, there: { made: 1 } } })
+    expect(await list()).toHaveLength(1)
+  }
+})
+
+test('the servers get no more items at once than they take', async () => {
+  const there = await bitwarden(tick)
+  const { device, sign, agree, meet } = connect(there, await begin())
+  const folderId = await there.addFolder('Work')
+  for (let at = 0; at < 1100; at += 1) await there.add({ type: 2, name: `N${at}`, secureNote: { type: 0 }, folderId }, { isWhole: false, hasKey: false })
+  await sign()
+  await agree()
+  await device.setFolder('Office', 'Work')
+  expect(await meet()).toEqual(DONE)
+  expect(there.asked.filter((asked) => asked === 'PUT /ciphers/move')).toHaveLength(3)
+  expect(new Set((await there.list()).map(({ folder }) => folder))).toEqual(new Set(['Office']))
+}, 60_000)
+
 test('changes go one after the other, as fast as the servers take them', async () => {
   const there = await bitwarden(tick)
   const { device, sign } = connect(there, await begin({ a: { name: 'A' }, b: { name: 'B' }, c: { name: 'C' } }))
   await sign()
-  await device.set(ACCOUNT, { since: 1 })
+  await device.set(BITWARDEN, { since: 1 })
   vi.mocked(Date.now).mockRestore()
   const at: number[] = []
   there.trouble = (asked) => void (asked.startsWith('POST') && at.push(Date.now()))
@@ -733,19 +1127,23 @@ test('whatever request fails, at any moment, the next time makes up for it', asy
 })
 
 test('two devices and the programs of Bitwarden come to the same, whatever happens in whatever order', async () => {
-  for (let seed = 1; seed <= Number(process.env.SEEDS ?? 40); seed += 1) {
+  const from = Number(process.env.FROM ?? 1)
+  for (let seed = from; seed < from + Number(process.env.SEEDS ?? 40); seed += 1) {
     let state = seed * 7919
     const pick = (many: number) => ((state = (state * 48271) % 2147483647) >> 8) % many
     const fkn = account()
     const there = await bitwarden(tick)
-    const first = connect(there, await begin({ a: { type: 'login', name: 'A', password: 'a' }, b: { type: 'login', name: 'B' } }))
+    /** Whom FKN does not reach at the moment, and Bitwarden does. */
+    const away = new Set<Device>()
+    const withFkn = (device: Device) => connect(there, device, async () => !away.has(device) && device.sync(fkn.fkn))
+    const first = withFkn(await begin({ a: { type: 'login', name: 'A', password: 'a' }, b: { type: 'login', name: 'B' } }))
     await first.sign()
     await first.agree()
     await first.device.sync(fkn.fkn, null)
-    const second = connect(there, computer().window())
+    const second = withFkn(computer().window())
     await second.device.unlockFrom(fkn.fkn, MAIN)
     const both = [first, second]
-    const travel = async () => { for (const { device } of [...both, ...both]) await device.sync(fkn.fkn) }
+    const travel = async () => { for (const { device } of [...both, ...both]) if (!away.has(device)) await device.sync(fkn.fkn) }
 
     const typed: string[] = []
     for (let step = 0; step < 30; step += 1) {
@@ -755,6 +1153,7 @@ test('two devices and the programs of Bitwarden come to the same, whatever happe
       const id = ids[pick(ids.length)]!
       const items = (await there.list()).concat(await there.list(true)).map(({ id }) => id)
       const other = items[pick(items.length)]!
+      const what = pick(11)
       await [
         () => device.set(`n${step}`, { type: 'login', name: `N${step}`, password: 'p', ...(pick(2) && { folder: `F${pick(3)}` }) }),
         () => (typed.push(`v${step}`), device.set(id, { [['password', 'notes', 'username'][pick(3)]!]: `v${step}` })),
@@ -767,13 +1166,13 @@ test('two devices and the programs of Bitwarden come to the same, whatever happe
         () => items.length && there.star(other, !pick(2)),
         () => items.length && there.trash(other),
         () => items.length && there.untrash(other),
-      ][pick(11)]!()
-      if (!pick(3)) {
-        await meet()
-        await travel()
-      }
-      if (!pick(3)) await travel()
+      ][what]!()
+      const isMeeting = pick(4)
+      if (isMeeting) await meet()
+      if (isMeeting || pick(2)) await travel()
+      if (!pick(8)) void (away.delete(device) || away.add(device))
     }
+    away.clear()
     for (let round = 0; round < 3; round += 1) {
       for (const { meet } of both) await meet()
       await travel()
@@ -787,6 +1186,7 @@ test('two devices and the programs of Bitwarden come to the same, whatever happe
     expect(theirs.map(String).sort(), `seed ${seed}`).toEqual(ours.map(String).sort())
     const kept = JSON.stringify((await first.device.whole()).items)
     expect(typed.filter((value) => !kept.includes(`"${value}"`)), `what somebody typed here is never lost ${seed}`).toEqual([])
-    expect(there.items.size, `none is there twice ${seed}`).toBe(new Set((await there.list()).concat(await there.list(true)).map(({ name }) => name)).size)
+    const names = (await there.list()).map(({ name }) => name)
+    expect(names, `none is there twice ${seed}`).toEqual([...new Set(names)])
   }
 }, 120_000)

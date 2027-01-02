@@ -107,8 +107,11 @@ The item `bitwarden` is none of the list either, and its `kind` is `bitwarden`. 
 | `password` | the main password of the account, which opens it |
 | `email` | of the account, to show whose it is |
 | `device` | a random name for this connection. Another one is another connection, and what a device noted of the one before counts no more |
-| `since` | when the person agreed, in milliseconds. Before that nothing is written on either side |
+| `since` | when the person agreed, in milliseconds. Before that nothing is written on either side. It is taken away when two vaults are put together |
 | `pair <id>` | the id that the item `<id>` has there, where it is another one |
+
+An item that is made there gets a key out of its id here: HMAC-SHA-512 of `FKN Vault item <id>` under the key of the account, in the bytes that Bitwarden has
+for that one. So each device knows it again, also when the answer was lost or the connection is another one. A backup does not bring this item back.
 
 What a login can have several of is one field for each, so that two devices can add one at the same time and both stay.
 

@@ -10,6 +10,7 @@ import { back } from './place'
 
 const SAYS: typeof WORDS = {
   ...WORDS,
+  looks: 'Not synced yet',
   asks: 'Bitwarden waits for your yes',
   password: 'Bitwarden has another master password',
   'signed out': 'Bitwarden does not know this API key',
@@ -24,7 +25,7 @@ const DAY = 86_400_000
 export const BitwardenLine = () => {
   const { status: { bitwarden }, go } = useHere()
   const { state, at = 0 } = bitwarden ?? { state: 'done' }
-  if (state === 'done' || (state === 'silent' && Date.now() - at < DAY)) return null
+  if (state === 'done' || state === 'looks' || (state === 'silent' && Date.now() - at < DAY)) return null
   return (
     <div class="line">
       <span role="status">{state === 'silent' && at ? `Not synced with Bitwarden since ${dayOf(at)}` : SAYS[state]}</span>
@@ -33,28 +34,25 @@ export const BitwardenLine = () => {
   )
 }
 
-/** The whole account, or what is new of the one that is set: its key, or its main password. */
+/** The whole account, or what is new of the one that is set. Its key and its main password can both be, and what is left empty stays. */
 const Connect = ({ state }: { state?: Stand['state'] }) => {
   const { host: { bitwarden }, refresh } = useHere()
   const [server, setServer] = useState(SERVERS[0]!)
   const [client, setClient] = useState('')
   const [secret, setSecret] = useState('')
   const [password, setPassword] = useState('')
-  const asks = { all: !state, secret: state !== 'password', password: state !== 'signed out' }
   const connect = async () => {
-    const isLet = await bitwarden!.connect({ ...(asks.all && { server, client: client.trim() }), ...(asks.secret && { secret: secret.trim() }), ...(asks.password && { password }) })
+    const isLet = await bitwarden!.connect({ ...(!state && { server, client: client.trim() }), ...(secret.trim() && { secret: secret.trim() }), ...(password && { password }) })
     if (!isLet) return SAYS['kept in']
     await refresh()
   }
   return (
     <Form button={state ? 'Save' : 'Connect'} atOnce words={{ ...SAYS, password: WORDS.password! }} send={connect}>
-      {asks.all && <Pick label="Server" value={server} set={setServer} from={SERVERS.map((one) => [one, one] as const)} />}
-      {asks.secret && (
-        <a class="button" href={`https://vault.${server}/#/settings/security/security-keys`} target="_blank" rel="noreferrer"><ExternalLink aria-hidden />View API key in Bitwarden</a>
-      )}
-      {asks.all && <Field label="client_id" autocapitalize="off" value={client} set={setClient} required />}
-      {asks.secret && <Secret label="client_secret" type="password" value={secret} set={setSecret} required />}
-      {asks.password && <Secret label="Bitwarden's master password" type="password" autocomplete="new-password" value={password} set={setPassword} required />}
+      {!state && <Pick label="Server" value={server} set={setServer} from={SERVERS.map((one) => [one, one] as const)} />}
+      <a class="button" href={`https://vault.${server}/#/settings/security/security-keys`} target="_blank" rel="noreferrer"><ExternalLink aria-hidden />View API key in Bitwarden</a>
+      {!state && <Field label="client_id" autocapitalize="off" value={client} set={setClient} required />}
+      <Secret label="client_secret" type="password" value={secret} set={setSecret} required={state !== 'password'} />
+      <Secret label="Bitwarden's master password" type="password" autocomplete="new-password" value={password} set={setPassword} required={state !== 'signed out'} />
     </Form>
   )
 }
@@ -72,7 +70,8 @@ export const Bitwarden = () => {
   const act = useAct()
   const then = (work: () => Promise<void>) => () => void act(() => work().then(refresh))
   const drop = () => ask((close) => <Ask title="Disconnect Bitwarden?" text="Both keep their items." button="Disconnect" act={() => bitwarden!.drop().then(refresh)} close={close} />)
-  const stuck = now?.state === 'done' ? items.filter(({ id }) => now.stuck.includes(id)) : []
+  const { stuck = {}, apart = 0 } = now?.state === 'done' ? now : {}
+  const left = items.filter(({ id }) => stuck[id])
   return (
     <Screen title="Bitwarden" back={() => back('settings/vault')}>
       <div class="stack">
@@ -83,15 +82,16 @@ export const Bitwarden = () => {
               <div role="status">{now.state === 'done' ? 'Synced' : now.state === 'asks' ? `${number(now.question.both, 'item')} in both` : SAYS[now.state]}</div>
             </div>
             {now.state === 'asks' && <><News title="Comes into Vault" of={now.question.here} /><News title="Goes to Bitwarden" of={now.question.there} /></>}
+            {apart > 0 && <div><span class="label">Only in Bitwarden</span><div>{number(apart, 'item')}</div></div>}
             {now.at !== undefined && <div><span class="label">Last synced</span><div>{timeOf(now.at)}</div></div>}
             {now.state === 'asks' ? <button type="button" class="main" onClick={then(bitwarden!.agree)}>Synchronize</button>
-              : now.state !== 'password' && now.state !== 'signed out' && <button type="button" onClick={then(bitwarden!.meet)}>Sync now</button>}
+              : now.state !== 'password' && now.state !== 'signed out' && <button type="button" onClick={then(bitwarden!.sync)}>Sync now</button>}
           </div>
         )}
-        {stuck.length > 0 && (
+        {left.length > 0 && (
           <section class="part">
-            <div class="heading"><h2>Not taken by Bitwarden</h2></div>
-            <ul class="lines">{stuck.map(({ id, name }) => <li key={id}><button type="button" onClick={() => go(`item/${id}`)}><b>{name}</b></button></li>)}</ul>
+            <div class="heading"><h2>Not synced</h2></div>
+            <ul class="lines">{left.map(({ id, name }) => <li key={id}><button type="button" onClick={() => go(`item/${id}`)}><b>{name}<small>{stuck[id]}</small></b></button></li>)}</ul>
           </section>
         )}
         {(!now || now.state === 'password' || now.state === 'signed out') && <Connect key={now?.state} state={now?.state} />}

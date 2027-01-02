@@ -1,5 +1,5 @@
 import type { Account } from '../bitwarden/account'
-import type { Question } from '../bitwarden/sync'
+import type { Done, Question } from '../bitwarden/sync'
 import type { Entry, Rule } from '../vault/entry'
 import type { Refused } from '../vault/file'
 import type { Place } from '../vault/site'
@@ -96,12 +96,11 @@ export type Page = Place & {
 }
 
 /**
- * How a Bitwarden account and the vault stand, and when both were last in step (`at`). `asks`: a person looks at the `question` before anything is done.
- * `done` has the ids of the items that the account did not take. `kept in`: Firefox lets nothing leave before the person says yes. All others are why it did
- * not work.
+ * How a Bitwarden account and the vault stand, and when both were last in step (`at`). `looks`: that is not known yet. `asks`: a person looks at the
+ * `question` before anything is done. `kept in`: Firefox lets nothing leave before the person says yes. All others are why it did not work.
  */
 export type Bitwarden = { email?: string, at?: number } & (
-  { state: 'asks', question: Question } | { state: 'done', stuck: string[] } | { state: 'kept in' | Refused['why'] | Unreached['why'] }
+  { state: 'asks', question: Question } | ({ state: 'done' } & Done) | { state: 'looks' | 'kept in' | Refused['why'] | Unreached['why'] }
 )
 
 /** What differs between the places where the screens show: the website, the extension's tab and its popup. */
@@ -141,7 +140,8 @@ export type Host = {
   bitwarden?: {
     connect: (account: Partial<Account>) => Promise<boolean>
     agree: () => Promise<void>
-    meet: () => Promise<void>
+    /** Also tries again what was not taken before. */
+    sync: () => Promise<void>
     drop: () => Promise<void>
   }
   /** Only where the browser says when the computer locks. */

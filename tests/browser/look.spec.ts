@@ -427,8 +427,8 @@ walk('a Bitwarden account', ['popup', 'wide'], async (page, look, format, addres
   await stands({ state: 'asks', email, question: { email, both: 285, here: { made: 0, changed: 0, dropped: 0 }, there: { made: 12, changed: 1, dropped: 3 } } })
   await expect(page.getByText('285 items in both')).toBeVisible()
   await look('bitwarden-asks')
-  await stands({ state: 'done', email, at: Date.now(), stuck: ['bank'] })
-  await expect(page.getByText('Not taken by Bitwarden')).toBeVisible()
+  await stands({ state: 'done', email, at: Date.now(), stuck: { bank: 'The field Notes exceeds the maximum encrypted value length of 10000 characters.' }, apart: 3 })
+  await expect(page.getByRole('heading', { name: 'Not synced' })).toBeVisible()
   await look('bitwarden-done')
   for (const state of ['password', 'signed out', 'silent'] as const) {
     await stands({ state, email, at: Date.now() })

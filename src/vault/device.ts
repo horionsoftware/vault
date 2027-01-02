@@ -1,3 +1,4 @@
+import { namesHere } from './bitwarden'
 import { several, toFolders } from './entry'
 import { type Bytes, changePassword, create, encode, lockKey, mergeCopies, nameOf, open, random, read, Refused, same, save, unlockKey, type Vault } from './file'
 import { equal, erase, type Fields, isFromFile, type Item, type Items, left, merge, set, shown } from './items'
@@ -40,6 +41,9 @@ export type Fkn = {
  * `newer` a file by a newer version of the app, `damaged` one that does not open.
  */
 export type Synced = { state: 'done' | 'locked' | 'busy' | 'empty' | 'other' | 'newer' | 'damaged', version: string | null }
+
+/** The item that says how Vault signs in to a Bitwarden account, when somebody keeps one in step with the vault. It is none of the list, and never goes there. */
+export const BITWARDEN = 'bitwarden'
 
 const REMEMBERED = 200
 
@@ -152,12 +156,14 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
     key = vault.key
   }
 
-  /** One with a `kind` is not for the list. */
+  /** One with a `kind` is not for the list. That of a Bitwarden account can have lost its own, when one device ends what another one still adds to. */
   const listOf = (items: Items) =>
     Object.entries(items).flatMap(([id, item]) => {
       const { deleted = false, ...fields } = shown(item)
-      return isThere(item) && !item.kind ? [{ id, deleted: deleted === true, fields: renewed(fields) }] : []
+      return isThere(item) && !item.kind && id !== BITWARDEN ? [{ id, deleted: deleted === true, fields: renewed(fields) }] : []
     })
+  /** Before anything goes to that account again, a person looks at what it is. */
+  const unasked = (items: Items) => (shown(items[BITWARDEN] ?? {}).since ? set(items, { [BITWARDEN]: { since: null } }, by()) : items)
 
   const timeOf = (at: number) => (isFromFile(at) ? at * 1000 : at)
   /** Only of the fields that the page with these values shows. */
@@ -249,7 +255,8 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
       // it was locked since they asked, or is another one by now
       if (!own || own !== key) throw new Refused('password')
       if (found.version !== version) throw new Refused('other')
-      await goOnWith(found, own)
+      await edit(unasked)
+      await goOnWith({ ...found, vault: { ...found.vault, items: unasked(found.vault.items) } }, own)
     },
     /** Takes the vault off this device, also a damaged one. Answers whether somebody is signed in to FKN here, which stays noted until they sign out. */
     forget: () =>
@@ -318,10 +325,12 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
       edit((items) => {
         const fresh = Object.entries(many).map(([id, fields]) => {
           const [item, now] = [items[id], shown(items[id] ?? {})]
+          // a line has no id in a file, and the one with its label is the same
+          const here = new Map<string, string>(namesHere(now))
           // a passkey stays what it is, and only its count can differ, which an export makes anew
           const isFresh = ([name, value]: [string, unknown]) =>
             !left(item?.[name]).some(([, , before]) => name.startsWith('passkey ') || equal(before, value)) && !(name.startsWith('site ') && isThere(item) && !(name in now))
-          return [id, { ...missing(now), ...Object.fromEntries(Object.entries(fields).filter(isFresh)) }]
+          return [id, { ...missing(now), ...Object.fromEntries(Object.entries(fields).map(([name, value]): [string, unknown] => [here.get(name) ?? name, value]).filter(isFresh)) }]
         })
         return set(items, Object.fromEntries(fresh), by(), seconds())
       }),
@@ -345,10 +354,13 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
 
     /** The locked file itself. */
     backup: async () => (await store.read()).file,
-    /** Shows again what a backup shows and this vault does not, and overwrites nothing. A backup of another vault needs its password. */
+    /**
+     * Shows again what a backup shows and this vault does not, and overwrites nothing. A backup of another vault needs its password. A Bitwarden account does
+     * not come back: it can be one that somebody has left, or that of somebody else.
+     */
     bringBack: (backup: Bytes, password?: string) =>
       change(async (vault) => {
-        const { items } = await open(backup, password ?? vault.key)
+        const { [BITWARDEN]: _, ...items } = (await open(backup, password ?? vault.key)).items
         const both = merge(vault.items, items)
         const back = Object.entries(items).flatMap(([id, item]) => {
           const { deleted, ...fields } = shown(item)
