@@ -83,7 +83,7 @@ export const Bitwarden = () => {
               <div role="status">{now.state === 'done' ? 'Synced' : now.state === 'asks' ? `${number(now.question.both, 'item')} in both` : SAYS[now.state]}</div>
             </div>
             {now.state === 'asks' && <><News title="Comes into Vault" of={now.question.here} /><News title="Goes to Bitwarden" of={now.question.there} /></>}
-            {now.at !== undefined && <div><span class="label">Last time</span><div>{timeOf(now.at)}</div></div>}
+            {now.at !== undefined && <div><span class="label">Last synced</span><div>{timeOf(now.at)}</div></div>}
             {now.state === 'asks' ? <button type="button" class="main" onClick={then(bitwarden!.agree)}>Synchronize</button>
               : now.state !== 'password' && now.state !== 'signed out' && <button type="button" onClick={then(bitwarden!.meet)}>Sync now</button>}
           </div>

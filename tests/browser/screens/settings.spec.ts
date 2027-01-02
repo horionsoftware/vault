@@ -476,7 +476,7 @@ test('a Bitwarden account is connected with its key, and somebody looks before a
 
   await after(page, { state: 'done', email, at: new Date(2026, 11, 22, 14, 5).getTime(), stuck: ['bank'] })
   await press(page, 'Synchronize')
-  await expect(card).toHaveText(`${email}SyncedLast time22 Dec 2026, 14:05Sync now`)
+  await expect(card).toHaveText(`${email}SyncedLast synced22 Dec 2026, 14:05Sync now`)
   await press(page, 'Sync now')
   await expect.poll(() => calls(page).then((all) => all.slice(-2))).toEqual([['agree'], ['meet']])
   await page.getByRole('main').getByRole('listitem').getByRole('button', { name: 'Bank' }).last().click()
@@ -520,7 +520,7 @@ test('a new key or main password of Bitwarden is asked for alone, and the list s
   await stands(page, { state: 'silent', email, at: new Date(2026, 11, 22, 14, 5).getTime() })
   await expect(line, 'until the copy there is an old one').toHaveText(/^Not synced with Bitwarden since 22 Dec( 2026)?Look$/)
   await press(page, 'Look')
-  await expect(page.locator('.card')).toHaveText(`${email}Bitwarden was not reachedLast time22 Dec 2026, 14:05Sync now`)
+  await expect(page.locator('.card')).toHaveText(`${email}Bitwarden was not reachedLast synced22 Dec 2026, 14:05Sync now`)
 })
 
 test('the website has no Bitwarden account, since no website may ask there', async ({ page }) => {
