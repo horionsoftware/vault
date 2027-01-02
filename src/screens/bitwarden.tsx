@@ -11,7 +11,7 @@ import { back } from './place'
 const SAYS: typeof WORDS = {
   ...WORDS,
   asks: 'Bitwarden waits for your yes',
-  password: 'Bitwarden has another main password',
+  password: 'Bitwarden has another master password',
   'signed out': 'Bitwarden does not know this API key',
   newer: 'Update Vault to sync with Bitwarden',
   'kept in': 'Firefox has to allow Bitwarden first',
@@ -51,7 +51,7 @@ const Connect = ({ state }: { state?: Stand['state'] }) => {
       )}
       {asks.all && <Field label="client_id" autocapitalize="off" value={client} set={setClient} required />}
       {asks.secret && <Secret label="client_secret" type="password" value={secret} set={setSecret} required />}
-      {asks.password && <Secret label="Bitwarden's main password" type="password" autocomplete="new-password" value={password} set={setPassword} required />}
+      {asks.password && <Secret label="Bitwarden's master password" type="password" autocomplete="new-password" value={password} set={setPassword} required />}
     </Form>
   )
 }
