@@ -163,13 +163,17 @@ test('a website opens out of its row, and only one that a browser can open', asy
   await context.route('https://**', (route) => route.fulfill({ contentType: 'text/html', body: '' }))
   await stand(page, '/?tab', {
     bank: LOGINS.bank!,
+    mail: { name: 'Mail', username: 'ada', 'site https://ads.mail.example': 'never', 'site https://mail.example': true },
+    old: { name: 'Old', username: 'ada', 'site https://old.example': 'never' },
     phone: { name: 'Phone', username: 'ada', 'site androidapp://com.phone': true, 'site https://phone.example/login': 'exact' },
     shop: { name: 'Shop', username: 'ada', 'site ^https://.*\\.shop': 'pattern' },
     wifi: LOGINS.wifi!,
   })
   const links = page.getByRole('link')
-  await expect(links).toHaveCount(2)
-  await expect(page.getByRole('link', { name: 'Open website, Phone' })).toHaveAttribute('href', 'https://phone.example/login')
+  await expect(links).toHaveCount(4)
+  for (const [name, href] of [['Phone', 'https://phone.example/login'], ['Mail', 'https://mail.example'], ['Old', 'https://old.example']] as const) {
+    await expect(page.getByRole('link', { name: `Open website, ${name}` })).toHaveAttribute('href', href)
+  }
   const opens = page.waitForEvent('popup')
   await page.getByRole('link', { name: 'Open website, Bank' }).click()
   await expect(await opens).toHaveURL('https://bank.example/')

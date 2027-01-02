@@ -21,8 +21,11 @@ export const titleOf = (does: string, type: string) => {
   return `${does} ${name.startsWith('SSH') ? name : name.toLowerCase()}`
 }
 
-/** The first address that a browser can open. Any other kind could run something. */
-export const websiteOf = ({ sites }: Entry) => sites.find(({ address, rule }) => rule !== 'pattern' && /^https?:\/\//.test(address))?.address
+/** The first address that a browser can open, of those that count before those that never do. Any other kind could run something. */
+export const websiteOf = ({ sites }: Entry) => {
+  const open = sites.filter(({ address, rule }) => rule !== 'pattern' && /^https?:\/\//.test(address))
+  return (open.find(({ rule }) => rule !== 'never') ?? open[0])?.address
+}
 
 export const Face = ({ item: { entry } }: { item: Item }) => {
   const { host: { iconOf }, settings: { icons } } = useHere()

@@ -12,7 +12,11 @@ export const KINDS: Record<string, string[]> = {
   sshKey: ['privateKey', 'publicKey', 'keyFingerprint'],
 }
 
-const SECRET = ['number', 'code', 'ssn', 'passportNumber', 'licenseNumber', 'privateKey', 'accountNumber', 'pin', 'nationalIdentificationNumber']
+const SECRET = [
+  'number', 'code', 'ssn', 'passportNumber', 'licenseNumber', 'privateKey',
+  // of kinds that an import can bring
+  'accountNumber', 'pin', 'iban', 'swiftCode', 'nationalIdentificationNumber',
+]
 export const isSecret = (part: string) => SECRET.includes(part)
 
 const LABELS: Record<string, string> = {
@@ -22,6 +26,8 @@ const LABELS: Record<string, string> = {
   ssn: 'SSN',
   pin: 'PIN',
   iban: 'IBAN',
+  swiftCode: 'SWIFT code',
+  driversLicense: "Driver's license",
   city: 'City or town',
   state: 'State or province',
   postalCode: 'Postal code',

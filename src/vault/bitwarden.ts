@@ -119,7 +119,8 @@ const fromItem = (item: Item, groups: Map<string | undefined, string>): Fields =
       code: totp,
       sites: uris?.map(({ uri, match }) => ({ address: uri ?? '', rule: RULES[match ?? -1] })),
       notes,
-      folder: groups.get(folderId ?? collectionIds?.[0]),
+      // the file of a shared vault has the folder that somebody put an item in for themselves, but not its name
+      folder: [folderId, ...(collectionIds ?? [])].map((id) => id && groups.get(id)).find(Boolean),
       favourite: favorite,
       reprompt: !!reprompt,
       lines: (fields ?? []).map((field) => fromField(field, type)),

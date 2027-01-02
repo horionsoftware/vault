@@ -35,6 +35,21 @@ test('a page on http gets only what was saved there', () => {
   for (const rule of ['host', 'start', 'exact'] as const) expect(groupOf(at('https://shop.example', rule), shop), rule).toBe('other')
 })
 
+test('at home a page on http gets what was saved with https', () => {
+  for (const [site, href, group] of [
+    ['https://192.168.1.10:8080', 'http://192.168.1.10:8080/login', 'here'],
+    ['https://[fd00::1]', 'http://[fd00::1]/', 'here'],
+    ['https://router', 'http://router/', 'here'],
+    ['https://printer.local/admin', 'http://printer.local/', 'here'],
+    ['https://nas.home.arpa', 'http://nas.home.arpa/', 'here'],
+    ['https://192.168.1.10', 'http://192.168.1.10:9000/', 'near'],
+    ['https://192.168.1.10', 'http://192.168.1.77/', 'other'],
+    ['androidapp://router', 'http://router/', 'near'],
+    ['https://10.shop.example', 'http://10.shop.example/', 'other'],
+    ['https://local.shop.example', 'http://local.shop.example/', 'other'],
+  ] as const) expect(groupOf(at(site), page(href)), `${site} on ${href}`).toBe(group)
+})
+
 test('a rule says where an address counts', () => {
   for (const [rule, site, href, group] of [
     ['host', 'https://shop.example/sign-in', 'https://shop.example/account', 'here'],

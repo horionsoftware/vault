@@ -10,6 +10,7 @@ import { Refused } from '../../src/vault/file'
 import { type Rule, newId, newLineId, toEntry, toFields } from '../../src/vault/entry'
 import { isPart, readExport } from '../../src/vault/import'
 import type { Fields } from '../../src/vault/items'
+import { isSecret, labelOf } from '../../src/vault/kinds'
 import { computer } from '../fakes'
 
 const bytes = (text: string) => new TextEncoder().encode(text)
@@ -178,6 +179,10 @@ test('a kind that Vault does not know comes in whole, and goes back out', async 
   const all = await found(JSON.stringify({ items: [pass] }))
   expect(shows(all[pass.id])).toEqual({ type: 'passport', name: 'Passport', parts: pass.passport, bitwarden: { type: 8 } })
   expect((await out(await device(all))).items).toMatchObject([{ type: 8, name: 'Passport', passport: pass.passport, fields: [] }])
+  const bank = item(7, { type: 6, bankAccount: { bankName: 'The bank', accountNumber: '1', pin: '2', iban: '3', swiftCode: '4' } })
+  const parts = toEntry((await found(JSON.stringify({ items: [bank] })))[bank.id]!).parts
+  expect(Object.keys(parts).filter(isSecret), 'as Bitwarden does').toEqual(['accountNumber', 'pin', 'iban', 'swiftCode'])
+  expect(['swiftCode', 'driversLicense', 'iban'].map(labelOf)).toEqual(['SWIFT code', "Driver's license", 'IBAN'])
 })
 
 test('a file of a family has shared folders, and one made by hand can lack ids and names', async () => {
@@ -187,6 +192,8 @@ test('a file of a family has shared folders, and one made by hand can lack ids a
   const { folders, ...others } = await found(file)
   expect(Object.values(others).map(shows)).toEqual([{ type: 'login', name: 'Item 1', username: 'me', password: 'one', folder: 'Home' }])
   expect(folders).toEqual({ kind: 'folders', 'folder Home': true })
+  const sorted = { ...own, folderId: '7f000000-0000-4000-8000-000000000009', collectionIds: ['c0000000-0000-4000-8000-000000000009', shared.id] }
+  expect(await logins(JSON.stringify({ collections: [shared], items: [sorted] })), 'the file does not say how those others are called').toMatchObject([{ folder: 'Home' }, {}])
   const bare = [{ type: 1, login: { uris: [{ uri: 'www.shöp.example:8443/login' }], password: 'one' } }, { type: 1, login: { username: 'me', password: 'two' } }]
   expect((await logins(JSON.stringify({ items: bare }))).map(({ name }) => name)).toEqual(['shöp.example:8443', 'me'])
 })
