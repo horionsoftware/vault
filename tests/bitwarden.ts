@@ -65,13 +65,15 @@ const readContent = these({
 export const PASSWORD = 'seven small lamps in the attic'
 const SALT = 'ada@mail.example'
 
+/** The key of a new account, byte for byte as Bitwarden makes it. Its name is in the middle. */
+const newSecret = () => Uint8Array.from([0xa5, 1, 4, 2, 0x50, ...random(16), 3, 0x3a, 0, 1, 0x11, 0x79, 4, 0x84, 3, 4, 5, 6, 0x20, 0x58, 32, ...random(32), 1])
+
 const never = new Promise<Response>(() => {})
 
 /** One account, and the programs of Bitwarden that its person has. `clock` is that of the server. A new one is as they are made since November 2026. */
 export const bitwarden = async (clock: () => number, isNew = false) => {
-  const keyId = random(16)
-  const secret = isNew ? Uint8Array.from([0xa5, 1, 4, 2, 0x50, ...keyId, 3, 0x3a, 0, 1, 0x11, 0x79, 4, 0x84, 3, 4, 5, 6, 0x20, 0x58, 32, ...random(32), 1]) : random(64)
-  const key = await keyOf(secret)
+  let secret = isNew ? newSecret() : random(64)
+  let key = await keyOf(secret)
   const kdf = { kdfType: 0, iterations: 5000, memory: null, parallelism: null }
   const lockWith = async (password: string) => (await mainKey(password, SALT, kdf)).lock(secret)
   const there = {
@@ -108,7 +110,7 @@ export const bitwarden = async (clock: () => number, isNew = false) => {
     if (('data' in body && !isWhole) || 'attachments' in body) return say(400, { object: 'error', message: 'nobody asked for that' })
     const { data: _, encryptedFor, encryptedByKeyId, ...others } = body
     if (encryptedFor && encryptedFor !== there.user) return error(400, 'Cipher was not encrypted for the current user. Please try again.')
-    if (encryptedByKeyId !== (isNew ? keyId.toHex() : key.id)) return error(400, 'Cipher was not encrypted with the current user key. Please try again.')
+    if (encryptedByKeyId !== (isNew ? secret.slice(5, 21).toHex() : key.id)) return error(400, 'Cipher was not encrypted with the current user key. Please try again.')
     const readable = open(others)
     if (readable.length) return say(400, { object: 'error', message: `not locked: ${readable.join(', ')}` })
     if (!isWhole && !body.name) return error(400, 'The Name field is required.')
@@ -262,6 +264,10 @@ export const bitwarden = async (clock: () => number, isNew = false) => {
     const typeData = { type: kind, httpAuthenticationEnabled: false, ...parts, secureNoteType, fingerprint, uris: some(uris), fido2Credentials: some(passkeys) }
     return { ...only(BESIDE, item), data: await seal(readContent({ name, notes, typeData, fields: some(fields), passwordHistory: some(passwordHistory) }), own) }
   }
+  /** One of them opens an item and saves it again. */
+  const openOne = async (raw: Raw) => ({ raw, item: await show(raw), own: raw.key ? await key.open(raw.key) : random(64) })
+  const saveOne = async ({ id, creationDate, deletedDate }: Raw, item: Raw, own: Uint8Array<ArrayBuffer>) =>
+    there.items.set(id, { ...(await save(item, await keyOf(own))), id, key: await key.lock(own), creationDate, deletedDate, revisionDate: now() })
   const folderNames = async () => new Map(await Promise.all([...there.folders].map(async ([id, name]) => [id, new TextDecoder().decode(await key.open(name))] as const)))
 
   return Object.assign(there, {
@@ -278,10 +284,10 @@ export const bitwarden = async (clock: () => number, isNew = false) => {
     add: async (item: object, { isWhole = isNew, hasKey = true } = {}) => {
       const own = random(64)
       const id = crypto.randomUUID() as string
-      const now = new Date(clock()).toISOString()
+      const at = now()
       const all = { id, type: 1, favorite: false, reprompt: 0, notes: null, fields: null, passwordHistory: null, folderId: null, ...item }
       const raw = { ...(await save(all, hasKey ? await keyOf(own) : key, isWhole)), key: hasKey ? await key.lock(own) : null }
-      there.items.set(id, { ...raw, id, creationDate: now, revisionDate: now, deletedDate: null })
+      there.items.set(id, { ...raw, id, creationDate: at, revisionDate: at, deletedDate: null })
       touch()
       return id
     },
@@ -290,16 +296,24 @@ export const bitwarden = async (clock: () => number, isNew = false) => {
     reseal: async (id: string, work: (content: any) => object) => {
       const raw = there.items.get(id)!
       const own = await keyFor(raw)
-      Object.assign(raw, { data: await seal(work(await unseal(raw.data, own)), own), revisionDate: new Date(clock()).toISOString() })
+      Object.assign(raw, { data: await seal(work(await unseal(raw.data, own)), own), revisionDate: now() })
       touch()
     },
     /** Changes an item as its form does it. */
     edit: async (id: string, work: (item: Raw) => object) => {
-      const raw = there.items.get(id)!
-      const own = raw.key ? await key.open(raw.key) : random(64)
-      const item = await show(raw)
-      const saved = await save({ ...item, ...work(item) }, await keyOf(own))
-      there.items.set(id, { ...saved, id, key: await key.lock(own), creationDate: raw.creationDate, deletedDate: raw.deletedDate, revisionDate: new Date(clock()).toISOString() })
+      const { raw, item, own } = await openOne(there.items.get(id)!)
+      await saveOne(raw, { ...item, ...work(item) }, own)
+      touch()
+    },
+    /** Moves the account to the new kind, as they do it with each old one some day: another key, and everything is saved again. */
+    renew: async () => {
+      const [all, names] = [await Promise.all([...there.items.values()].map(openOne)), await folderNames()]
+      isNew = true
+      secret = newSecret()
+      key = await keyOf(secret)
+      Object.assign(there, { version: 2, locked: await lockWith(PASSWORD) })
+      for (const { raw, item, own } of all) await saveOne(raw, item, own)
+      for (const [id, name] of names) there.folders.set(id, await key.lock(name))
       touch()
     },
     addFolder: async (name: string) => {

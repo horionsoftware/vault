@@ -225,6 +225,29 @@ test('an item keeps the form in which it came, and one from here has that of its
   await settle(there, { meet })
 })
 
+once('an account that Bitwarden moves to the new kind goes on where it was', async () => {
+  isNew = false
+  const number = { name: 'Number', value: '4111111111111111', hidden: true }
+  const { there, device, meet } = await pair({
+    a: { type: 'login', name: 'A', username: 'ada', password: 'first', folder: 'Work', 'site https://a.example': 'host', 'line k': { name: 'PIN', value: '1', hidden: true } },
+    b: { type: 'card', name: 'B', 'line 0 number': number },
+    c: { name: 'C', notes: 'n' },
+  })
+  await device.remove('c')
+  await settle(there, { meet })
+  const stand = async () => [await shows(device), await shows(device, true)]
+  const [before, first] = [await stand(), there.asked.length]
+  await there.renew()
+  expect(await meet()).toEqual({ state: 'done', stuck: [] })
+  expect(there.asked.slice(first)).toEqual(['GET /accounts/revision-date', 'GET /sync'])
+  expect(await stand()).toEqual(before)
+  await device.set('a', { password: 'second' })
+  await device.restore('c')
+  await device.set('d', { name: 'D' })
+  await settle(there, { meet })
+  expect((await there.list()).map(({ name, folder, login }) => [name, folder, login?.password])).toEqual([['A', 'Work', 'second'], ['B', undefined, undefined], ['C', undefined, undefined], ['D', undefined, undefined]])
+})
+
 test('what nobody here knows stays in a sealed item, wherever it is', async () => {
   const { there, device, meet } = await pair()
   const login = { ...LOGIN.login, fido2Credentials: [{ credentialId: crypto.randomUUID(), ...PASSKEY, counter: '0', discoverable: 'true', creationDate: '2026-12-01T00:00:00.000Z' }] }
