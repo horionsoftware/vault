@@ -200,6 +200,9 @@ export const standInPasskey = (touch: Touch) => {
   Object.assign(globalThis, { PublicKeyCredential: { signalUnknownCredential: async ({ credentialId }: { credentialId: string }) => forgotten.push(credentialId) } })
 }
 
+/** How a ZIP begins: 30 bytes, and the name of its first file. */
+export const zip = (first: string) => `PK\x03\x04${'\0'.repeat(26)}${first}`
+
 /** How many pixels of two pictures differ clearly. */
 export const changed = (page: Page, ...pictures: Buffer[]) =>
   page.evaluate(async (pictures) => {

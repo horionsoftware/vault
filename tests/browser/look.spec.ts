@@ -3,7 +3,7 @@ import { type BrowserContextOptions, expect, type Page, test } from '@playwright
 import axe from 'axe-core'
 
 import { several } from '../../src/vault/entry'
-import { begin, changed, choose, exchange, field, fill, lockWithPasskey, names, noDisk, open, PASSWORD, press, search, stand, title, unlock } from './hands'
+import { begin, changed, choose, exchange, field, fill, lockWithPasskey, names, noDisk, open, PASSWORD, press, search, stand, title, unlock, zip } from './hands'
 import { LOGINS } from './logins'
 import { OTHERS } from './others'
 import { again, answer, chooseIn, pick, section, tick, toast } from './screens/rows'
@@ -125,10 +125,14 @@ walk('the first visit', ['phone', 'wide'], async (page, look) => {
   await look('list-empty')
   await press(page, 'Import from Bitwarden or a browser')
   await look('import')
-  await page.locator('input[type=file]').setInputFiles({ name: 'nothing.txt', mimeType: 'text/plain', buffer: Buffer.from('nothing that anybody exports') })
+  const give = (name: string, content: string) => page.locator('input[type=file]').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(content) })
+  await give('nothing.txt', 'nothing that anybody exports')
   await expect(page.getByRole('alert')).toHaveText('Not a file that Vault can read')
   await look('import-refused')
-  await page.locator('input[type=file]').setInputFiles({ name: 'logins.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV) })
+  await give('bitwarden.zip', zip('data.json'))
+  await expect(page.getByRole('alert')).toHaveText('Export it as .json')
+  await look('import-refused-zip')
+  await give('logins.csv', CSV)
   await expect(page.getByText('13 items')).toBeVisible()
   await look('import-found')
   await press(page, 'Import')

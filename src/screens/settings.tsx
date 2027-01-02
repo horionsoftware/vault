@@ -304,6 +304,7 @@ export const Import = () => {
     try {
       const inside = await readExport(file, password)
       if (inside === 'account') return 'This file only opens in Bitwarden. Export it again with a password.'
+      if (inside === '.json' || inside === '.csv') return `Export it as ${inside}`
       setAsks(false)
       setFound(inside)
     } catch (error) {

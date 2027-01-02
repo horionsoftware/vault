@@ -155,6 +155,8 @@ const mutants = [
   ['a later version gives every login another name', 'import', '.slice(0, 16)', '.slice(0, 18)'],
   ['letters that are no letters are guessed', 'import', '{ fatal: true }', '{}'],
   ['our own file is one of another program', 'import', "if (isBackup(file)) return 'backup'", ''],
+  ['a ZIP is a file that nobody knows', 'import', "if (start.startsWith('PK\\x03\\x04'))", 'if (false)'],
+  ['every ZIP is one of Bitwarden', 'import', "start.endsWith('data.json')", 'true'],
   ['a wrong password is a broken file', 'bitwarden', 'throw new Refused(why)', "throw new Refused('damaged')"],
   ['a changed file opens', 'bitwarden', "if (!(await crypto.subtle.verify('HMAC', seal, tag, join(iv, text)))) throw new Refused(why)", ''],
   ['the page stands still while a file opens', 'bitwarden', '{ argon2idAsync }', '{ argon2id }', 'await argon2idAsync(', 'argon2id('],

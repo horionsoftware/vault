@@ -197,6 +197,12 @@ test('a file that Vault cannot take says what it is', async () => {
   expect(await readExport(bytes('{"format":2,"vault":"a newer one"}\nlocked'))).toBe('backup')
   const restricted = { encrypted: true, encKeyValidation_DO_NOT_EDIT: '2.a|b|c', folders: [], items: [{ ...SHOP, name: '2.a|b|c' }] }
   expect(await readExport(bytes(JSON.stringify(restricted)))).toBe('account')
+  // the first file in the ZIP of Bitwarden (libs/tools/export-vault-core/src/services of github.com/bitwarden/clients), of 1Password
+  // (support.1password.com/1pux-format) and of Proton Pass (packages/pass/lib/export/archive.ts of github.com/ProtonMail/WebClients)
+  for (const [first, form] of [['data.json', '.json'], ['export.attributes', '.csv'], ['Proton Pass/data.json', '.csv']] as const) {
+    const numbers = [...Array(22).fill(0xe2), first.length, 0, 0, 0] // some of them can be any bytes
+    expect(await readExport(Uint8Array.of(...bytes('PK\x03\x04'), ...numbers, ...bytes(first))), first).toBe(form)
+  }
   const others = {
     'nothing': '',
     'a letter': 'Dear shop,\nplease, send me "two".\n',

@@ -29,11 +29,15 @@ const withIds = async (found: { id?: string | null, fields: Fields }[]): Promise
 
 /**
  * What a file of another password manager holds, for `add` of a device. Each id is the same at the next import. Or a word, when there is another way
- * for the file: `backup` is one of ours, for `startFrom` or `bringBack`, and `account` only opens in the Bitwarden account it comes from.
+ * for the file: `backup` is one of ours, for `startFrom` or `bringBack`, `account` only opens in the Bitwarden account it comes from, and `.json` or
+ * `.csv` is what to export in place of a ZIP.
  * Refused: `password` when it is locked and the password is missing or wrong, `damaged` when it is not whole or none that Vault knows.
  */
-export const readExport = async (file: Bytes, password = ''): Promise<Record<string, Fields> | 'backup' | 'account'> => {
+export const readExport = async (file: Bytes, password = ''): Promise<Record<string, Fields> | 'backup' | 'account' | '.json' | '.csv'> => {
   if (isBackup(file)) return 'backup'
+  // behind 30 bytes a ZIP has the name of its first file, and that of Bitwarden begins with this one. 1Password, Proton Pass and Safari have ZIPs, too
+  const start = new TextDecoder().decode(file.subarray(0, 39))
+  if (start.startsWith('PK\x03\x04')) return start.endsWith('data.json') ? '.json' : '.csv'
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(file).trimStart()
     const found = text.startsWith('{') ? await fromBitwarden(JSON.parse(text), password) : fromCsv(text).map((fields) => ({ fields }))

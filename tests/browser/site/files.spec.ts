@@ -7,7 +7,7 @@ import { expect, type Page } from '@playwright/test'
 import { type Bytes, open as openFile, unlockKey } from '../../../src/vault/file'
 import type { Fields } from '../../../src/vault/items'
 import { computer } from '../../fakes'
-import { add, begin, choose, field, fill, names, open, PASSWORD, press, search, test, title, unlock } from '../hands'
+import { add, begin, choose, field, fill, names, open, PASSWORD, press, search, test, title, unlock, zip } from '../hands'
 
 test.use({ timezoneId: 'Asia/Tokyo' })
 
@@ -99,6 +99,10 @@ test('what goes in comes out, and what is no export is refused', async ({ page }
   await expect(page.getByRole('alert')).toHaveText('Not a file that Vault can read')
   await give(page, 'locked.json', JSON.stringify({ encrypted: true, encKeyValidation_DO_NOT_EDIT: '2.x', items: [] }))
   await expect(page.getByRole('alert')).toHaveText('This file only opens in Bitwarden. Export it again with a password.')
+  for (const [name, first, form] of [['bitwarden.zip', 'data.json', '.json'], ['1password.1pux', 'export.attributes', '.csv']] as const) {
+    await give(page, name, zip(first))
+    await expect(page.getByRole('alert')).toHaveText(`Export it as ${form}`)
+  }
   await give(page, 'notes.txt', 'nothing that anybody exports')
   await expect(page.getByRole('alert')).toHaveText('Not a file that Vault can read')
   await give(page, 'bitwarden.json', JSON.stringify(bitwarden))
