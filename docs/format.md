@@ -98,6 +98,18 @@ since 1970 at each sign-in, and so does an export: that is further every time an
 The item `folders` is none of the list. It has the field `kind` with the value `folders`, and a field `folder <name>` with the value `true` for each folder,
 so that a folder without an item stays, too. A `/` in a name puts one folder into another.
 
+The item `bitwarden` is none of the list either, and its `kind` is `bitwarden`. It is there when somebody keeps a Bitwarden account in step with the vault:
+
+| Field | Value |
+| --- | --- |
+| `server` | such as `bitwarden.com` |
+| `client`, `secret` | the API key of the account, which signs in |
+| `password` | the main password of the account, which opens it |
+| `email` | of the account, to show whose it is |
+| `device` | a random name for this connection. Another one is another connection, and what a device noted of the one before counts no more |
+| `since` | when the person agreed, in milliseconds. Before that nothing is written on either side |
+| `pair <id>` | the id that the item `<id>` has there, where it is another one |
+
 What a login can have several of is one field for each, so that two devices can add one at the same time and both stay.
 
 A program keeps what it does not know: any other field, and any item with a field `kind`, which is not shown. Everything else that
