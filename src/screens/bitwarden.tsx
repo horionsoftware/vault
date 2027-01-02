@@ -80,7 +80,7 @@ export const Bitwarden = () => {
           <div class="card">
             <div>
               <span class="label">{now.email}</span>
-              <div role="status">{now.state === 'done' ? 'Synced' : now.state === 'asks' ? `${number(now.question.both, 'item')} in both` : SAYS[now.state]}</div>
+              <div role="status">{now.state === 'done' ? (left.length ? `Synced except ${number(left.length, 'item')}` : 'Synced') : now.state === 'asks' ? `${number(now.question.both, 'item')} in both` : SAYS[now.state]}</div>
             </div>
             {now.state === 'asks' && <><News title="Comes into Vault" of={now.question.here} /><News title="Goes to Bitwarden" of={now.question.there} /></>}
             {apart > 0 && <div><span class="label">Only in Bitwarden</span><div>{number(apart, 'item')}</div></div>}

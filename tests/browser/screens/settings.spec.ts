@@ -476,7 +476,7 @@ test('a Bitwarden account is connected with its key, and somebody looks before a
 
   await after(page, { state: 'done', email, at: new Date(2026, 11, 22, 14, 5).getTime(), stuck: { bank: 'The notes are too long.' }, apart: 2 })
   await press(page, 'Synchronize')
-  await expect(card).toHaveText(`${email}SyncedOnly in Bitwarden2 itemsLast synced22 Dec 2026, 14:05Sync now`)
+  await expect(card).toHaveText(`${email}Synced except 1 itemOnly in Bitwarden2 itemsLast synced22 Dec 2026, 14:05Sync now`)
   await press(page, 'Sync now')
   await expect.poll(() => calls(page).then((all) => all.slice(-2))).toEqual([['agree'], ['sync']])
   await expect(page.getByRole('heading', { name: 'Not synced' })).toBeVisible()
