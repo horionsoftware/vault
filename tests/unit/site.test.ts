@@ -38,7 +38,10 @@ test('a page on http gets only what was saved there', () => {
 test('at home a page on http gets what was saved with https', () => {
   for (const [site, href, group] of [
     ['https://192.168.1.10:8080', 'http://192.168.1.10:8080/login', 'here'],
+    ['https://10.0.0.1', 'http://10.0.0.1/', 'here'],
+    ['https://172.31.0.1', 'http://172.31.0.1/', 'here'],
     ['https://[fd00::1]', 'http://[fd00::1]/', 'here'],
+    ['https://[::1]', 'http://[::1]/', 'here'],
     ['https://router', 'http://router/', 'here'],
     ['https://printer.local/admin', 'http://printer.local/', 'here'],
     ['https://nas.home.arpa', 'http://nas.home.arpa/', 'here'],
@@ -46,6 +49,10 @@ test('at home a page on http gets what was saved with https', () => {
     ['https://192.168.1.10', 'http://192.168.1.77/', 'other'],
     ['androidapp://router', 'http://router/', 'near'],
     ['https://10.shop.example', 'http://10.shop.example/', 'other'],
+    // these numbers belong to somebody on the internet
+    ['https://198.51.100.7', 'http://198.51.100.7/', 'other'],
+    ['https://172.32.0.1', 'http://172.32.0.1/', 'other'],
+    ['https://[2001:db8::1]', 'http://[2001:db8::1]/', 'other'],
     ['https://local.shop.example', 'http://local.shop.example/', 'other'],
   ] as const) expect(groupOf(at(site), page(href)), `${site} on ${href}`).toBe(group)
 })

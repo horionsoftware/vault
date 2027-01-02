@@ -18,8 +18,9 @@ const inPattern = (pattern: string, href: string) => {
   }
 }
 
-/** A router or a computer at home: a number, or a name that only its own network knows. It has no certificate as a rule. */
-const isAtHome = ({ hostname }: URL) => /^\[|^[\d.]+$|^[^.]+$|\.(local|lan|home|internal|localhost|home\.arpa)$/.test(hostname)
+/** A router or a computer at home: a number, or a name, that only its own network knows. It has no certificate as a rule. */
+const isAtHome = ({ hostname }: URL) =>
+  /^(10|127|169\.254|172\.(1[6-9]|2\d|3[01])|192\.168)(\.\d+)+$|^\[(::1]|f[cd]|fe[89ab])|^[^.[]+$|\.(local|lan|home|internal|localhost|home\.arpa)$/.test(hostname)
 
 /**
  * How an item stands to a web page, by the addresses it was saved for. `here`: the same host and port, or what its rule says. `near`: another host of the
