@@ -6,7 +6,7 @@ import { encode, random } from '../src/vault/file'
 
 type Raw = Record<string, any> & { id: string }
 /** The first one has the number 1. */
-const KINDS = ['login', 'secureNote', 'card', 'identity', 'sshKey']
+const KINDS = ['login', 'secureNote', 'card', 'identity', 'sshKey', 'bankAccount', 'driversLicense', 'passport']
 /** What a server keeps of an item, of one that is a sealed piece and of any other. Everything else that somebody sends is gone. */
 const BESIDE = ['type', 'folderId', 'favorite', 'reprompt', 'key', 'archivedDate']
 const KEPT = [...BESIDE, 'name', 'notes', 'fields', 'passwordHistory', ...KINDS]
@@ -23,9 +23,10 @@ const only = (names: string[], from: Raw): Raw => Object.fromEntries(names.filte
 const isLocked = (text: unknown) => typeof text === 'string' && /^(2\.[\w+/]{22}==\|[\w+/=]+\|[\w+/]{43}=|7\.[\w+/]{150,}=*)$/.test(text)
 const isSealed = ({ data }: Raw) => !!data && 'format_version' in JSON.parse(data)
 
-/** Any text in an item that is not locked, and is no date, id or number. A server refuses those, and no test should ever see one. */
+const READABLE = ['folderId', 'archivedDate', 'creationDate', 'passwordRevisionDate', 'lastUsedDate', 'lastKnownRevisionDate']
+/** Any other text in an item that is not locked. A server refuses those, and no test should ever see one. */
 const open = (value: any, name = ''): string[] =>
-  typeof value === 'string' ? (isLocked(value) || /Date$|^folderId$/.test(name) ? [] : [`${name}: ${value}`])
+  typeof value === 'string' ? (isLocked(value) || READABLE.includes(name) ? [] : [`${name}: ${value}`])
   : value && typeof value === 'object' ? Object.entries(value).flatMap(([part, one]) => open(one, Array.isArray(value) ? name : part))
   : []
 
@@ -56,6 +57,9 @@ const INSIDE: Record<string, Take> = {
   card: texts('cardholderName expMonth expYear code brand number'),
   identity: texts('title firstName middleName lastName address1 address2 address3 city state postalCode country company email phone ssn username passportNumber licenseNumber'),
   sshKey: these({ privateKey: text, publicKey: text, fingerprint: text }),
+  bankAccount: texts('bankName nameOnAccount accountType accountNumber routingNumber branchNumber pin swiftCode iban bankContactPhone'),
+  driversLicense: texts('firstName middleName lastName dateOfBirth licenseNumber issuingCountry issuingState issueDate expirationDate issuingAuthority licenseClass'),
+  passport: texts('surname givenName dateOfBirth sex birthPlace nationality issuingCountry passportNumber passportType nationalIdentificationNumber issuingAuthority issueDate expirationDate'),
 }
 const readContent = these({
   name: text, notes: orNull(text), typeData: (own) => ({ type: own.type, ...(INSIDE[own.type] ?? wrong)(own) }),
@@ -214,7 +218,7 @@ export const bitwarden = async (clock: () => number, isNew = false) => {
   // what a person does in Bitwarden's own programs
 
   const lock = async (value: any, own: Key, name = ''): Promise<any> =>
-    typeof value === 'string' ? (/Date$|^folderId$/.test(name) ? value : own.lock(value))
+    typeof value === 'string' ? (READABLE.includes(name) ? value : own.lock(value))
     : Array.isArray(value) ? Promise.all(value.map((one) => lock(one, own)))
     : value && typeof value === 'object' ? Object.fromEntries(await Promise.all(Object.entries(value).map(async ([part, one]) => [part, await lock(one, own, part)])))
     : value

@@ -206,6 +206,17 @@ test('everything that a vault can have gets there and back, and then nothing dif
   expect(await shows(device)).toEqual(all)
 })
 
+test('a kind of item that Vault only knows from a file gets there whole, and no date of it is readable', async () => {
+  const parts = (issueDate: string) => ({ surname: 'Byron', dateOfBirth: '1990-12-10', issueDate, expirationDate: '2032-03-03' })
+  const lines = (issueDate: string) => Object.fromEntries(Object.entries(parts(issueDate)).map(([name, value]) => [`line 0 ${name}`, { name, value, hidden: false }]))
+  const { there, device, meet } = await pair({ a: { type: 'passport', name: 'Passport', ...lines('2022-03-04'), bitwarden: { type: 8 } } })
+  expect(await there.list()).toMatchObject([{ type: 8, name: 'Passport', passport: parts('2022-03-04') }])
+  await device.set('a', lines('2022-03-05'))
+  expect(await meet()).toEqual({ state: 'done', stuck: [] })
+  expect(await there.list()).toMatchObject([{ passport: parts('2022-03-05') }])
+  await settle(there, { meet })
+})
+
 test('an item keeps the form in which it came, and one from here has that of its account', async () => {
   const { there, device, meet } = await pair()
   // programs from before had no key for each item

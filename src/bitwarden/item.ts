@@ -56,13 +56,15 @@ const walk = async (value: unknown, work: (text: string) => Promise<string>): Pr
 }
 const openEach = async (raw: object, key: Key) => (await walk(raw, async (text) => new TextDecoder().decode(await key.open(text)))) as Open
 
-/** Locks what differs from how it `was`, and leaves everything else as it came. Dates and the id of a folder stay readable. */
+/** All texts that stay readable. The dates of a passport are none of them. */
+const READABLE = ['folderId', 'archivedDate', 'creationDate', 'passwordRevisionDate', 'lastUsedDate']
+/** Locks what differs from how it `was`, and leaves everything else as it came. */
 const lockEach = async (now: unknown, key: Key, was?: unknown, raw?: unknown): Promise<unknown> => {
   if (was !== undefined && equal(now, was)) return raw
   if (typeof now === 'string') return key.lock(now)
   if (!now || typeof now !== 'object') return now
   const inside = (name: string, one: unknown) =>
-    (/Date$|^folderId$/.test(name) ? one : lockEach(one, key, (was as Record<string, unknown>)?.[name], (raw as Record<string, unknown>)?.[name]))
+    (READABLE.includes(name) ? one : lockEach(one, key, (was as Record<string, unknown>)?.[name], (raw as Record<string, unknown>)?.[name]))
   const all = await Promise.all(Object.entries(now).map(async ([name, one]) => [name, await inside(name, one)] as const))
   return Array.isArray(now) ? all.map(([, one]) => one) : Object.fromEntries(all)
 }

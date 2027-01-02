@@ -355,6 +355,7 @@ const mutants = [
   ['what comes from FKN takes what was noted of Bitwarden away', 'device', '&& { passkey, memory, bitwarden }', '&& { passkey, memory }'],
   ['what Bitwarden keeps of an item and nobody here knows is lost', '../bitwarden/item', "filter(([name]) => !SAID.includes(name))", "filter(([name]) => !SAID.includes(name) && name !== 'passwordHistory')"],
   ['every text of an item is locked anew', '../bitwarden/item', 'if (was !== undefined && equal(now, was)) return raw', ''],
+  ['the dates of a passport go out for all to read', '../bitwarden/item', 'READABLE.includes(name)', '/Date$|^folderId$/.test(name)'],
   ['a website goes to Bitwarden without its sum', '../bitwarden/item', 'uriChecksum: await sum(one.uri ?? \'\')', 'uriChecksum: null'],
   ['the secret of a passkey goes to Bitwarden', '../bitwarden/item', 'const { prf: _, ...others }', 'const others'],
   ['what belongs to others comes in', '../bitwarden/item', 'raw.organizationId || ', ''],
