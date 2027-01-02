@@ -387,6 +387,8 @@ const mutants = [
   ['what comes from Bitwarden sends it there again', '../extension/bitwarden', 'if (isOurs) isOurs = false\n      else void meet()', 'void meet()'],
   ['another account goes on where the one before ended', '../extension/bitwarden', 'if (given.client && before.client) await leave()', ''],
   ['what opens the account stays after somebody disconnected it', '../extension/bitwarden', 'chrome.storage.session.remove(OPEN)', "chrome.storage.session.remove('bitwarden last')"],
+  ['nobody knows any more when Bitwarden was last in step', '../extension/bitwarden', 'await chrome.storage.local.set({ [LAST]: now })', ''],
+  ['the next vault on this device shows when the one before was in step', '../extension/background', 'await chrome.storage.local.remove(LAST)', ''],
   ['nobody looks at Bitwarden when the vault opens', '../extension/background', 'if (now) void bitwarden.meet()', ''],
   ['nobody looks at Bitwarden again', '../extension/background', "else if (name === 'bitwarden') await bitwarden.meet()", "else if (name === 'bitwarden') void name"],
   ['any page of the extension gets all that the vault ever had', '../extension/background', '  ...open,', '  ...vault,'],

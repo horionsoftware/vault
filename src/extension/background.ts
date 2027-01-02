@@ -2,7 +2,7 @@ import { alone, store } from '../vault/disk'
 import { encode, lockKey, unlockKey } from '../vault/file'
 import { startVault, Unreached } from '../vault/vault'
 import { startBadge } from './badge'
-import { OPEN, startBitwarden } from './bitwarden'
+import { LAST, OPEN, startBitwarden } from './bitwarden'
 import { answer, type Call } from './bridge'
 import { clear, copied } from './clipboard'
 import { startFills } from './fills'
@@ -116,6 +116,7 @@ const asked = {
     const isSignedIn = await vault.forget()
     await clear().catch(() => {})
     await chrome.storage.session.clear()
+    await chrome.storage.local.remove(LAST)
     await settings.write({ never: [], blocked: [] })
     return isSignedIn
   },

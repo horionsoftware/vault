@@ -431,7 +431,7 @@ walk('a Bitwarden account', ['popup', 'wide'], async (page, look, format, addres
   await expect(page.getByText('Not taken by Bitwarden')).toBeVisible()
   await look('bitwarden-done')
   for (const state of ['password', 'signed out', 'silent'] as const) {
-    await stands({ state, email })
+    await stands({ state, email, at: Date.now() })
     await expect(page.locator('.card')).toHaveText(new RegExp(`${email}.*Bitwarden`))
     await look(`bitwarden-${state.replace(' ', '-')}`)
   }
