@@ -1,4 +1,4 @@
-import { Bell, ChevronRight, Download, FileLock2, FolderClosed, Info, LockKeyhole, type LucideIcon, Palette, RotateCcw, ShieldCheck, TextCursorInput, Trash2, Upload, Vault as Safe } from 'lucide-preact'
+import { ArrowLeftRight, Bell, ChevronRight, Download, FileLock2, FolderClosed, Info, LockKeyhole, type LucideIcon, Palette, RotateCcw, ShieldCheck, TextCursorInput, Trash2, Upload, Vault as Safe } from 'lucide-preact'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 
@@ -242,7 +242,7 @@ export const About = () => (
 )
 
 export const Kept = () => {
-  const { host: { vault }, items } = useHere()
+  const { host: { vault, bitwarden }, items } = useHere()
   const act = useAct()
   const save = () => act(async () => download(`vault-${today()}.vault`, (await vault.backup())!))
   const deleted = items.filter(({ deleted }) => deleted).length
@@ -255,6 +255,7 @@ export const Kept = () => {
         <li><button type="button" onClick={() => void save()}><FileLock2 aria-hidden /><b>Save a backup</b></button></li>
         <Go icon={Trash2} to="trash">Trash{deleted > 0 && ` (${deleted})`}</Go>
         <Go icon={RotateCcw} to="sync">Sync</Go>
+        {bitwarden && <Go icon={ArrowLeftRight} to="bitwarden">Bitwarden</Go>}
       </ul>
     </Inner>
   )

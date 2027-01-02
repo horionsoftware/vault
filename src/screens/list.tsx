@@ -7,6 +7,7 @@ import type { Fields } from '../vault/items'
 import { type Item, nested, plain, suggested } from '../vault/shown'
 import { isBlocked } from '../vault/site'
 import { hostOf } from '../vault/tidy'
+import { BitwardenLine } from './bitwarden'
 import { useConfirm, useCopyOf, useDelete, useFill } from './fill'
 import { FolderName } from './folders'
 import { useHere } from './here'
@@ -163,6 +164,7 @@ export const List = ({ isAlone, isAway }: { isAlone: boolean, isAway: boolean })
       </div>
       <div class="body list" ref={body}>
         <Line />
+        <BitwardenLine />
         {!query && page && !isBlocked(blocked, page.href) && all.length > 0 && (
           <div class="group">
             <div class="heading"><h2>Autofill suggestions</h2><span>{suggestions.length}</span></div>
