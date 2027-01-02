@@ -30,6 +30,8 @@ const SAYS = { 'bitwarden-client-version': '2026.11.3', 'device-type': '21' }
 const PACE = 1050
 /** And so many items in one of them. */
 const AT_ONCE = 500
+/** Some networks take a request and never answer, and everything else waits for it. */
+const LONGEST = 60_000
 
 /** Nobody was reached, or only something in between, such as the filter of a company: it says yes and no in a way of its own. */
 const silent = (): never => {
@@ -40,7 +42,7 @@ export const startAccount = (account: Account, memory: { read: () => Promise<Mem
   const urlOf = (part: 'api' | 'identity') => (account.server.includes('//') ? `${account.server}/${part}` : `https://${part}.${account.server}`)
   // without the cookies of the person's own visits there
   const send = async (url: string, { headers, ...more }: RequestInit) => {
-    const answer = await fetch(url, { ...more, headers: { ...SAYS, ...headers }, credentials: 'omit', cache: 'no-store' }).catch(silent)
+    const answer = await fetch(url, { ...more, headers: { ...SAYS, ...headers }, credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(LONGEST) }).catch(silent)
     // it has too much to do, or something before it says no
     return answer.status === 429 || answer.status === 403 || answer.status >= 500 ? silent() : answer
   }
@@ -160,7 +162,7 @@ export const startAccount = (account: Account, memory: { read: () => Promise<Mem
         return await came(await ask(`/ciphers/${id}`, 'PUT', { ...(await change(raw, fields, type, key, ids())), ...whose }))
       } catch (error) {
         if (!(error instanceof Declined)) throw error
-        if ((await find(id))?.at === Date.parse(raw.revisionDate)) throw error
+        if ((await find(id)) && raws.get(id)!.revisionDate === raw.revisionDate) throw error
         return undefined
       }
     },

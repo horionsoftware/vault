@@ -141,7 +141,8 @@ export const secretOf = (id: string, account: Key) => account.derive(`FKN Vault 
  * ours by the keys that they get there.
  */
 export const read = async (raw: Raw, account: Key, folders: Map<string | undefined, string>, owners = new Map<string, string>()): Promise<There> => {
-  const one = { id: raw.id, made: Date.parse(raw.creationDate), at: Date.parse(raw.revisionDate) }
+  // what lies in the trash can still get another date, such as with a new key of the account, and that is no word on where it lies
+  const one = { id: raw.id, made: Date.parse(raw.creationDate), at: Date.parse(raw.deletedDate ?? raw.revisionDate) }
   // of a shared one sometimes only a part comes
   if (raw.organizationId || raw.partialData) return one
   try {
