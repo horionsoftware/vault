@@ -76,7 +76,9 @@ const chromium = async (isAllowed: boolean): Promise<Browser> => {
     const manifest = JSON.parse(readFileSync(`${build}/manifest.json`, 'utf8'))
     writeFileSync(`${build}/manifest.json`, JSON.stringify({ ...manifest, permissions: [...manifest.permissions, ...manifest.optional_permissions], optional_permissions: [] }))
   }
-  const { context, documents, page, close } = await openChromium({ build, args: ['--host-resolver-rules=MAP * 127.0.0.1', '--ignore-certificate-errors', '--enable-unsafe-extension-debugging'] })
+  // on its usual screen of 800 x 600 no popup gets its 600 px of height, and it is wider then by a scrollbar where that takes room
+  const args = ['--screen-info={1920x1200}', '--host-resolver-rules=MAP * 127.0.0.1', '--ignore-certificate-errors', '--enable-unsafe-extension-debugging']
+  const { context, documents, page, close } = await openChromium({ build, args })
   const session = await context.newCDPSession(context.pages()[0]!)
   await session.send('ServiceWorker.enable')
   const change = async (expression: string) => {
