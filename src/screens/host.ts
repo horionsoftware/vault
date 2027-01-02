@@ -96,11 +96,12 @@ export type Page = Place & {
 }
 
 /**
- * How a Bitwarden account and the vault stand. `asks`: a person looks at the `question` before anything is done. `done` has when that was, and the ids of the
- * items that the account did not take. `kept in`: Firefox lets nothing leave before the person says yes. All others are why it did not work.
+ * How a Bitwarden account and the vault stand, and when both were last in step (`at`). `asks`: a person looks at the `question` before anything is done.
+ * `done` has the ids of the items that the account did not take. `kept in`: Firefox lets nothing leave before the person says yes. All others are why it did
+ * not work.
  */
-export type Bitwarden = { email?: string } & (
-  { state: 'asks', question: Question } | { state: 'done', at: number, stuck: string[] } | { state: 'kept in' | Refused['why'] | Unreached['why'] }
+export type Bitwarden = { email?: string, at?: number } & (
+  { state: 'asks', question: Question } | { state: 'done', stuck: string[] } | { state: 'kept in' | Refused['why'] | Unreached['why'] }
 )
 
 /** What differs between the places where the screens show: the website, the extension's tab and its popup. */

@@ -4,7 +4,7 @@ import { useState } from 'preact/hooks'
 import { SERVERS } from '../bitwarden/servers'
 import type { Count } from '../bitwarden/sync'
 import type { Bitwarden as Stand } from './host'
-import { number, timeOf, useHere, WORDS } from './here'
+import { dayOf, number, timeOf, useHere, WORDS } from './here'
 import { Ask, Field, Form, Pick, Screen, Secret, useAct } from './parts'
 import { back } from './place'
 
@@ -18,13 +18,16 @@ const SAYS: typeof WORDS = {
   silent: 'Bitwarden was not reached',
 }
 
-/** Over the list, only while the person has to do something about it. */
+const DAY = 86_400_000
+
+/** Over the list, only while the person has to do something about it, or when both went apart a day ago: then Bitwarden is no good in place of the vault. */
 export const BitwardenLine = () => {
   const { status: { bitwarden }, go } = useHere()
-  if (!bitwarden || ['done', 'silent'].includes(bitwarden.state)) return null
+  const { state, at = 0 } = bitwarden ?? { state: 'done' }
+  if (state === 'done' || (state === 'silent' && Date.now() - at < DAY)) return null
   return (
     <div class="line">
-      <span role="status">{SAYS[bitwarden.state]}</span>
+      <span role="status">{state === 'silent' && at ? `Not synced with Bitwarden since ${dayOf(at)}` : SAYS[state]}</span>
       <button type="button" class="quiet" onClick={() => go('bitwarden')}>Look</button>
     </div>
   )
@@ -77,9 +80,10 @@ export const Bitwarden = () => {
           <div class="card">
             <div>
               <span class="label">{now.email}</span>
-              <div role="status">{now.state === 'done' ? `Synced ${timeOf(now.at)}` : now.state === 'asks' ? `${number(now.question.both, 'item')} in both` : SAYS[now.state]}</div>
+              <div role="status">{now.state === 'done' ? 'Synced' : now.state === 'asks' ? `${number(now.question.both, 'item')} in both` : SAYS[now.state]}</div>
             </div>
             {now.state === 'asks' && <><News title="Comes into Vault" of={now.question.here} /><News title="Goes to Bitwarden" of={now.question.there} /></>}
+            {now.at !== undefined && <div><span class="label">Last time</span><div>{timeOf(now.at)}</div></div>}
             {now.state === 'asks' ? <button type="button" class="main" onClick={then(bitwarden!.agree)}>Synchronize</button>
               : now.state !== 'password' && now.state !== 'signed out' && <button type="button" onClick={then(bitwarden!.meet)}>Sync now</button>}
           </div>

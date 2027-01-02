@@ -687,7 +687,7 @@ test('an edit that is not finished is locked with the vault, and opens with it',
 test('a vault that is taken off this device leaves nothing of the person, and the choices stay', async () => {
   const { storage, ask } = browser
   Object.assign(storage.session.kept, { draft: { id: 'one' }, 'typed 7': { password: 'secret' } })
-  Object.assign(storage.local.kept, { never: ['https://clinic.example'], blocked: ['bank.example'], lockAfter: 15 })
+  Object.assign(storage.local.kept, { never: ['https://clinic.example'], blocked: ['bank.example'], lockAfter: 15, 'bitwarden at': 1 })
   expect(await ask('forget'), 'nobody is signed in to FKN').toEqual({ value: false })
   expect(await ask('status')).toMatchObject({ value: { vault: false, open: false } })
   expect(Object.keys(storage.session.kept)).toEqual([])
@@ -772,6 +772,7 @@ test('a Bitwarden account is kept only once it opens, a person looks first, and 
   await ask('set', 'mine', { name: 'Only here' })
   await heard.alarm!({ name: 'bitwarden' })
   expect([await stands(), Object.keys(browser.storage.session.kept), await names()]).toEqual([undefined, ['key'], ['Later', 'Mine', 'Next', 'Theirs']])
+  expect(browser.storage.local.kept).toEqual({})
   expect(JSON.stringify(await value('list'))).not.toContain(there.secret)
 }, 15_000)
 
@@ -808,11 +809,28 @@ test('nothing goes to Bitwarden that Firefox was told to keep in', async () => {
   parts.mayLeave = false
   const before = there.asked.length
   await ask('set', 'one', { name: 'One' })
-  await expect.poll(stands).toEqual({ state: 'kept in', email: 'ada@mail.example' })
+  await expect.poll(stands).toEqual({ state: 'kept in', email: 'ada@mail.example', at: Date.now() })
   expect(there.asked.length).toBe(before)
   parts.mayLeave = true
   await ask('meetBitwarden')
   expect(await names()).toEqual(['One'])
+})
+
+test('when Bitwarden was last in step is known after the browser was closed, and while nobody reaches it', async () => {
+  const { ask, storage } = browser
+  const { there, stands } = await startAccount()
+  await ask('connectBitwarden', there.account())
+  await ask('agreeBitwarden')
+  const at = Date.now()
+  pass(60 * 24 * 3)
+  there.trouble = () => 'away'
+  await storage.session.clear()
+  await startBackground()
+  await ask('unlock', 'correct horse battery staple')
+  await expect.poll(stands).toEqual({ state: 'silent', email: 'ada@mail.example', at })
+  there.trouble = undefined
+  await ask('meetBitwarden')
+  expect(await stands()).toEqual({ state: 'done', email: 'ada@mail.example', stuck: [], at: Date.now() })
 })
 
 test('another Bitwarden account begins anew, and a new key for the same one does not', async () => {
@@ -824,13 +842,13 @@ test('another Bitwarden account begins anew, and a new key for the same one does
   first.there.secret = 'a new one'
   first.there.tokens.clear()
   await ask('meetBitwarden')
-  expect(await first.stands()).toEqual({ state: 'signed out', email: 'ada@mail.example' })
+  expect(await first.stands()).toMatchObject({ state: 'signed out', email: 'ada@mail.example' })
   expect(await ask('connectBitwarden', { secret: 'mistyped' })).toEqual({ unreached: 'signed out' })
   await ask('connectBitwarden', { secret: 'a new one' })
   expect(await first.stands()).toMatchObject({ state: 'done' })
   await first.there.changePassword('another main password')
   await ask('meetBitwarden')
-  expect(await first.stands()).toEqual({ state: 'password', email: 'ada@mail.example' })
+  expect(await first.stands()).toMatchObject({ state: 'password', email: 'ada@mail.example' })
   await ask('connectBitwarden', { password: 'another main password' })
   await ask('set', 'one', { notes: 'n' })
   await expect.poll(async () => (await first.there.list()).map(({ name, notes }) => [name, notes])).toEqual([['One', 'n']])

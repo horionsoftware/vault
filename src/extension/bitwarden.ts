@@ -12,6 +12,8 @@ import { awake, mayLeave } from './fkn'
 const OFTEN = 5
 /** In the memory of the browser, which stops this script all the time: what opens the account, and how it stood last. Both go when the vault locks. */
 export const OPEN = ['bitwarden', 'bitwarden last']
+/** On the disk: when both were last in step. Whoever counts on the other one has to hear when that was long ago. */
+export const LAST = 'bitwarden at'
 
 /** A Bitwarden account that is kept in step with the vault, as long as that is open. `tell` lets the pages of the extension look again. */
 export const startBitwarden = (vault: Pick<Vault, 'key' | 'whole' | 'takeIn' | 'noteBitwarden' | 'set' | 'erase' | 'status' | 'sync'>, tell: () => Promise<void>) => {
@@ -43,12 +45,17 @@ export const startBitwarden = (vault: Pick<Vault, 'key' | 'whole' | 'takeIn' | '
     if (!client) return undefined
     // already now: a browser can stop this script in the middle
     await chrome.alarms.create('bitwarden', { delayInMinutes: OFTEN })
-    if (!(await mayLeave())) return { state: 'kept in', email }
+    const { [LAST]: at } = await chrome.storage.local.get<{ [LAST]?: number }>(LAST)
+    if (!(await mayLeave())) return { state: 'kept in', email, at }
     try {
       const met = await meetOnce(device, (account) => startAccount(account, memory), { isAgreed, hear })
-      return met.state === 'off' ? undefined : met.state === 'done' ? { ...met, email, at: Date.now() } : { ...met, email }
+      if (met.state === 'off') return undefined
+      if (met.state === 'asks') return { ...met, email, at }
+      const now = Date.now()
+      await chrome.storage.local.set({ [LAST]: now })
+      return { ...met, email, at: now }
     } catch (error) {
-      return { state: error instanceof Unreached || error instanceof Refused ? error.why : 'silent', email }
+      return { state: error instanceof Unreached || error instanceof Refused ? error.why : 'silent', email, at }
     }
   }
   const run = async (isAgreed = false) => {
@@ -78,6 +85,7 @@ export const startBitwarden = (vault: Pick<Vault, 'key' | 'whole' | 'takeIn' | '
   const leave = async () => {
     await vault.erase(ACCOUNT)
     await vault.noteBitwarden()
+    await chrome.storage.local.remove(LAST)
   }
 
   let end: string | undefined
