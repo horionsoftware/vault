@@ -397,6 +397,12 @@ test.describe('beside a web page', () => {
     const first = ['fill', 'card', { sure: false }]
     await expect.poll(() => calls(page)).toEqual([first, first, ['fill', 'card', { sure: false, frame: 'https://pay.example' }]])
     expect(await toast(page).innerText()).toBe('')
+    await card.click()
+    await expect(dialog(page)).toBeVisible()
+    // the page has put another frame in its place before the person was done reading
+    await page.evaluate(() => void (standIn.fills = 'https://other.example'))
+    await answer(page, 'Autofill')
+    await expect(toast(page)).toHaveText('No field for it on this page')
   })
 
   test('a login that asks for the main password goes nowhere before it', async ({ page }) => {

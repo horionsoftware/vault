@@ -102,9 +102,10 @@ export const useFill = () => {
       const given = { sure: isOther, before }
       const first = await page!.fill(id, given).catch(() => false)
       // the form can be a frame of another site, and any frame can ask for a card
-      const isFilled = typeof first !== 'string' ? first : !!(await doubt([['This page', page!.href], ['Its form', first]], [once])) && (await page!.fill(id, { ...given, frame: first }).catch(() => false))
-      if (!isFilled && typeof first !== 'string') say('No field for it on this page')
-      return isFilled === true
+      if (typeof first === 'string' && !(await doubt([['This page', page!.href], ['Its form', first]], [once]))) return false
+      const isFilled = (typeof first === 'string' ? await page!.fill(id, { ...given, frame: first }).catch(() => false) : first) === true
+      if (!isFilled) say('No field for it on this page')
+      return isFilled
     },
   }
 }
