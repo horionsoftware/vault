@@ -80,8 +80,9 @@ const openHidden = async () => {
       // without the permission, which a person can take back, we may not read its address, and would not find it again
       const mayRead = await browser.permissions.contains({ origins: [page] })
       if (mayRead) await browser.tabs.discard(tabId)
-      // and Firefox (162) can lose the address itself when it unloads a page that nobody answered for
-      if (!mayRead || (await browser.tabs.get(tabId)).url !== address) await browser.tabs.remove(tabId)
+      const { url, hidden } = await browser.tabs.get(tabId)
+      // and Firefox (162) can lose the address itself when it unloads a page that nobody answered for. Not while somebody is at another page in it
+      if (!mayRead || (hidden && url !== address)) await browser.tabs.remove(tabId)
     },
   }
 }

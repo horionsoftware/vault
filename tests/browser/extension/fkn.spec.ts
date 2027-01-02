@@ -146,6 +146,18 @@ for (const name of ['chrome', 'firefox'] as const) {
         expect(await sync).toEqual(silent)
         network.silent.pop()
         expect(await device.ask('sync')).toEqual(signedOut)
+        expect(await hidden(), 'nobody would find the lost one again').toHaveLength(1)
+      })
+
+      test('a page that somebody opened in the hidden tab stays', async () => {
+        network.silent.push('fkn.app')
+        const sync = device.ask('sync')
+        await expect.poll(() => network.asked).toContain('fkn.app')
+        const id = (await hidden())[0]?.id
+        await goTo(id)
+        await device.evaluate(`browser.tabs.update(${id}, { url: 'https://vault.fkn.app/' }).then(() => {})`)
+        expect(await sync).toEqual(silent)
+        expect(await device.evaluate(`browser.tabs.get(${id}).then(({ hidden }) => hidden)`)).toBe(false)
       })
 
       test('without the permission for the website it leaves no tab behind', async () => {
