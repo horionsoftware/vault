@@ -122,6 +122,8 @@ for (const name of ['chrome', 'firefox'] as const) {
         expect(await device.ask('sync')).toEqual(silent)
         const [tab] = await hidden()
         expect(tab?.discarded).toBe(true)
+        // Firefox (162) keeps the address of a page with an error from us for a moment, and whoever syncs again within it gets a second tab
+        await expect.poll(() => device.evaluate(`browser.tabs.query({ url: 'https://vault.fkn.app/carry/*' }).then(({ length }) => length)`)).toBe(1)
         network.gone.pop()
         const works = async () => {
           expect(await device.ask('sync')).toEqual(signedOut)
