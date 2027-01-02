@@ -339,6 +339,8 @@ export const Import = () => {
         </Form>
       ) : (
         <div class="stack">
+          <p>From Bitwarden: Settings &gt; Vault options &gt; Export, as .json. With or without a password.</p>
+          <p>From a browser or another password manager: its export as .csv.</p>
           <Choose button="Choose a file" take={(file) => void run(() => open(file))} />
           <Refusal>{said}</Refusal>
         </div>

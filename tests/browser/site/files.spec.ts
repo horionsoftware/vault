@@ -83,6 +83,10 @@ test('what goes in comes out, and what is no export is refused', async ({ page }
     { id: 'c5/f2 "ü"', type: 2, name: 'Wi-Fi', notes: 'attic', secureNote: { type: 0 } },
   ] }
   await press(page, 'Import')
+  await expect(page.locator('.screen').last().getByRole('paragraph')).toHaveText([
+    'From Bitwarden: Settings > Vault options > Export, as .json. With or without a password.',
+    'From a browser or another password manager: its export as .csv.',
+  ])
   await page.evaluate(() => {
     // as for a file that was moved or changed since
     const { bytes } = Blob.prototype
