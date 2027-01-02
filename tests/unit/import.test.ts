@@ -497,12 +497,15 @@ test('what came from Bitwarden goes back as it was', async () => {
   expect(await found(toBitwarden(await one.list(), await one.folders())), 'and in again').toEqual(await found(PLAIN))
 })
 
-test('a passkey that counted goes on above all that a website has seen of it here', async () => {
+test('a passkey that counted goes on above all that a website has seen of it here, and that file changes nothing here', async () => {
   const one = await device(await found(JSON.stringify({ items: [{ ...SHOP, login: { ...LOGIN, fido2Credentials: [{ ...PASSKEY, counter: '7' }] } }] })))
   const clock = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_999)
-  const { items } = await out(one)
+  const file = toBitwarden(await one.list(), await one.folders())
   clock.mockRestore()
-  expect(items).toMatchObject([{ login: { fido2Credentials: [{ ...PASSKEY, counter: '1800000000' }] } }])
+  expect(JSON.parse(file).items).toMatchObject([{ login: { fido2Credentials: [{ ...PASSKEY, counter: '1800000000' }] } }])
+  const before = await one.backup()
+  await one.add(await found(file))
+  expect(await one.backup()).toBe(before)
 })
 
 test('what was made or changed here goes out whole', async () => {

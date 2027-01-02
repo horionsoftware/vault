@@ -69,6 +69,9 @@ test('a field remembers its last ten values', async () => {
   const before = await device.backup()
   await device.set('bank', { name: 'Bank', password: undefined, notes: null })
   expect(await device.backup(), 'nothing differs, so nothing is written').toBe(before)
+  const many = (await device.dates('bank')).before
+  for (const favourite of [true, null]) await device.set('bank', { favourite })
+  expect((await device.dates('bank')).before, 'nobody is shown that it had a star').toBe(many)
 })
 
 test('a backup brings back what is missing and overwrites nothing', async () => {

@@ -159,9 +159,10 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
 
   /** A file counts in seconds. */
   const timeOf = (at: number) => (at < 1e11 ? at * 1000 : at)
+  /** Only of the fields that the page with these values shows. */
   const earlierIn = (item: Item = {}) =>
     Object.entries(item).flatMap(([field, all]) => {
-      const writes = field === 'deleted' ? [] : left(all)
+      const writes = /^(name|username|password|code|notes)$|^line /.test(field) ? left(all) : []
       const others = writes.filter(([, , value], at) => at && value !== null && !equal(value, writes[at - 1]![2]))
       return others.map(([at, , value]) => ({ field, value, at: timeOf(at) }))
     }).sort((one, other) => other.at - one.at)
@@ -316,8 +317,9 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
       edit((items) => {
         const fresh = Object.entries(many).map(([id, fields]) => {
           const [item, now] = [items[id], shown(items[id] ?? {})]
+          // a passkey stays what it is, and only its count can differ, which an export makes anew
           const isFresh = ([name, value]: [string, unknown]) =>
-            !left(item?.[name]).some(([, , before]) => equal(before, value)) && !(name.startsWith('site ') && isThere(item) && !(name in now))
+            !left(item?.[name]).some(([, , before]) => name.startsWith('passkey ') || equal(before, value)) && !(name.startsWith('site ') && isThere(item) && !(name in now))
           return [id, { ...missing(now), ...Object.fromEntries(Object.entries(fields).filter(isFresh)) }]
         })
         return set(items, Object.fromEntries(fresh), by(), seconds())
