@@ -77,12 +77,12 @@ const openHidden = async () => {
       return asked[0] === 'signOut' && (await browser.tabs.get(tabId)).incognito ? { why: 'silent' } : answer
     },
     close: async () => {
-      // without the permission, which a person can take back, we may not read its address, and would not find it again
-      const mayRead = await browser.permissions.contains({ origins: [page] })
-      if (mayRead) await browser.tabs.discard(tabId)
-      const { url, hidden } = await browser.tabs.get(tabId)
-      // and Firefox (162) can lose the address itself when it unloads a page that nobody answered for. Not while somebody is at another page in it
-      if (!mayRead || (hidden && url !== address)) await browser.tabs.remove(tabId)
+      // somebody went there, and it is theirs now
+      if (!(await browser.tabs.get(tabId)).hidden) return
+      await browser.tabs.discard(tabId)
+      // Nobody would find it again. Firefox (162) can lose the address when it unloads a page that did not answer, and says none without the permission for
+      // the website, which a person can take back
+      if ((await browser.tabs.get(tabId)).url !== address) await browser.tabs.remove(tabId)
     },
   }
 }
