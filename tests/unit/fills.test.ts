@@ -69,7 +69,7 @@ test('a frame of another website never gets a login, and one of the same owner o
   await fill(7, 'all')
   visit(SHOP, far)
   expect(await kinds(7)).toEqual([])
-  expect(await fill(7, 'all', { sure: true })).toBe(false)
+  for (const given of [{ sure: true }, { sure: true, frame: far.origin }]) expect(await fill(7, 'all', given)).toBe(false)
   expect(parts.filled.map(([origin]) => origin)).toEqual(['https://login.shop.example', SHOP])
 })
 
@@ -92,6 +92,20 @@ test('a login for the page needs a yes for the form in a frame that it is not fo
   }
   visit(SHOP, seen('https://login.shop.example'))
   expect(await start({ shop: login('Shop', [SHOP]) }).fill(7, 'shop'), 'the usual rule takes all of the same owner').toBe(true)
+})
+
+test('of several frames a login takes the one that it is for, and one of the page itself needs no yes', async () => {
+  const { fill } = start({ both: login('Both', [SHOP, 'https://login.shop.example']), exact: login('Exact', [], { [`site ${SHOP}/`]: 'exact' }) })
+  const [news, right] = [seen('https://news.shop.example'), seen('https://login.shop.example')]
+  parts.kept = { rule: 'host' }
+  visit(`${SHOP}/`, news, right)
+  expect(await fill(7, 'both')).toBe(true)
+  expect(await fill(7, 'exact', { frame: right.origin }), 'and the one that somebody agreed to').toBe(true)
+  visit(`${SHOP}/`, seen(SHOP))
+  expect(await fill(7, 'exact')).toBe(true)
+  visit(`${SHOP}/other`, seen(SHOP))
+  expect(await fill(7, 'exact'), 'the page is another one').toBe(false)
+  expect(parts.filled.map(([origin]) => origin)).toEqual([right.origin, right.origin, SHOP])
 })
 
 test('a card goes into a frame of another website once somebody was in it, or agrees', async () => {
