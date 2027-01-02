@@ -6,7 +6,7 @@ import { SENT } from './sent'
 const page = 'https://vault.fkn.app/carry/'
 
 /** A browser stops a background that has not called it for half a minute, also in the middle of its work. */
-const awake = async <T>(work: () => Promise<T>) => {
+export const awake = async <T>(work: () => Promise<T>) => {
   const beat = setInterval(() => chrome.runtime.getPlatformInfo(), 15_000)
   return work().finally(() => clearInterval(beat))
 }
@@ -93,7 +93,7 @@ const silent = () => {
 }
 
 /** In Firefox only after the person agreed to it, which they can take back at any time in its list of extensions. */
-const mayLeave = async () => import.meta.env.MODE !== 'firefox' || browser.permissions.contains({ data_collection: SENT })
+export const mayLeave = async () => import.meta.env.MODE !== 'firefox' || browser.permissions.contains({ data_collection: SENT })
 
 const run: Reach = async (work) => {
   if (!(await mayLeave())) throw new Unreached('signed out')

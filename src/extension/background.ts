@@ -2,6 +2,7 @@ import { alone, store } from '../vault/disk'
 import { encode, lockKey, unlockKey } from '../vault/file'
 import { startVault, Unreached } from '../vault/vault'
 import { startBadge } from './badge'
+import { OPEN, startBitwarden } from './bitwarden'
 import { answer, type Call } from './bridge'
 import { clear, copied } from './clipboard'
 import { startFills } from './fills'
@@ -33,6 +34,7 @@ const { key, ...own } = startVault(
     write: async (kept) => {
       await store.write(kept)
       void tell()
+      bitwarden.changed(kept)
     },
   },
   alone,
@@ -40,6 +42,7 @@ const { key, ...own } = startVault(
   (work) => reach(work).finally(() => void tell()),
 )
 const vault = { ...own, ...startMade({ key, ...own }) }
+const bitwarden = startBitwarden({ key, ...own }, tell)
 
 /** The edits that are not finished have passwords in them. So they are locked with the vault, as one text, and open with it. */
 const turnDraft = async (before?: string, now?: string) => {
@@ -59,11 +62,12 @@ const keep = async () => {
   if (now === kept) return
   const before = kept
   kept = now
-  await (now ? chrome.storage.session.set({ key: now }) : chrome.storage.session.remove('key'))
+  await (now ? chrome.storage.session.set({ key: now }) : chrome.storage.session.remove(['key', ...OPEN]))
   // another vault took the place of the one that it opens
   if (before && now) await pin.set()
   await turnDraft(before, now).catch(() => {}) // nobody waits for a vault because of it
   void tell()
+  if (now) void bitwarden.meet()
 }
 const ready = (async () => {
   kept = (await chrome.storage.session.get<{ key?: string }>('key')).key
@@ -92,11 +96,18 @@ const offers = startOffers(all, fills)
 const presses = startPresses(all, fills, lock)
 const pin = startPin(all)
 
+// with all earlier values, and for no page
+const { whole: _, takeIn: __, noteBitwarden: ___, ...open } = vault
+
 /** What the extension's own pages can ask. The key is not among it. */
 const asked = {
-  ...vault,
+  ...open,
   build: (): number => import.meta.env.BUILD,
-  status: async () => ({ ...(await vault.status()), pin: await pin.length() }),
+  status: async () => ({ ...(await vault.status()), pin: await pin.length(), bitwarden: await bitwarden.status() }),
+  connectBitwarden: bitwarden.connect,
+  agreeBitwarden: bitwarden.agree,
+  meetBitwarden: bitwarden.meet,
+  dropBitwarden: bitwarden.drop,
   setPin: pin.set,
   openWithPin: pin.open,
   lock,
@@ -241,6 +252,7 @@ chrome.alarms.onAlarm.addListener(async ({ name }) => {
   await ready
   if (name === 'lock') await lock()
   else if (name === 'copied') await clear()
+  else if (name === 'bitwarden') await bitwarden.meet()
   else if (name !== 'sync') await chrome.storage.session.remove(name)
   else {
     const { shared, unsent } = await vault.status()

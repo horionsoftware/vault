@@ -1,4 +1,5 @@
 import { description, version } from '../../package.json'
+import { SERVERS } from '../bitwarden/servers'
 import { SENT } from './sent'
 
 const everywhere = ['*://*/*']
@@ -42,7 +43,11 @@ export const manifest = (browser: 'chrome' | 'firefox') => ({
   // the menu and the card in a web page. Chrome gives it another address each time, so that no website finds out who has Vault
   web_accessible_resources: [{ resources: ['inside.html'], matches: everywhere, ...(browser === 'chrome' && { use_dynamic_url: true }) }],
   content_security_policy: {
-    extension_pages: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'",
+    extension_pages: [
+      "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'",
+      // for somebody who keeps their account there in step
+      `connect-src 'self' ${SERVERS.map((server) => `https://api.${server} https://identity.${server}`).join(' ')}`,
+    ].join('; '),
   },
   // both have the browser's list of domains (publicSuffix) from these versions on
   ...(browser === 'chrome' ?

@@ -6,15 +6,22 @@ import type { Row } from '../../src/extension/menu'
 import type { Seen } from '../../src/extension/page/tab'
 import { toFields } from '../../src/vault/entry'
 import { type Reach, Unreached } from '../../src/vault/vault'
+import { bitwarden } from '../bitwarden'
 import { account, computer } from '../fakes'
 
 // What a browser test cannot do: a computer that sleeps or locks, and a quarter of an hour
 
 const fkn = { asked: 0, isReached: true }
 type Doc = Pick<Seen, 'documentId' | 'origin' | 'kinds'>
-const parts = vi.hoisted(() => ({}) as { disk: ReturnType<typeof computer>, reach: Reach, seen: Doc[], filled: unknown[], isPrivate: boolean })
+const parts = vi.hoisted(() => ({}) as { disk: ReturnType<typeof computer>, reach: Reach, seen: Doc[], filled: unknown[], isPrivate: boolean, mayLeave: boolean })
 vi.mock('../../src/vault/disk', () => ({ get store() { return parts.disk.store }, get alone() { return parts.disk.alone } }))
-vi.mock('../../src/extension/fkn', () => ({ get reach() { return parts.reach }, signIn: async () => {}, hideTab: async () => 1 }))
+vi.mock('../../src/extension/fkn', () => ({
+  get reach() { return parts.reach },
+  signIn: async () => {},
+  hideTab: async () => 1,
+  awake: (work: () => Promise<unknown>) => work(),
+  mayLeave: async () => parts.mayLeave,
+}))
 vi.mock('../../src/extension/page/tab', () => ({
   isSignIn: () => true,
   isPrivate: async () => parts.isPrivate,
@@ -94,6 +101,7 @@ beforeEach(async () => {
   parts.seen = []
   parts.filled = []
   parts.isPrivate = false
+  parts.mayLeave = true
   parts.reach = async (work) => {
     fkn.asked += 1
     if (!fkn.isReached) throw new Unreached('silent')
@@ -712,4 +720,128 @@ test('every quarter of an hour it sends what waits, and asks FKN for nothing els
   fkn.isReached = true
   await heard.alarm!({ name: 'sync' })
   expect([fkn.asked, await isUnsent()]).toEqual([2, false])
+})
+
+/** An account there, and how the vault says that it stands with it. Each look at its clock is a second later. */
+const startAccount = async () => {
+  let now = Date.now()
+  const there = await bitwarden(() => (now += 1000))
+  vi.stubGlobal('fetch', there.fetch)
+  const value = async (call: string, ...given: unknown[]) => ((await browser.ask(call, ...given)) as { value: any }).value
+  return {
+    there,
+    value,
+    stands: async () => (await value('status')).bitwarden,
+    names: async () => (await there.list()).map(({ name }) => name),
+    writes: () => there.asked.filter((asked) => !asked.startsWith('GET')),
+  }
+}
+
+test('a Bitwarden account is kept only once it opens, a person looks first, and from then on both go together', async () => {
+  const { ask, heard, alarms } = browser
+  const { there, value, stands, names, writes } = await startAccount()
+  await ask('set', 'mine', { name: 'Mine', password: 'secret' })
+  await there.add({ type: 2, name: 'Theirs' })
+  const before = parts.disk.disk.kept
+  expect(await ask('connectBitwarden', { ...there.account(), secret: 'mistyped' })).toEqual({ unreached: 'signed out' })
+  expect(await ask('connectBitwarden', { ...there.account(), password: 'mistyped' })).toEqual({ refused: 'password' })
+  expect([parts.disk.disk.kept, await stands(), Object.keys(browser.storage.session.kept)]).toEqual([before, undefined, ['key']])
+
+  expect(await ask('connectBitwarden', there.account())).toEqual({ value: undefined })
+  const none = { made: 0, changed: 0, dropped: 0 }
+  expect(await stands()).toEqual({ state: 'asks', email: 'ada@mail.example', question: { email: 'ada@mail.example', both: 0, here: { ...none, made: 1 }, there: { ...none, made: 1 } } })
+  await ask('set', 'mine', { notes: 'n' })
+  await heard.alarm!({ name: 'bitwarden' })
+  expect(writes(), 'nobody said yes').toEqual([])
+  await ask('agreeBitwarden')
+  expect(await stands()).toEqual({ state: 'done', email: 'ada@mail.example', stuck: [], at: Date.now() })
+  expect([await names(), (await value('list')).map(({ fields }: any) => fields.name).sort()]).toEqual([['Mine', 'Theirs'], ['Mine', 'Theirs']])
+
+  await ask('set', 'next', { name: 'Next' })
+  await expect.poll(names, { message: 'without a press' }).toEqual(['Mine', 'Next', 'Theirs'])
+  await there.add({ type: 2, name: 'Later' })
+  expect(Math.round((alarms.get('bitwarden')!.scheduledTime - Date.now()) / 60_000)).toBe(5)
+  await heard.alarm!({ name: 'bitwarden' })
+  expect((await value('list')).map(({ fields }: any) => fields.name).sort()).toEqual(['Later', 'Mine', 'Next', 'Theirs'])
+  expect(there.signIns, 'one that failed, one that was let in with another password, and one that lasts').toBe(3)
+
+  expect(await ask('dropBitwarden')).toEqual({ value: undefined })
+  await ask('set', 'mine', { name: 'Only here' })
+  await heard.alarm!({ name: 'bitwarden' })
+  expect([await stands(), Object.keys(browser.storage.session.kept), await names()]).toEqual([undefined, ['key'], ['Later', 'Mine', 'Next', 'Theirs']])
+  expect(JSON.stringify(await value('list'))).not.toContain(there.secret)
+}, 15_000)
+
+test('what opens the Bitwarden account goes when the vault locks, also in the middle of it', async () => {
+  const { ask, heard, storage } = browser
+  const { there, stands, names } = await startAccount()
+  await ask('connectBitwarden', there.account())
+  await ask('agreeBitwarden')
+  expect(Object.keys(storage.session.kept).sort()).toEqual(['bitwarden', 'bitwarden last', 'key'])
+  await ask('lock')
+  expect([storage.session.kept, await stands()]).toEqual([{}, undefined])
+  const before = there.asked.length
+  await heard.alarm!({ name: 'bitwarden' })
+  expect(there.asked.length, 'nobody asks while it is locked').toBe(before)
+
+  let locked: Promise<unknown> | undefined
+  there.trouble = () => void (locked ??= ask('lock'))
+  await ask('unlock', 'correct horse battery staple')
+  await expect.poll(() => locked).toBeDefined()
+  await locked
+  await new Promise((done) => setTimeout(done, 200))
+  expect(storage.session.kept).toEqual({})
+  there.trouble = undefined
+  await ask('unlock', 'correct horse battery staple')
+  await ask('set', 'one', { name: 'One' })
+  await expect.poll(names).toEqual(['One'])
+})
+
+test('nothing goes to Bitwarden that Firefox was told to keep in', async () => {
+  const { ask } = browser
+  const { there, stands, names } = await startAccount()
+  await ask('connectBitwarden', there.account())
+  await ask('agreeBitwarden')
+  parts.mayLeave = false
+  const before = there.asked.length
+  await ask('set', 'one', { name: 'One' })
+  await expect.poll(stands).toEqual({ state: 'kept in', email: 'ada@mail.example' })
+  expect(there.asked.length).toBe(before)
+  parts.mayLeave = true
+  await ask('meetBitwarden')
+  expect(await names()).toEqual(['One'])
+})
+
+test('another Bitwarden account begins anew, and a new key for the same one does not', async () => {
+  const { ask } = browser
+  const first = await startAccount()
+  await ask('set', 'one', { name: 'One' })
+  await ask('connectBitwarden', first.there.account())
+  await ask('agreeBitwarden')
+  first.there.secret = 'a new one'
+  first.there.tokens.clear()
+  await ask('meetBitwarden')
+  expect(await first.stands()).toEqual({ state: 'signed out', email: 'ada@mail.example' })
+  expect(await ask('connectBitwarden', { secret: 'mistyped' })).toEqual({ unreached: 'signed out' })
+  await ask('connectBitwarden', { secret: 'a new one' })
+  expect(await first.stands()).toMatchObject({ state: 'done' })
+  await first.there.changePassword('another main password')
+  await ask('meetBitwarden')
+  expect(await first.stands()).toEqual({ state: 'password', email: 'ada@mail.example' })
+  await ask('connectBitwarden', { password: 'another main password' })
+  await ask('set', 'one', { notes: 'n' })
+  await expect.poll(async () => (await first.there.list()).map(({ name, notes }) => [name, notes])).toEqual([['One', 'n']])
+
+  const second = await startAccount()
+  await second.there.add({ type: 2, name: 'Two' })
+  await ask('connectBitwarden', second.there.account())
+  expect(await second.stands()).toMatchObject({ state: 'asks', question: { both: 0, here: { made: 1 }, there: { made: 1 } } })
+  expect(second.writes()).toEqual([])
+  await ask('agreeBitwarden')
+  expect(await second.names()).toEqual(['One', 'Two'])
+  expect(await first.names(), 'the first one is left as it was').toEqual(['One'])
+})
+
+test('no page of the extension gets the account, nor all that the vault ever had', async () => {
+  for (const call of ['whole', 'takeIn', 'noteBitwarden', 'key']) expect(await browser.ask(call), call).not.toHaveProperty('value')
 })
