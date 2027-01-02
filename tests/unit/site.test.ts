@@ -51,6 +51,7 @@ test('a rule says where an address counts', () => {
     ['pattern', '^https://[a-z]+\\.shop\\.example/', 'https://shop.example/', 'other'],
     ['pattern', 'https://(', 'https://shop.example/(', 'other'],
     ['never', 'https://shop.example', 'https://shop.example', 'other'],
+    ['one of a later version' as Rule, 'https://shop.example', 'https://shop.example', 'other'],
   ] as const) expect(groupOf(at(site, rule), page(href)), `${rule}: ${site} on ${href}`).toBe(group)
   const both = [...at('https://shop.example', 'never'), ...at('https://www.shop.example')]
   expect(groupOf(both, page('https://shop.example')), 'the others count all the same').toBe('near')
