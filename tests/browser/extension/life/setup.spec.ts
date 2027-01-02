@@ -20,7 +20,7 @@ inBoth((rig, name) => {
     await own.type('Main password', PASSWORD)
     await own.type('Again', PASSWORD)
     await own.press('Create')
-    await expect.poll(() => steps(rig())).toEqual(['Vault', turnOff, ...(name === 'chrome' ? ['Pin Vault', key] : [box]), 'Import', 'Sync', 'Done'])
+    await expect.poll(() => steps(rig())).toEqual(['Vault', turnOff, ...(name === 'chrome' ? ['Pin Vault', key] : [box]), 'Import from Bitwarden or a browser', 'Sync', 'Done'])
     // Chrome gives the body of an extension's page three quarters of the size
     expect(await inside(`parseFloat(getComputedStyle(document.querySelector('.app')).fontSize)`)).toBeGreaterThanOrEqual(14)
     const saves = 'chrome.privacy.services.passwordSavingEnabled.get({}).then(({ value }) => value)'

@@ -197,7 +197,7 @@ export const List = ({ isAlone, isAway }: { isAlone: boolean, isAway: boolean })
           <div class="stack none">
             <p>Your vault is empty</p>
             <button type="button" onClick={() => void add('login')}>New login</button>
-            <button type="button" class="quiet" onClick={() => go('import')}>Import</button>
+            <button type="button" class="quiet" onClick={() => go('import')}>Import from Bitwarden or a browser</button>
           </div>
         )}
         {all.length > 0 && !found.length && <p class="none">Nothing found</p>}

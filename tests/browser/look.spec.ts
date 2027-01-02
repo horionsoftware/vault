@@ -123,7 +123,7 @@ walk('the first visit', ['phone', 'wide'], async (page, look) => {
   await look('sync-first')
   await press(page, 'Not now')
   await look('list-empty')
-  await press(page, 'Import')
+  await press(page, 'Import from Bitwarden or a browser')
   await look('import')
   await page.locator('input[type=file]').setInputFiles({ name: 'nothing.txt', mimeType: 'text/plain', buffer: Buffer.from('nothing that anybody exports') })
   await expect(page.getByRole('alert')).toHaveText('Not a file that Vault can read')

@@ -413,7 +413,7 @@ export const Ready = () => {
           {steps.map(({ name, start }) => (
             <li key={name}>{start ? <button type="button" onClick={() => void run(start)}><b>{name}</b><ChevronRight aria-hidden /></button> : <div><b>{name}</b></div>}</li>
           ))}
-          <Go to="import">Import</Go>
+          <Go to="import">Import from Bitwarden or a browser</Go>
           {!status.shared && <Go to="sync">Sync</Go>}
         </ul>
         <Refusal>{said}</Refusal>

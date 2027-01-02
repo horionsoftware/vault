@@ -82,7 +82,7 @@ test('what goes in comes out, and what is no export is refused', async ({ page }
     // another program may have any text there
     { id: 'c5/f2 "ü"', type: 2, name: 'Wi-Fi', notes: 'attic', secureNote: { type: 0 } },
   ] }
-  await press(page, 'Import')
+  await press(page, 'Import from Bitwarden or a browser')
   await expect(page.locator('.screen').last().getByRole('paragraph')).toHaveText([
     'From Bitwarden: Settings > Vault options > Export, as .json. With or without a password.',
     'From a browser or another password manager: its export as .csv.',
@@ -184,7 +184,7 @@ test('everything in a file of Bitwarden shows in its place, and goes back out', 
     item(6, 1, 'Bank', { reprompt: 1, login: { username: null, password: 'wide-Harbor-41!', totp: null, uris: [], fido2Credentials: [] } }),
   ] }
   await begin(page)
-  await press(page, 'Import')
+  await press(page, 'Import from Bitwarden or a browser')
   await give(page, 'bitwarden.json', JSON.stringify(file))
   await expect(page.getByText('6 items')).toBeVisible()
   await press(page, 'Import')
@@ -319,7 +319,7 @@ test('a browser writes nothing of an open vault to its disk but the locked file'
   })
   const page = await context.newPage()
   await begin(page)
-  await press(page, 'Import')
+  await press(page, 'Import from Bitwarden or a browser')
   await give(page, 'logins.csv', 'url,username,password,folder\nhttps://clinic.example,ada@mail.example,wide-Harbor-41!,Fern-and-moss-77')
   await press(page, 'Import')
   await press(page, 'Done')

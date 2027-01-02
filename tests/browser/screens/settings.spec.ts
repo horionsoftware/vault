@@ -359,7 +359,7 @@ test('an export asks for the main password, and an import on another device brin
   const elsewhere = await browser.newContext({ baseURL: 'http://localhost:4570', viewport: { width: 390, height: 844 } })
   const fresh = await elsewhere.newPage()
   await stand(fresh, '/?tab', {})
-  await press(fresh, 'Import')
+  await press(fresh, 'Import from Bitwarden or a browser')
   await fresh.locator('input[type=file]').setInputFiles({ name: 'vault.json', mimeType: 'application/json', buffer: await readFile(await download.path()) })
   await expect(fresh.getByText('17 items')).toBeVisible()
   await press(fresh, 'Import')
