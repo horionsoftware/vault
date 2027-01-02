@@ -210,6 +210,34 @@ test('a file of a family has shared folders, and one made by hand can lack ids a
   expect((await logins(JSON.stringify({ items: bare }))).map(({ name }) => name)).toEqual(['shöp.example:8443', 'me'])
 })
 
+test('what another program wrote in its own way comes in as Bitwarden has it', async () => {
+  const day = '2026-12-01T10:00:00'
+  const odd = item(1, {
+    name: 5, notes: 2026, archivedDate: 'some day',
+    fields: [{ name: 'PIN', value: 1234, type: 1, linkedId: null }, { name: 'Yes', value: true, type: 2, linkedId: null }],
+    passwordHistory: [{ password: 'a', lastUsedDate: null }, { password: null, lastUsedDate: `${day}Z` }, { password: 'b', lastUsedDate: day }, { password: 'c', lastUsedDate: `${day}.1234567Z` }, { password: 'd', lastUsedDate: `${day}+00:00` }],
+    login: { username: 7, password: 123456, totp: null, uris: [], autofillOnPageLoad: 'true', passwordRevisionDate: day, fido2Credentials: [{ ...PASSKEY, counter: 0, discoverable: true, creationDate: day }] },
+  })
+  const right = new Date(day).toISOString()
+  expect((await found(JSON.stringify({ items: [odd] })))[odd.id]).toEqual({
+    type: 'login', name: '5', username: '7', password: '123456', notes: '2026',
+    'line 00 PIN': { name: 'PIN', value: '1234', hidden: true }, 'line 00 Yes': { name: 'Yes', value: 'true', hidden: false, type: 'checkbox' },
+    [`passkey ${PASSKEY.credentialId}`]: { ...PASSKEY, counter: '0', discoverable: 'true', creationDate: right },
+    bitwarden: {
+      passwordHistory: [{ password: 'b', lastUsedDate: right }, { password: 'c', lastUsedDate: `${day}.1234567Z` }, { password: 'd', lastUsedDate: `${day}+00:00` }],
+      login: { autofillOnPageLoad: true, passwordRevisionDate: right },
+    },
+  })
+})
+
+test('an id of another program stands for nothing here, and one of ours comes back as it was', async () => {
+  const ids = ['bitwarden', 'folders', '1', newId(), crypto.randomUUID()]
+  const all = await found(JSON.stringify({ items: ids.map((id, at) => ({ ...item(at, { type: 2, notes: id }), id })) }))
+  expect(Object.keys(all).filter((id) => !/^[\da-f-]{16,36}$/.test(id))).toEqual([])
+  expect(Object.values(all).map(({ notes }) => notes)).toEqual(ids)
+  expect(Object.entries(all).slice(3).map(([id]) => id)).toEqual(ids.slice(3))
+})
+
 test('a file that Vault cannot take says what it is', async () => {
   const own = new Uint8Array(await readFile(new URL('../../docs/example.vault', import.meta.url)))
   expect(await readExport(own)).toBe('backup')

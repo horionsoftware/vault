@@ -114,6 +114,22 @@ export const fromItem = (item: Item, groups: Map<string | undefined, string>): F
   }
 }
 
+const TEXTS = ['name', 'notes', 'username', 'password', 'totp', 'uri', 'value', 'counter', 'discoverable']
+const DATES = ['creationDate', 'lastUsedDate', 'passwordRevisionDate', 'archivedDate']
+/** Other programs write this form as well, some with a number for a text, or a date that only they read. Bitwarden's own open no item with one of those. */
+const cleaned = (item: Item): Item =>
+  JSON.parse(JSON.stringify(item), (name, value) => {
+    if (value === null) return value
+    if (TEXTS.includes(name)) return String(value)
+    if (name === 'autofillOnPageLoad') return String(value) === 'true'
+    if (name === 'passwordHistory') return value.filter((one: { password?: string, lastUsedDate?: string }) => one.password && one.lastUsedDate)
+    if (!DATES.includes(name) || /T.+(Z|[+-]\d\d:\d\d)$/.test(value)) return value
+    return Number.isNaN(Date.parse(value)) ? undefined : new Date(value).toISOString()
+  })
+
+/** How the ids look that Bitwarden and Vault make. Any other one could be a name that stands for something else here, or only count the items. */
+const ID = /^[\da-f-]{16,36}$/
+
 /** `account` is a file that only opens in the Bitwarden account it comes from. */
 export const fromBitwarden = async (file: Plain | Locked, password: string) => {
   const { encrypted, folders, collections, items } = file.passwordProtected ? await unlock(file, password) : file
@@ -121,7 +137,7 @@ export const fromBitwarden = async (file: Plain | Locked, password: string) => {
   // Enpass and Psono have a list of this name too, and no number there
   if (!items.every(({ type }) => typeof type === 'number')) throw new Refused('damaged')
   const groups = new Map([...(folders ?? []), ...(collections ?? [])].map(({ id, name }) => [id as string | undefined, name]))
-  return [...items.map((item) => ({ id: item.id, fields: fromItem(item, groups) })), ...(groups.size ? [toFolders([...groups.values()])] : [])]
+  return [...items.map((item) => ({ id: ID.test(item.id ?? '') ? item.id : undefined, fields: fromItem(cleaned(item), groups) })), ...(groups.size ? [toFolders([...groups.values()])] : [])]
 }
 
 export const toField = ({ name, value, hidden, type }: Omit<Line, 'id'>, kind: string): Field => {
