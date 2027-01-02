@@ -139,8 +139,9 @@ export const bitwarden = async (clock: () => number) => {
     return keep(id!, { ...body, type: item.type }, item)
   }
 
-  const fetch = async (url: string, { method = 'GET', body, headers }: { method?: string, body?: unknown, headers: Record<string, string> }) => {
+  const fetch = async (url: string, { method = 'GET', body, headers, credentials }: { method?: string, body?: unknown, headers: Record<string, string>, credentials?: string }) => {
     const { hostname, pathname, search } = new URL(url)
+    if (credentials !== 'omit') return say(400, { error: 'the cookies of the person came along' })
     if (!headers['bitwarden-client-version']) return say(400, { error: 'version_header_missing' })
     if (hostname === 'identity.bitwarden.com') {
       const form = Object.fromEntries(body as URLSearchParams)
@@ -240,6 +241,10 @@ export const bitwarden = async (clock: () => number) => {
     erase: (...ids: string[]) => {
       for (const id of ids) there.items.delete(id)
       touch()
+    },
+    /** After 30 days the server empties the trash by itself, and the number of the account says nothing of it. */
+    emptyTrash: () => {
+      for (const [id, { deletedDate }] of there.items) if (deletedDate) there.items.delete(id)
     },
     changePassword: async (password: string) => {
       there.locked = await lockWith(password)

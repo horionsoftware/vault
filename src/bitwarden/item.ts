@@ -82,8 +82,8 @@ const bare = (passkey: Passkey): Passkey => {
 /** An item there, for a comparison. Without fields when it belongs to others, or does not open. `folders` has the names by their ids. */
 export const read = async (raw: Raw, account: Key, folders: Map<string | undefined, string>): Promise<There> => {
   const one = { id: raw.id, at: Date.parse(raw.revisionDate) }
-  // the newest accounts have an item as one locked piece, and nothing in the places where its texts were
-  if (raw.organizationId || typeof raw.name !== 'string') return one
+  // the newest accounts have an item as one locked piece, and nothing in the places where its texts were. And of a shared one sometimes only a part comes
+  if (raw.organizationId || raw.partialData || typeof raw.name !== 'string') return one
   try {
     const fields = fromItem(await open(parts(raw), await keyFor(raw, account)), folders)
     const passkeys = Object.entries(fields).filter(([name]) => name.startsWith('passkey '))

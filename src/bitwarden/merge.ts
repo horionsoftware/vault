@@ -35,6 +35,7 @@ export const asThere = (fields: Fields): Fields => {
 /** A passkey never changes: only its count does, which each side keeps in its own way. */
 const isSame = (name: string, one: unknown, other: unknown) => (name.startsWith('passkey ') ? !one === !other : equal(one, other))
 const namesOf = (...all: Fields[]) => [...new Set(all.flatMap(Object.keys))].filter((name) => name !== 'bitwarden')
+const isLike = (one: Fields, other: Fields) => namesOf(one, other).every((name) => isSame(name, one[name], other[name]))
 
 /**
  * Brings the two sides of one item together. What is new there comes among the writes here: above them where nothing changed here since, and else by its
@@ -96,8 +97,8 @@ export const planFor = (items: Items, there: There[], by: string, before: Record
         plan.make.push(id)
         plan.drop.push({ id, there: partner.id })
       } else if (Object.keys(send).length) plan.change.push({ id, there: partner.id, send })
-      plan.seen[id] = { ours: now, theirs: partner.fields!, ...(seen?.stuck && equal([now, partner.fields], [seen.ours, seen.theirs]) && { stuck: seen.stuck }) }
-    } else if (seen?.theirs) {
+      plan.seen[id] = { ours: now, theirs: partner.fields!, ...(seen?.stuck && isLike(now, seen.ours) && isLike(partner.fields!, seen.theirs!) && { stuck: seen.stuck }) }
+    } else if (seen?.theirs && isLike(asThere(fields), seen.ours)) {
       // somebody deleted it there for good, and here it can still be brought back
       if (!fields.deleted) remove(id, item)
     } else if (!fields.deleted) {
@@ -107,7 +108,7 @@ export const planFor = (items: Items, there: There[], by: string, before: Record
         plan.pairs[id] = same.id
         plan.seen[id] = { ours, theirs: same.fields! }
         loose.delete(same)
-      } else if (seen && equal(ours, seen.ours)) plan.seen[id] = seen
+      } else if (seen && isLike(ours, seen.ours)) plan.seen[id] = seen
       else plan.make.push(id)
     }
   }
