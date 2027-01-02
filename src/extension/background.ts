@@ -108,7 +108,7 @@ const asked = {
     await settings.write({ never: [], blocked: [] })
     return isSignedIn
   },
-  beside: fills.beside,
+  kinds: fills.kinds,
   fill: async (...[tabId, id, given]: Parameters<typeof fills.fill>) => (await passkeys.give(tabId, id)) || fills.fill(tabId, id, given),
   copied,
   /** The person did something, so the time until the vault locks begins again. An item with this `id` counts as used last. */
@@ -233,7 +233,8 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 })
 chrome.storage.local.onChanged.addListener((change) => {
   if ('rightClick' in change) void showEntries()
-  void ready.then(count)
+  // it reads the whole vault, which nobody needs because of a section that somebody closes
+  if (['count', 'rule', 'blocked'].some((name) => name in change)) void ready.then(count)
 })
 
 chrome.alarms.onAlarm.addListener(async ({ name }) => {

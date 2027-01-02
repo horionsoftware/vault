@@ -601,6 +601,16 @@ test('it locks with the computer when somebody wants that, and never by the cloc
   expect(await isOpen()).toBe(false)
 })
 
+test('the logins for the number on the button are counted again only for a choice that can change it', async () => {
+  const count = vi.spyOn(chrome.action, 'setIcon')
+  for (const [name, times] of [['closed', 0], ['theme', 0], ['count', 1], ['rule', 1], ['blocked', 1]] as const) {
+    count.mockClear()
+    browser.heard.choice!({ [name]: {} })
+    await new Promise((done) => setTimeout(done, 5))
+    expect(count, name).toHaveBeenCalledTimes(times)
+  }
+})
+
 test('the menu of a right click names nothing of the vault', async () => {
   const { heard, did, storage, ask } = browser
   await ask('set', 'one', LOGIN)

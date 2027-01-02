@@ -15,7 +15,7 @@ export const Long = ({ items, chosen, children }: { items: Item[], chosen?: Item
   const list = useRef<HTMLUListElement>(null)
   const [last, setLast] = useState('')
   const [from, setFrom] = useState(0)
-  const [to, setTo] = useState(5 * SOME)
+  const [to, setTo] = useState(0)
   const look = () => {
     if (!list.current) return
     const own = list.current.getBoundingClientRect()

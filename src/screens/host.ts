@@ -78,8 +78,8 @@ export type Given = { sure?: boolean, frame?: string, before?: string }
 
 /** The web page beside the popup. */
 export type Page = Place & {
-  /** What the fields there are for. Empty when it shows none. */
-  kinds: string[]
+  /** What the fields are for that show there now. */
+  kinds: () => Promise<string[]>
   /**
    * Fills it and closes the popup. Answers `false` when nothing was filled, since the page is gone or has no field for it, and the site of a frame that
    * the person has to agree to first.

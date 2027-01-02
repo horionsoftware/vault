@@ -31,7 +31,7 @@ const popOut = async () => {
   close()
 }
 
-render(<App host={{ ...host, vault: vaultFor(tab?.incognito), openTab, popOut: asked === '' ? popOut : undefined, left: was, leave, page: await beside(tab, !!stays) }} />, document.getElementById('app')!)
+render(<App host={{ ...host, vault: vaultFor(tab?.incognito), openTab, popOut: asked === '' ? popOut : undefined, left: was, leave, page: beside(tab, !!stays) }} />, document.getElementById('app')!)
 
 // Firefox does not always hand the keyboard to a popup that was opened by a script. Asked again it does: 18 times of 18, against 10
 if (import.meta.env.MODE === 'firefox') {

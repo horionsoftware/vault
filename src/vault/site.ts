@@ -29,14 +29,14 @@ export const groupOf = (sites: Site[], { href, isNear }: Place, usual: Rule = 'd
     const isHere = saved?.origin === page.origin || (saved?.protocol === 'http:' && page.protocol === 'https:' && saved.host === page.host)
     // `saved.href` ends the host with a slash, so that `https://shop.example` is no beginning of `https://shop.example.net`
     const holds = {
-      domain: isHere,
-      host: isHere,
-      start: !!saved && page.href.startsWith(saved.href),
-      exact: saved?.href === page.href,
-      pattern: inPattern(address, page.href),
-      never: false,
+      domain: () => isHere,
+      host: () => isHere,
+      start: () => !!saved && page.href.startsWith(saved.href),
+      exact: () => saved?.href === page.href,
+      pattern: () => inPattern(address, page.href),
+      never: () => false,
     }[rule]
-    return holds ? 'here' : rule === 'domain' && page.protocol === 'https:' && isNear(address) ? 'near' : 'other'
+    return holds() ? 'here' : rule === 'domain' && page.protocol === 'https:' && isNear(address) ? 'near' : 'other'
   })
   return groups.includes('here') ? 'here' : groups.includes('near') ? 'near' : 'other'
 }

@@ -16,9 +16,9 @@ const domainOf = (address: string) => {
   } catch {} // it refuses names that `URL` takes, such as `*.shop.example`
 }
 
-/** Whether two addresses have the same registrable domain, by the browser's own list. */
-export const isNear = (one: string, other: string) => {
-  const domain = domainOf(one)
-  return domain !== undefined && domain === domainOf(other)
+export const placeOf = (href: string): Place => {
+  const domain = domainOf(href)
+  return { href, isNear: (address) => domain !== undefined && domain === domainOf(address) }
 }
-export const placeOf = (href: string): Place => ({ href, isNear: (address) => isNear(address, href) })
+/** Whether two addresses have the same registrable domain, by the browser's own list. */
+export const isNear = (one: string, other: string) => placeOf(one).isNear(other)

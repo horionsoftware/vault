@@ -36,11 +36,10 @@ export const startFills = (vault: Pick<Vault, 'key' | 'list' | 'use'>) => {
     return true
   }
 
-  /** The web page in a tab, with the one document of it that a login goes into: the page itself before a frame, and only a frame of its own site. */
-  const beside = async (tabId: number) => {
+  /** What a tab asks for in the one document that a login goes into: the page itself before a frame, and only a frame of its own site. */
+  const kinds = async (tabId: number): Promise<string[]> => {
     const { url } = await chrome.tabs.get(tabId)
-    const { href = url!, kinds = [] } = (await look(tabId)).find(isOf(new URL(url!).origin)) ?? {}
-    return { href, kinds }
+    return (await look(tabId)).find(isOf(new URL(url!).origin))?.kinds ?? []
   }
 
   /** Fills an item into a tab, as `Page.fill` of the screens says. */
@@ -72,6 +71,6 @@ export const startFills = (vault: Pick<Vault, 'key' | 'list' | 'use'>) => {
     return (await items()).find(({ id }) => id === ids[at])
   }
 
-  return { items, fitting, into, beside, fill, next }
+  return { items, fitting, into, kinds, fill, next }
 }
 export type Fills = ReturnType<typeof startFills>

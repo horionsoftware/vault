@@ -21,6 +21,8 @@ const standIn = {
   tell: () => {},
   /** Every call that leaves the screens. */
   calls: [] as unknown[][],
+  /** How many icons of websites were drawn, and with them their rows. */
+  drawn: 0,
   /** Whether the page takes what is filled in, or the site of a frame that the person has to agree to first. */
   fills: true as boolean | string,
   /** A picture of the page as a data address, or nothing when the browser gives none. */

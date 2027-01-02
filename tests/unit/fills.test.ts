@@ -60,15 +60,15 @@ test('a login goes only where it was saved for, or where the person says so', as
 })
 
 test('a frame of another website never gets a login, and one of the same owner only when the page has no form', async () => {
-  const { fill, beside } = start({ all: login('All', [SHOP, 'https://login.shop.example', 'https://bank.example']) })
+  const { fill, kinds } = start({ all: login('All', [SHOP, 'https://login.shop.example', 'https://bank.example']) })
   const [near, far] = [seen('https://login.shop.example'), seen('https://bank.example', ['username', 'password'], true)]
   visit(SHOP, far, near)
-  expect(await beside(7)).toEqual({ href: 'https://login.shop.example/login', kinds: ['username', 'password'] })
+  expect(await kinds(7)).toEqual(['username', 'password'])
   await fill(7, 'all')
   visit(SHOP, seen(SHOP), far, near)
   await fill(7, 'all')
   visit(SHOP, far)
-  expect(await beside(7)).toEqual({ href: SHOP, kinds: [] })
+  expect(await kinds(7)).toEqual([])
   expect(await fill(7, 'all', { sure: true })).toBe(false)
   expect(parts.filled.map(([origin]) => origin)).toEqual(['https://login.shop.example', SHOP])
 })

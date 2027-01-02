@@ -4,6 +4,7 @@ import { FolderClosed, type LucideIcon, RefreshCw, Settings as Wheel, Star, Tras
 import { type ComponentChild, Fragment, type FunctionComponent } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 
+import { equal } from '../vault/items'
 import { type Item, nested, suggested } from '../vault/shown'
 import { Edit } from './edit'
 import { useConfirm, useFill } from './fill'
@@ -121,8 +122,9 @@ export const App = ({ host }: { host: Host }) => {
       setFilter({})
       host.leave?.({ query: undefined, folder: undefined, type: undefined })
     }
-    setSettings(chosen)
-    setSeen(next)
+    // what is the same as before stays the same object, and nothing is drawn for it
+    setSettings((before) => (equal(before, chosen) ? before : chosen))
+    setSeen((before) => (equal(before, next) ? before : next))
   }
   const go = (to: string, replace = false) => {
     if (host.openTab && IN_TAB.includes(to.split('/')[0]!)) void host.openTab(`#${to}`)

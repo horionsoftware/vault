@@ -33,7 +33,7 @@ const origin = asked.get('page') ?? 'https://shop.example'
 const owner = (address: string) => new URL(address).host.split('.').slice(-2).join('.')
 const page: Page = {
   href: new URL(origin).href,
-  kinds: (asked.get('kinds') ?? 'username password').split(' ').filter(Boolean),
+  kinds: async () => (asked.get('kinds') ?? 'username password').split(' '),
   isNear: (address) => owner(address) === owner(origin),
   fill: async (id, given) => {
     const answer = given?.frame === standIn.fills || standIn.fills
@@ -52,8 +52,10 @@ const was: Left = asked.has('popup') ? await left.read() : {}
 if (was.place) move(was.place, true)
 
 /** In place of the icon that Chrome has of a website. */
-const iconOf = (address: string) =>
-  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#2a5cab" d="M0 0h16v16H0z"/><text x="8" y="12" font-size="11" text-anchor="middle" fill="#fff">${new URL(address).host[0]}</text></svg>`)}`
+const iconOf = (address: string) => {
+  standIn.drawn += 1
+  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#2a5cab" d="M0 0h16v16H0z"/><text x="8" y="12" font-size="11" text-anchor="middle" fill="#fff">${new URL(address).host[0]}</text></svg>`)}`
+}
 
 /** The first of the steps is among the settings, too. */
 const SAVING = standIn.steps[0]!

@@ -336,6 +336,20 @@ test('the rows that show are there, whatever became larger or smaller, and howev
   await expect.poll(missing, 'the window is higher').toBe(0)
 })
 
+test('the list is drawn again for what is new, and not for a look that finds nothing', async ({ page }) => {
+  await stand(page, '/?tab', LOGINS)
+  await expect(names(page)).not.toHaveCount(0)
+  const drawnBy = (change: object) => page.evaluate(async (change) => {
+    await standIn.vault.add(change as Parameters<typeof standIn.vault.add>[0])
+    standIn.drawn = 0
+    standIn.tell()
+    await new Promise((done) => setTimeout(done, 300))
+    return standIn.drawn
+  }, change)
+  expect(await drawnBy({})).toBe(0)
+  expect(await drawnBy(many(1))).toBeGreaterThan(0)
+})
+
 test('arrows that come faster than the screen shows them go one row each', async ({ page }) => {
   await stand(page, '/?tab', many(200))
   await page.setViewportSize(PHONE)
