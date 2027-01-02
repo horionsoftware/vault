@@ -761,8 +761,11 @@ test('a Bitwarden account is kept only once it opens, a person looks first, and 
   await expect.poll(names, { message: 'without a press' }).toEqual(['Mine', 'Next', 'Theirs'])
   await there.add({ type: 2, name: 'Later' })
   expect(Math.round((alarms.get('bitwarden')!.scheduledTime - Date.now()) / 60_000)).toBe(5)
+  const first = there.asked.length
   await heard.alarm!({ name: 'bitwarden' })
   expect((await value('list')).map(({ fields }: any) => fields.name).sort()).toEqual(['Later', 'Mine', 'Next', 'Theirs'])
+  await new Promise((done) => setTimeout(done, 100))
+  expect(there.asked.slice(first), 'what came in is no reason to go there again').toEqual(['GET /accounts/revision-date', 'GET /sync'])
   expect(there.signIns, 'one that failed, one that was let in with another password, and one that lasts').toBe(3)
 
   expect(await ask('dropBitwarden')).toEqual({ value: undefined })

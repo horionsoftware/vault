@@ -47,7 +47,8 @@ const countOf = (items: Items, { writes, change, make, drop }: Plan): Pick<Quest
 
 /**
  * Brings the vault and a Bitwarden account together, once. First comes in what is new there, also what ours takes the place of: so that is kept here among
- * the earlier values. `isAgreed` is the word of a person for all that is to be done now. `hear` asks FKN for what the person's other devices did.
+ * the earlier values. `isAgreed` is the word of a person for all that is to be done now. `hear` asks FKN for what the person's other devices did, and
+ * answers nothing when there is no such thing.
  */
 export const meetOnce = async (
   device: Pick<Device, 'whole' | 'takeIn' | 'noteBitwarden'>,
@@ -68,10 +69,7 @@ export const meetOnce = async (
   const plan = planFor(items, there.items, by, noted?.items)
   const counts = countOf(items, plan)
   // an item that is only on one side can be one that another device has just taken to the other
-  if (hear && account.since && counts.here.made + counts.there.made) {
-    await hear().catch(() => {})
-    return meetOnce(device, sessionFor, { isAgreed })
-  }
+  if (hear && account.since && counts.here.made + counts.there.made && (await hear().catch(() => false))) return meetOnce(device, sessionFor, { isAgreed })
   const isMuch = Object.values(counts).some(({ changed, dropped }) => changed + dropped > Math.max(MANY, there.items.length / 10))
   if (!isAgreed && (!account.since || isMuch)) {
     return { state: 'asks', question: { email: there.email, both: Object.keys(plan.seen).length - counts.here.made, ...counts } }
