@@ -29,6 +29,8 @@ const open = (value: any, name = ''): string[] =>
 export const PASSWORD = 'seven small lamps in the attic'
 const SALT = 'ada@mail.example'
 
+const never = new Promise<Response>(() => {})
+
 /** One account, and the programs of Bitwarden that its person has. `clock` is that of the server. */
 export const bitwarden = async (clock: () => number) => {
   const secret = random(64)
@@ -47,8 +49,11 @@ export const bitwarden = async (clock: () => number) => {
     asked: [] as string[],
     signIns: 0,
     tokens: new Set<string>(),
-    /** What happens to the request of that number: it never gets there, or its answer never comes back, or another answer does. */
-    trouble: undefined as undefined | ((asked: string, number: number) => 'away' | 'lost' | Response | undefined),
+    /**
+     * What happens to the request of that number: it never gets there, or its answer never comes back, or another answer does. Or the browser stops whoever
+     * asked, before it gets there or after.
+     */
+    trouble: undefined as undefined | ((asked: string, number: number) => 'away' | 'lost' | 'stopped' | 'stopped late' | Response | undefined),
     sent: [] as any[],
   }
   there.client = `user.${there.user}`
@@ -151,12 +156,13 @@ export const bitwarden = async (clock: () => number) => {
     there.asked.push(asked)
     if (trouble instanceof Response) return trouble
     if (trouble === 'away') throw new TypeError('Failed to fetch')
+    if (trouble === 'stopped') return never
     if (!there.tokens.has(headers.authorization!.slice('Bearer '.length))) return say(401)
     const given = body ? JSON.parse(String(body)) : undefined
     if (given) there.sent.push(given)
     const came = answer(method, pathname + search, given)
     if (trouble === 'lost') throw new TypeError('Failed to fetch')
-    return came
+    return trouble === 'stopped late' ? never : came
   }
 
   // what a person does in Bitwarden's own programs

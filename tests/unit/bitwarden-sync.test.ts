@@ -43,7 +43,10 @@ const begin = async (logins: Record<string, Fields> = {}) => {
   return device
 }
 const shows = async (device: Device, isDeleted = false) => {
-  const all = (await device.list()).filter(({ deleted }) => deleted === isDeleted).map(({ id, fields: { bitwarden: _, ...fields } }) => [id, fields] as const)
+  const all = (await device.list()).filter(({ deleted }) => deleted === isDeleted).map(({ id, fields }) => {
+    const { bitwarden: _, ...others } = fields
+    return [id, others]
+  })
   return Object.fromEntries(all) as Record<string, any>
 }
 /** A vault and an account that are in step. */
@@ -91,7 +94,10 @@ test('a change here gets there, with nothing else touched, and the other way rou
   await meet()
   const [item] = await there.list()
   expect(item).toMatchObject({ login: { password: 'second', autofillOnPageLoad: true }, passwordHistory: [{ password: 'first' }] })
-  const rest = ({ revisionDate: _, passwordHistory: __, login: { password: ___, passwordRevisionDate: ____, fido2Credentials: _____, ...login }, ...others }: Record<string, any>) => ({ ...others, login })
+  const rest = (raw: Record<string, any>) => {
+    const { revisionDate: _, passwordHistory: __, login: { password: ___, passwordRevisionDate: ____, fido2Credentials: _____, ...login }, ...others } = raw
+    return { ...others, login }
+  }
   expect(rest(there.items.get(id)!), 'the very same locked texts').toEqual(rest(before))
 
   await there.edit(id, ({ login }) => ({ login: { ...login, password: 'third' }, favorite: true }))
@@ -350,9 +356,61 @@ test('the main password stays here, one sign-in lasts an hour, and each refusal 
   await expect(meet()).rejects.toMatchObject({ why: 'signed out' })
 })
 
+test('what another device has just taken there is no new item, once FKN was heard', async () => {
+  const fkn = account()
+  const { there, device, meet } = await pair({ a: { name: 'A' } })
+  await device.sync(fkn.fkn, null)
+  const window = computer().window()
+  await window.unlockFrom(fkn.fkn, MAIN)
+  let heard = 0
+  const other = connect(there, window, async () => void (heard += 1, await window.sync(fkn.fkn)))
+  await other.meet()
+  expect(heard, 'nothing is only on one side').toBe(0)
+  await device.set('b', { name: 'B' })
+  await meet()
+  await device.sync(fkn.fkn)
+  const before = there.asked.length
+  await other.meet()
+  expect([heard, Object.keys((await window.whole()).items).sort()]).toEqual([1, ['a', 'b', ACCOUNT]])
+  expect(there.asked.slice(before).filter((asked) => !asked.startsWith('GET'))).toEqual([])
+})
+
+test('what was noted of a connection counts for that one alone', async () => {
+  const fkn = account()
+  const { there, device, sign, agree } = await pair({ a: { name: 'A' }, b: { name: 'B' } })
+  await device.sync(fkn.fkn, null)
+  const other = connect(there, computer().window())
+  await other.device.unlockFrom(fkn.fkn, MAIN)
+  await other.meet()
+  // the other device is away while the person ends it here, and begins anew
+  await device.erase(ACCOUNT)
+  await sign()
+  await agree()
+  await device.sync(fkn.fkn)
+  await other.device.sync(fkn.fkn)
+  await there.edit((await there.list())[0]!.id, () => ({ name: 'A2' }))
+  await other.meet()
+  expect(Object.values(await shows(other.device)).map(({ name }) => name).sort()).toEqual(['A2', 'B'])
+  expect((await there.list()).map(({ name }) => name)).toEqual(['A2', 'B'])
+
+  // and with an account that has nothing in it
+  const empty = await bitwarden(tick)
+  const next = connect(empty, device)
+  await other.device.sync(fkn.fkn)
+  await device.sync(fkn.fkn)
+  await device.erase(ACCOUNT)
+  await next.sign()
+  await next.agree()
+  await device.sync(fkn.fkn)
+  await other.device.sync(fkn.fkn)
+  await connect(empty, other.device).meet()
+  expect(Object.values(await shows(other.device)).map(({ name }) => name).sort()).toEqual(['A2', 'B'])
+  expect((await empty.list()).map(({ name }) => name)).toEqual(['A2', 'B'])
+})
+
 test('whatever request fails, at any moment, the next time makes up for it', async () => {
   /** Much is new on both sides. Answers how both stand in the end, without ids. */
-  const run = async (kind?: 'away' | 'lost', at = -1) => {
+  const run = async (kind?: 'away' | 'lost' | 'stopped' | 'stopped late', at = -1) => {
     const { there, device, meet } = await pair({ a: { name: 'A', password: 'a' }, b: { name: 'B', folder: 'Old' }, c: { name: 'C' }, d: { name: 'D' } })
     const idOf = async (name: string) => (await there.list()).find((item) => item.name === name)!.id
     await device.set('a', { password: 'new' })
@@ -366,8 +424,14 @@ test('whatever request fails, at any moment, the next time makes up for it', asy
     await there.addFolder('Empty there')
     await there.edit(await idOf('A'), () => ({ notes: 'n' }))
     const first = there.asked.length
-    there.trouble = (_, number) => (number === first + at ? kind : undefined)
-    await meet().catch(() => {})
+    await new Promise<void>((stop) => {
+      there.trouble = (_, number) => {
+        if (number !== first + at) return undefined
+        if (kind?.startsWith('stopped')) setTimeout(stop)
+        return kind
+      }
+      void meet().then(() => stop(), () => stop())
+    })
     const asked = there.asked.length - first
     there.trouble = undefined
     await settle(there, { meet })
@@ -381,7 +445,7 @@ test('whatever request fails, at any moment, the next time makes up for it', asy
   expect(end[0]![0], 'the same on both sides').toEqual(end[0]![1])
   expect(end[2]).toEqual(['Empty here', 'Empty there', 'New'])
   expect(asked).toBeGreaterThan(8)
-  for (const kind of ['away', 'lost'] as const) {
+  for (const kind of ['away', 'lost', 'stopped', 'stopped late'] as const) {
     for (let at = 0; at < asked; at += 1) expect((await run(kind, at)).end, `${kind} at ${at}`).toEqual(end)
   }
 })
@@ -404,14 +468,11 @@ test('two devices and the programs of Bitwarden come to the same, whatever happe
     const typed: string[] = []
     for (let step = 0; step < 30; step += 1) {
       const { device, meet } = both[pick(2)]!
-      const LOG = (text: string) => process.env.LOG === String(seed) && console.log(step, device === first.device ? 'first' : 'second', text)
       // by their names, since an id is another one each time
       const ids = (await device.list()).sort((one, other) => (String(one.fields.name) < String(other.fields.name) ? -1 : 1)).map(({ id }) => id)
       const id = ids[pick(ids.length)]!
       const items = (await there.list()).concat(await there.list(true)).map(({ id }) => id)
       const other = items[pick(items.length)]!
-      const which = pick(11)
-      LOG(['new', `edit ${id}`, `star/folder ${id}`, `line ${id}`, `remove ${id}`, `restore ${id}`, 'new there', `edit there ${(await there.list()).concat(await there.list(true)).find((one) => one.id === other)?.name}`, 'star there', 'trash there', 'untrash there'][which]!)
       await [
         () => device.set(`n${step}`, { type: 'login', name: `N${step}`, password: 'p', ...(pick(2) && { folder: `F${pick(3)}` }) }),
         () => (typed.push(`v${step}`), device.set(id, { [['password', 'notes', 'username'][pick(3)]!]: `v${step}` })),
@@ -424,13 +485,12 @@ test('two devices and the programs of Bitwarden come to the same, whatever happe
         () => items.length && there.star(other, !pick(2)),
         () => items.length && there.trash(other),
         () => items.length && there.untrash(other),
-      ][which]!()
+      ][pick(11)]!()
       if (!pick(3)) {
-        LOG('meets, and travels')
         await meet()
         await travel()
       }
-      if (!pick(3)) { LOG('travels'); await travel() }
+      if (!pick(3)) await travel()
     }
     for (let round = 0; round < 3; round += 1) {
       for (const { meet } of both) await meet()
@@ -445,7 +505,6 @@ test('two devices and the programs of Bitwarden come to the same, whatever happe
     expect(theirs.map(String).sort(), `seed ${seed}`).toEqual(ours.map(String).sort())
     const kept = JSON.stringify((await first.device.whole()).items)
     expect(typed.filter((value) => !kept.includes(`"${value}"`)), `what somebody typed here is never lost ${seed}`).toEqual([])
-    if (process.env.LOG === String(seed)) console.log((await there.list()).concat(await there.list(true)).map(({ id, name, deletedDate, login }) => `${id} ${name} ${deletedDate} ${login?.password}`).join('\n'), await first.device.whole().then(({ items }) => JSON.stringify(items.bitwarden)))
     expect(there.items.size, `none is there twice ${seed}`).toBe(new Set((await there.list()).concat(await there.list(true)).map(({ name }) => name)).size)
   }
 }, 120_000)

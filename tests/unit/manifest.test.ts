@@ -21,13 +21,14 @@ test('it asks for no more than it needs', () => {
   expect(firefox).toMatchObject({ browser_specific_settings: { gecko: { data_collection_permissions } } })
 })
 
-test('a website can show one page of it and call none, and its pages load nothing from anywhere', () => {
+test('a website can show one page of it and call none, and its pages reach nobody but Bitwarden', () => {
   expect(chrome.web_accessible_resources).toEqual([{ resources: ['inside.html'], matches: ['*://*/*'], use_dynamic_url: true }])
   expect(firefox.web_accessible_resources).toEqual([{ resources: ['inside.html'], matches: ['*://*/*'] }])
   for (const one of [chrome, firefox]) {
     expect(one).not.toHaveProperty('externally_connectable')
     expect(one.content_security_policy).toEqual({
-      extension_pages: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'",
+      extension_pages: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'; "
+        + "connect-src 'self' https://api.bitwarden.com https://identity.bitwarden.com https://api.bitwarden.eu https://identity.bitwarden.eu",
     })
   }
 })
