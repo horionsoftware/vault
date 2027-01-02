@@ -411,11 +411,14 @@ test('an address of something at home is one on http, where it has no certificat
   const kept = async (address: string) => (await logins(`url,username,password\n${address},me,pw`))[0]!.sites
   for (const address of [
     '192.168.1.10:8080/login', '10.0.0.1', '127.0.0.1:3000', '169.254.1.1', '172.31.0.1', '[fd00::1]', '[fe80::1]/a', '[::1]:8080',
-    'router', 'localhost:3000', 'printer.local/admin', 'mail.corp.internal', 'NAS.home.arpa',
+    'router', 'localhost:3000', 'printer.local/admin', 'NAS.home.arpa',
   ]) expect(await kept(address)).toEqual([`http://${address}`])
   for (const address of [
     // these belong to somebody on the internet
     '198.51.100.7', '172.32.0.1', '[2001:db8::1]:8080', '10.shop.example', 'local.shop.example', 'shop.example:8080', 'shop.example/192.168.1.10',
+    'www.com', 'shop。example', '134744072',
+    // and this one to a company, where it has a certificate
+    'mail.corp.internal',
   ]) expect(await kept(address)).toEqual([`https://${address}`])
   expect(await kept('https://192.168.1.10'), 'somebody wrote it whole').toEqual(['https://192.168.1.10'])
 })

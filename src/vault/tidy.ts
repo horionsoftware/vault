@@ -16,14 +16,13 @@ export const hostOf = (address: string) =>
   URL.canParse(address) ? /^[a-z][\w+.-]*:\/\/(?:[^/?#\\]*@)?(?:www\.)?([\w.:[\]\-\u0080-\uffff]+)(?:[/?#]|$)/i.exec(address)?.[1] : undefined
 
 /** A router or a computer at home: a number, or a name, that only its own network knows. It has no certificate as a rule. */
-const AT_HOME =
-  /^((10|127|169\.254|172\.(1[6-9]|2\d|3[01])|192\.168)(\.\d+)+|\[(::1|f[cd]|fe[89ab]).*\]|[^.[:]+|.*\.(local|lan|home|internal|localhost|home\.arpa))(:\d+)?$/i
+const AT_HOME = /^(10|127|169\.254|172\.(1[6-9]|2\d|3[01])|192\.168)(\.\d+)+$|^\[(::1]|f[cd]|fe[89ab])|^[^.[]+$|\.(local|lan|home|localhost|home\.arpa)$/
 
-/** A whole address out of what somebody wrote, which can have another one inside. */
+/** A whole address out of what somebody wrote, which can have another one inside. By the name that the browser reads in it, which can be one on the internet. */
 export const addressOf = (text: string) => {
   if (/^[^/]*:\/\//.test(text)) return text
   const address = `https://${text}`
-  return AT_HOME.test(hostOf(address) ?? '') ? `http://${text}` : address
+  return AT_HOME.test(URL.parse(address)?.hostname ?? '') ? `http://${text}` : address
 }
 
 /** For what has no name. */
