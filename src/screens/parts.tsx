@@ -173,8 +173,10 @@ export const useCopy = () => {
 /** Keeps its place while it is empty, so that nothing moves when it speaks. */
 export const Refusal = ({ children }: { children?: string }) => <p class="refusal" role="alert">{children}</p>
 
-export const Form = ({ button, words, work, send, children }: {
+export const Form = ({ button, atOnce = false, words, work, send, children }: {
   button: string
+  /** Begins inside of the press: only there a browser asks the person whether it may. */
+  atOnce?: boolean
   words?: typeof WORDS
   /** Its own, unless something beside the form speaks in the same place. */
   work?: ReturnType<typeof useWork>
@@ -194,7 +196,7 @@ export const Form = ({ button, words, work, send, children }: {
         const form = event.currentTarget
         const wrong = await run(async () => {
           // on the website the password step holds up the page, and the button has to look pressed before that
-          await new Promise((done) => setTimeout(done, 20))
+          if (!atOnce) await new Promise((done) => setTimeout(done, 20))
           return send()
         })
         // what was wrong is typed over. Not after a later word, when somebody already types
