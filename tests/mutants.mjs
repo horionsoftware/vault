@@ -432,7 +432,7 @@ const mutants = [
   ['what was erased here comes back from there when the clocks differ', '../bitwarden/merge', 'isOld || at <= item.erased[0]![0]', 'at <= item.erased[0]![0]'],
   ['what was changed there and then erased here comes back from there', '../bitwarden/merge', 'isOld || at <= item.erased[0]![0]', 'isOld'],
   ['what another device took back goes to the trash there, since it was erased here', '../bitwarden/merge', 'at <= item.erased[0]![0]', 'at <= lastOf(item)'],
-  ['what comes back after it was erased here is in the trash', '../bitwarden/merge', '{ ...fields!, deleted: null }', 'fields!'],
+  ['what another device had thrown away before counts for what is out of the trash there since', '../bitwarden/merge', '{ deleted: [[at, by, null]] }', '{}'],
   ['what is left of an erased item takes the place of the whole one there', '../bitwarden/merge', "if (name !== 'deleted' && isOnlyThere(name)) return true", ''],
   ['whoever writes in an item that was erased here finds it in the trash', '../bitwarden/merge', "name !== 'deleted' && isOnlyThere(name)", 'isOnlyThere(name)'],
   ['a line that somebody takes away comes back in an item that was erased once', '../bitwarden/merge', ' && !lines.some(([, , value]) => equal(value, theirs[name]))', ''],

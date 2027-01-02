@@ -1108,6 +1108,19 @@ test('whoever takes an item back there last keeps it, also when a device has mis
   own.there.untrash(own.id)
   await own.first.meet()
   await isBack(own)
+
+  // and this one sees it for the first time, before FKN brings what the other one had done
+  const late = await two({})
+  const alone = connect(late.there, late.second.device)
+  const id = await late.there.add({ type: 2, name: 'A', secureNote: { type: 0 } })
+  await alone.meet()
+  await alone.device.remove(id)
+  await alone.meet()
+  late.there.untrash(id)
+  await late.first.meet()
+  await late.second.device.sync(late.fkn)
+  await settle(late.there, late.first, late.second)
+  expect([await shows(late.first.device), await shows(late.second.device), (await late.there.list()).map(({ name }) => name)]).toEqual([{ [id]: { type: 'note', name: 'A' } }, { [id]: { type: 'note', name: 'A' } }, ['A']])
 })
 
 test('whoever takes an item back here keeps it, also when it gets another date in the trash there', async () => {

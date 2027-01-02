@@ -194,8 +194,8 @@ export const planFor = (items: Items, there: There[], by: string, before: Record
   for (const { id: partner, at, fields, own } of loose) {
     const id = names.get(partner) ?? (own && !isThere(items[own]) ? own : partner)
     const [item, seen] = [items[id], before[id]]
-    // of one that was erased here there can be a word left that another device had put in the trash
-    const fresh = set(items, { [id]: { ...fields!, deleted: null } }, by, at)[id]!
+    // it is out of the trash there since then, so what another device had thrown away before counts no more
+    const fresh = merge(set(items, { [id]: fields! }, by, at), { [id]: { deleted: [[at, by, null]] } })[id]!
     // erased here, and nobody has changed it there since, or taken it back
     const isOld = (seen?.at ?? at) === at && isLike(fields, seen?.theirs)
     if (item?.erased && seen?.theirs && (isOld || at <= item.erased[0]![0])) plan.drop.push({ id, there: partner })
