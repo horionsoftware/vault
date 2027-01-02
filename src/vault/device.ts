@@ -1,7 +1,7 @@
 import { namesHere } from './bitwarden'
 import { several, toFolders } from './entry'
 import { type Bytes, changePassword, create, encode, lockKey, mergeCopies, nameOf, open, random, read, Refused, same, save, unlockKey, type Vault } from './file'
-import { equal, erase, type Fields, isFromFile, type Item, type Items, left, merge, set, shown } from './items'
+import { equal, erase, type Fields, isFromFile, type Item, type Items, lastOf, left, merge, set, shown } from './items'
 import { type Choices, CHOICES } from './maker'
 import { missing, renewed } from './old'
 
@@ -369,9 +369,12 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
         const back = Object.entries(items).flatMap(([id, item]) => {
           const { deleted, ...fields } = shown(item)
           const erased = Object.entries(fields).filter(([name]) => !left(both[id]![name]).length)
-          return deleted ? [] : [[id, { ...Object.fromEntries(erased), deleted: null }]]
+          return deleted ? [] : [[id, Object.fromEntries(erased)] as const]
         })
-        return { ...vault, items: set(both, Object.fromEntries(back), by(), seconds()) }
+        // somebody wants them from now on, also those that went to the trash of a Bitwarden account after they were erased here
+        const isGone = ([id]: readonly [string, unknown]) => !isThere(vault.items[id]) || shown(vault.items[id]!).deleted
+        const alive = back.filter(isGone).map(([id]): [string, Item] => [id, { deleted: [[Math.max(Date.now(), lastOf(both[id]!) + 1), by(), null]] }])
+        return { ...vault, items: merge(set(both, Object.fromEntries(back), by(), seconds()), Object.fromEntries(alive)) }
       }),
   }
 }

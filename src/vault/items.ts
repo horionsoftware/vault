@@ -35,6 +35,9 @@ const mergeItem = (ours: Item = {}, theirs: Item = {}): Item => {
 
 export const merge = (a: Items, b: Items): Items => both(a, b, mergeItem)
 
+/** The newest of its stamps, also of those that were erased. */
+export const lastOf = (item: Item) => Math.max(0, ...Object.values(item).flatMap((writes) => writes.map(([at]) => at)))
+
 /** What an item shows. */
 export const shown = (item: Item): Fields =>
   Object.fromEntries(Object.entries(item).flatMap(([name, writes]) => left(writes).slice(0, 1).flatMap(([, , value]) => (value === null ? [] : [[name, value]]))))
