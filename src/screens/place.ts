@@ -29,12 +29,16 @@ export const move = (place: string, replace = false) => {
   dispatchEvent(new PopStateEvent('popstate'))
 }
 
+let goesBack = false
 /**
  * To the screen before, or to `parent` for somebody who came by the address itself. What takes a while says where it began (`from`): whoever is elsewhere
  * by then stays there.
  */
 export const back = (parent = '', from = placeNow()) => {
-  if (placeNow() !== from) return
-  if (history.state?.ours) history.back()
-  else move(parent, true)
+  if (goesBack || placeNow() !== from) return
+  if (!history.state?.ours) return move(parent, true)
+  // the browser does it a moment later, and a second press before that is none of its own
+  goesBack = true
+  addEventListener('popstate', () => void (goesBack = false), { once: true })
+  history.back()
 }

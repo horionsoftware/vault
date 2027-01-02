@@ -129,7 +129,7 @@ const Sites = ({ name, of }: { name: string, of: 'never' | 'blocked' }) => {
       <ul class="lines">
         {settings[of].map((one) => (
           <li key={one}>
-            <div>{one.replace(/^https?:\/\//, '')}</div>
+            <div>{one.replace('https://', '')}</div>
             <Press icon={Trash2} label="Remove" of={one} class="icon danger" onClick={() => void choose({ [of]: settings[of].filter((other) => other !== one) })} />
           </li>
         ))}

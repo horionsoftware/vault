@@ -109,16 +109,29 @@ test('websites can be left out, by their address in any form', async ({ page }) 
       await field(page, 'Website').press('Enter')
       await expect(field(page, 'Website'), 'ready for the next one').toHaveValue('')
     }
-    await expect(sites).toHaveText(['bank.example', 'shop.example'])
+    const shown = kept.map((site) => site.replace('https://', ''))
+    await expect(sites).toHaveText(shown)
     expect((await written(page))[key]).toEqual(kept)
     await press(page, `Remove, ${kept[0]}`)
-    await expect(sites).toHaveText(['shop.example'])
+    await expect(sites).toHaveText(shown.slice(1))
     await expect.poll(async () => (await written(page))[key]).toEqual(kept.slice(1))
     await page.reload()
     await press(page, name)
-    await expect(sites).toHaveText(['shop.example'])
+    await expect(sites).toHaveText(shown.slice(1))
     await press(page, 'Back')
   }
+})
+
+test('a button that is pressed twice goes one step back', async ({ page }) => {
+  await stand(page, '/?tab', {})
+  await open(page, 'Settings', 'Account security', 'Main password')
+  await page.getByRole('button', { name: 'Back', exact: true }).evaluate((button: HTMLElement) => {
+    button.click()
+    button.click()
+  })
+  await expect(title(page)).toHaveText('Account security')
+  await press(page, 'Back')
+  await expect(title(page)).toHaveText('Settings')
 })
 
 test('the shortcut is changed in the browser', async ({ page }) => {
