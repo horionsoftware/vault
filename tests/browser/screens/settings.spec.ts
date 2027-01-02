@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 
 import { expect, type Page } from '@playwright/test'
 
+import type { Bitwarden } from '../../../src/screens/host'
 import { choose, field, fill, names, open, PASSWORD, press, stand, test, title } from '../hands'
 import { LOGINS } from '../logins'
 import { OTHERS } from '../others'
@@ -441,4 +442,85 @@ test('the account page locks at once, syncs at once and takes the vault off this
   await expect(dialog(page)).toContainText('The vault stays at FKN.')
   await answer(page, 'Remove')
   await expect(page.getByRole('button', { name: 'Agree' }), 'as it was after installing').toBeVisible()
+})
+
+/** How a Bitwarden account stands now, or what the next press comes to. */
+const stands = (page: Page, now: Bitwarden) => page.evaluate((now) => {
+  standIn.bitwarden = now
+  standIn.tell()
+}, now)
+const after = (page: Page, next?: Bitwarden | 'no' | { why: string }) =>
+  page.evaluate((next) => void (standIn.next = typeof next === 'object' && 'why' in next ? Object.assign(new Error(), next) : next), next)
+const email = 'ada@mail.example'
+
+test('a Bitwarden account is connected with its key, and somebody looks before anything is done', async ({ page }) => {
+  await stand(page, '/?tab', LOGINS)
+  await open(page, 'Settings', 'Vault', 'Bitwarden')
+  await expect(page.getByRole('link', { name: 'View API key in Bitwarden' })).toHaveAttribute('href', 'https://vault.bitwarden.com/#/settings/security/security-keys')
+  await pick(page, 'Server').selectOption('bitwarden.eu')
+  await expect(page.getByRole('link', { name: 'View API key in Bitwarden' })).toHaveAttribute('href', 'https://vault.bitwarden.eu/#/settings/security/security-keys')
+  await fill(page, 'client_id', ' user.1 ')
+  await fill(page, 'client_secret', 'key ')
+  await fill(page, "Bitwarden's main password", ' seven lamps ')
+  for (const [next, says] of [[{ why: 'signed out' }, 'Bitwarden does not know this API key'], [{ why: 'password' }, 'Wrong password'], ['no', 'Firefox has to allow Bitwarden first'], [{ why: 'silent' }, 'Bitwarden was not reached']] as const) {
+    await after(page, next)
+    await press(page, 'Connect')
+    await expect(page.getByRole('alert')).toHaveText(says)
+  }
+  await after(page, { state: 'asks', email, question: { email, both: 285, here: { made: 0, changed: 0, dropped: 0 }, there: { made: 12, changed: 1, dropped: 3 } } })
+  await press(page, 'Connect')
+  const card = page.locator('.card')
+  await expect(card).toHaveText(`${email}285 items in bothComes into VaultNothingGoes to Bitwarden12 new, 1 changed, 3 to the trashSynchronize`)
+  await expect(field(page, 'client_id')).toHaveCount(0)
+  expect((await calls(page)).at(-1), 'a main password is what somebody typed').toEqual(['connect', { server: 'bitwarden.eu', client: 'user.1', secret: 'key', password: ' seven lamps ' }])
+
+  await after(page, { state: 'done', email, at: new Date(2026, 11, 22, 14, 5).getTime(), stuck: ['bank'] })
+  await press(page, 'Synchronize')
+  await expect(card).toHaveText(`${email}Synced 22 Dec 2026, 14:05Sync now`)
+  await press(page, 'Sync now')
+  await expect.poll(() => calls(page).then((all) => all.slice(-2))).toEqual([['agree'], ['meet']])
+  await page.getByRole('main').getByRole('listitem').getByRole('button', { name: 'Bank' }).last().click()
+  await expect(title(page)).toHaveText('View login')
+  await press(page, 'Back')
+
+  await after(page)
+  await press(page, 'Disconnect')
+  await expect(dialog(page)).toHaveText('Disconnect Bitwarden?Both keep their items.DisconnectCancel')
+  await answer(page, 'Disconnect')
+  await expect(field(page, 'client_id')).toHaveValue('')
+  expect((await calls(page)).at(-1)).toEqual(['drop'])
+})
+
+test('a new key or main password of Bitwarden is asked for alone, and the list says so', async ({ page }) => {
+  await stand(page, '/?tab', LOGINS)
+  const line = page.locator('.line')
+  for (const [state, says, label, name] of [
+    ['password', 'Bitwarden has another main password', "Bitwarden's main password", 'password'], ['signed out', 'Bitwarden does not know this API key', 'client_secret', 'secret'],
+  ] as const) {
+    await stands(page, { state, email })
+    await expect(line).toHaveText(`${says}Look`)
+    await press(page, 'Look')
+    await expect(page.locator('.card')).toHaveText(`${email}${says}`)
+    await expect(page.locator('.screen').last().locator('input, select')).toHaveCount(1)
+    await fill(page, label, 'new')
+    await after(page, { state: 'done', email, at: 0, stuck: [] })
+    await press(page, 'Save')
+    await expect(page.locator('.card')).toContainText('Synced')
+    expect((await calls(page)).at(-1)).toEqual(['connect', { [name]: 'new' }])
+    await press(page, 'Back')
+    await expect(names(page), 'where they came from').not.toHaveCount(0)
+    await expect(line).toHaveCount(0)
+  }
+  for (const [state, says] of [['newer', 'Update Vault to sync with Bitwarden'], ['kept in', 'Firefox has to allow Bitwarden first']] as const) {
+    await stands(page, { state, email })
+    await expect(line).toHaveText(`${says}Look`)
+  }
+  await stands(page, { state: 'silent', email })
+  await expect(line, 'nobody can do anything about that').toHaveCount(0)
+})
+
+test('the website has no Bitwarden account, since no website may ask there', async ({ page }) => {
+  await stand(page, '/', {})
+  await open(page, 'Settings', 'Vault')
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveText(['Folders', 'Import', 'Export', 'Save a backup', 'Trash', 'Sync'])
 })
