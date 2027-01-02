@@ -85,7 +85,7 @@ export const Open = () => {
   const { vault } = host
   const [from, setFrom] = useState<'FKN' | Bytes>()
   const [password, setPassword] = useState('')
-  const { busy, said, run } = useWork(FILE_WORDS)
+  const { busy, said, run } = useWork({ ...FILE_WORDS, damaged: 'Not a backup of Vault' })
 
   const signIn = async () => {
     if (!(await host.signIn())) return

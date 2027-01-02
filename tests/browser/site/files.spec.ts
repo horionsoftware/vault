@@ -84,8 +84,9 @@ test('what goes in comes out, and what is no export is refused', async ({ page }
   ] }
   await press(page, 'Import from Bitwarden or a browser')
   await expect(page.locator('.screen').last().getByRole('paragraph')).toHaveText([
-    'From Bitwarden: Settings > Vault options > Export, as .json. With or without a password.',
+    "From Bitwarden's extension: Settings > Vault options > Export, as .json. With or without a password. Once more for each shared vault.",
     'From a browser or another password manager: its export as .csv.',
+    'Or a backup of Vault.',
   ])
   await page.evaluate(() => {
     // as for a file that was moved or changed since
@@ -99,9 +100,13 @@ test('what goes in comes out, and what is no export is refused', async ({ page }
   await expect(page.getByRole('alert')).toHaveText('Not a file that Vault can read')
   await give(page, 'locked.json', JSON.stringify({ encrypted: true, encKeyValidation_DO_NOT_EDIT: '2.x', items: [] }))
   await expect(page.getByRole('alert')).toHaveText('This file only opens in Bitwarden. Export it again with a password.')
-  for (const [name, first, form] of [['bitwarden.zip', 'data.json', '.json'], ['1password.1pux', 'export.attributes', '.csv']] as const) {
-    await give(page, name, zip(first))
-    await expect(page.getByRole('alert')).toHaveText(`Export it as ${form}`)
+  for (const [name, file, words] of [
+    ['bitwarden.zip', zip('data.json'), 'Export it as .json, without the attachments'],
+    ['bitwarden.csv', 'folder,favorite,type,name,notes,fields,reprompt,archivedDate,login_uri,login_username,login_password,login_totp\n,,login,Shop,,,0,,https://shop.example,me,pw,', 'Export it as .json'],
+    ['1password.1pux', zip('export.attributes'), 'Unpack it, or export it as .csv'],
+  ] as const) {
+    await give(page, name, file)
+    await expect(page.getByRole('alert')).toHaveText(words)
   }
   await give(page, 'notes.txt', 'nothing that anybody exports')
   await expect(page.getByRole('alert')).toHaveText('Not a file that Vault can read')
@@ -128,28 +133,12 @@ test('what goes in comes out, and what is no export is refused', async ({ page }
   expect(backup.content.toString()).not.toContain('Bank')
 })
 
-test("the .csv of Bitwarden comes in, and it says before that what is only in the .json", async ({ page }) => {
-  const missing = page.getByText('Passkeys, cards and identities are only in the .json')
-  await begin(page)
-  await press(page, 'Import from Bitwarden or a browser')
-  await give(page, 'chrome.csv', 'name,url,username,password\nBank,https://bank.example,ada,wide-Harbor-41!')
-  await expect(page.getByText('1 item')).toBeVisible()
-  await expect(missing, 'a browser has nothing else').toHaveCount(0)
-  await open(page, 'Settings', 'Vault', 'Import')
-  await give(page, 'bitwarden.csv', 'folder,favorite,type,name,notes,fields,reprompt,archivedDate,login_uri,login_username,login_password,login_totp\n,,login,Shop,,,0,,https://shop.example,me,pw,')
-  await expect(page.getByText('1 item')).toBeVisible()
-  await expect(missing).toBeVisible()
-  await press(page, 'Import')
-  await press(page, 'Done')
-  await expect(names(page)).toHaveText(['Shop'])
-})
-
 test('a backup opens in a new browser, and brings back what was deleted', async ({ page }) => {
   const backup = await backupOf({ bank: { name: 'Bank' }, wifi: { name: 'Wi-Fi' } })
   await page.goto('/')
   await press(page, 'Open my vault')
   await give(page, 'my.vault', 'no backup')
-  await expect(page.getByRole('alert')).toHaveText('Not a file that Vault can read')
+  await expect(page.getByRole('alert')).toHaveText('Not a backup of Vault')
   await openBackup(page, backup, 'not this one')
   await expect(page.getByRole('alert'), 'a backup can have the main password before').toHaveText(/^Wrong password\. It was set on \d+ \w{3}$/)
   await fill(page, 'Main password', PASSWORD)

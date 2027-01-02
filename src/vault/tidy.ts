@@ -22,11 +22,10 @@ export const addressOf = (text: string) => (/^[^/]*:\/\//.test(text) ? text : `h
 export const nameFrom = ({ sites, username }: { sites: Site[], username?: string | null }) =>
   hostOf(sites.find(({ rule }) => rule !== 'pattern')?.address ?? '') || username
 
-/** `unsure` is what may not be meant as an address. */
-type Found = { [name in Exclude<keyof Entry, 'sites' | 'lines'>]?: Entry[name] | null } & { sites?: Site[], unsure?: string[], lines: Omit<Line, 'id'>[] }
+type Found = { [name in Exclude<keyof Entry, 'sites' | 'lines'>]?: Entry[name] | null } & { sites?: Site[], lines: Omit<Line, 'id'>[] }
 
 /** The fields of what another program wrote, where anything can be missing, `null` or empty. `new URL` takes each address that is no pattern. */
-export const tidy = ({ name, sites = [], unsure = [], lines, ...others }: Found): Fields => {
+export const tidy = ({ name, sites = [], lines, ...others }: Found): Fields => {
   const texts = sites.map(({ address, ...rule }) => ({ address: address.trim(), ...rule })).filter(({ address }) => address)
   const addresses = texts.map((site) => (site.rule === 'pattern' ? site : { ...site, address: addressOf(site.address) }))
   const isGood = ({ address, rule }: Site) => rule === 'pattern' || !!hostOf(address)
@@ -39,7 +38,7 @@ export const tidy = ({ name, sites = [], unsure = [], lines, ...others }: Found)
     sites: good,
     lines: [
       ...lines.map((line, at) => ({ id: idOf(line.name, at), ...line })),
-      ...[...bad, ...unsure].map((value) => ({ id: ADDRESS + value, name: 'Website', value, hidden: false })),
+      ...bad.map((value) => ({ id: ADDRESS + value, name: 'Website', value, hidden: false })),
     ],
   })
 }

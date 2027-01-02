@@ -101,9 +101,9 @@ const fromField = ({ name, value, type, linkedId }: Field, kind: string): Omit<L
 const fromItem = (item: Item, groups: Map<string | undefined, string>): Fields => {
   const { type: number, name, notes, favorite, reprompt, folderId, collectionIds, fields, login, ...others } = item
   const { username, password, totp, uris, fido2Credentials, ...settings } = login ?? {}
-  const more = Object.entries(filled(others)).filter(([name]) => !LEFT_OUT.includes(name))
-  // what is neither a login nor a note is one object of texts, named after its kind
-  const [kind, parts] = (number > TYPES.note! && more.find(([, value]) => typeof value === 'object' && !Array.isArray(value))) || []
+  const more = Object.entries(others).filter(([name]) => !LEFT_OUT.includes(name))
+  // what is neither a login nor a note is one object of texts, named after its kind. It can be empty
+  const [kind, parts] = (number > TYPES.note! && more.find(([, value]) => value && typeof value === 'object' && !Array.isArray(value))) || []
   const type = kind ?? (number === TYPES.login ? 'login' : 'note')
   const kept: Kept = filled({
     ...Object.fromEntries(more.filter(([name]) => name !== kind)),
@@ -125,7 +125,7 @@ const fromItem = (item: Item, groups: Map<string | undefined, string>): Fields =
       reprompt: !!reprompt,
       lines: (fields ?? []).map((field) => fromField(field, type)),
     }),
-    ...toFields({ parts: Object.fromEntries(Object.entries(filled(parts ?? {})).map(([part, value]) => [part, String(value)])) }),
+    ...toFields({ parts: Object.fromEntries(Object.entries(filled(Object(parts))).map(([part, value]) => [part, String(value)])) }),
     ...Object.fromEntries((fido2Credentials ?? []).map((passkey) => [`passkey ${passkey.credentialId}`, passkey])),
     ...filled({ bitwarden: kept }),
   }

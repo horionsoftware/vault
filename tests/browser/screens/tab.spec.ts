@@ -58,9 +58,12 @@ test('setup goes step by step', async ({ page }) => {
   await press(page, "Turn off Chrome's password saving")
   await expect(steps).toHaveText(['Pin Vault', 'Import from Bitwarden or a browser', 'Sync'])
   await press(page, 'Import from Bitwarden or a browser')
-  await press(page, 'Back')
+  await page.locator('input[type=file]').setInputFiles({ name: 'chrome.csv', mimeType: 'text/csv', buffer: Buffer.from('name,url,username,password\nShop,https://shop.example,me,pw') })
+  await press(page, 'Import')
   await press(page, 'Done')
-  await expect(page.getByText('Your vault is empty')).toBeVisible()
+  await expect(steps, 'what is left of them').toHaveText(['Pin Vault', 'Import from Bitwarden or a browser', 'Sync'])
+  await press(page, 'Done')
+  await expect(names(page)).toHaveText(['Shop'])
 })
 
 test('an empty account gets nothing before the person said whose it is', async ({ page }) => {

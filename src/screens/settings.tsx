@@ -6,7 +6,7 @@ import { version } from '../../package.json'
 import { toBitwarden } from '../vault/bitwarden'
 import { type Rule, RULES } from '../vault/entry'
 import type { Bytes } from '../vault/file'
-import { isPart, readExport } from '../vault/import'
+import { readExport } from '../vault/import'
 import type { Fields } from '../vault/items'
 import type { Item } from '../vault/shown'
 import { addressOf, hostOf } from '../vault/tidy'
@@ -290,8 +290,15 @@ export const MainPassword = () => {
 }
 
 const isLogin = (fields: Fields) => !fields.kind
+/** What to do with a file that there is another way for. */
+const OTHERWISE = {
+  account: 'This file only opens in Bitwarden. Export it again with a password.',
+  list: 'Export it as .json',
+  archive: 'Export it as .json, without the attachments',
+  zip: 'Unpack it, or export it as .csv',
+}
 export const Import = () => {
-  const { host: { vault }, refresh, go } = useHere()
+  const { host: { vault, steps }, status, refresh, go } = useHere()
   const { said, run } = useWork(FILE_WORDS)
   const [file, setFile] = useState<Bytes>()
   const [asks, setAsks] = useState(false)
@@ -304,8 +311,7 @@ export const Import = () => {
     setFile(file)
     try {
       const inside = await readExport(file, password)
-      if (inside === 'account') return 'This file only opens in Bitwarden. Export it again with a password.'
-      if (inside === '.json' || inside === '.csv') return `Export it as ${inside}`
+      if (typeof inside === 'string' && inside !== 'backup') return OTHERWISE[inside]
       setAsks(false)
       setFound(inside)
     } catch (error) {
@@ -332,18 +338,19 @@ export const Import = () => {
       {isDone ? (
         <div class="stack">
           {found !== 'backup' && <p>Now delete the file</p>}
-          <button type="button" class="main" onClick={() => go('')}>Done</button>
+          {/* whoever sets up a browser goes on there */}
+          <button type="button" class="main" onClick={() => go(steps && !status.shared ? 'ready' : '')}>Done</button>
         </div>
       ) : found || asks ? (
         <Form button={found ? 'Import' : 'Open'} words={FILE_WORDS} send={found ? take : () => open(file!, password)}>
           {asks && <Field label="Its password" type="password" autocomplete="current-password" value={password} set={setPassword} keyboard />}
           {found && !asks && <p>{found === 'backup' ? 'A backup' : number(Object.values(found).filter(isLogin).length, 'item')}</p>}
-          {found && isPart(file!) && <p>Passkeys, cards and identities are only in the .json</p>}
         </Form>
       ) : (
         <div class="stack">
-          <p>From Bitwarden: Settings &gt; Vault options &gt; Export, as .json. With or without a password.</p>
+          <p>From Bitwarden's extension: Settings &gt; Vault options &gt; Export, as .json. With or without a password. Once more for each shared vault.</p>
           <p>From a browser or another password manager: its export as .csv.</p>
+          <p>Or a backup of Vault.</p>
           <Choose button="Choose a file" take={(file) => void run(() => open(file))} />
           <Refusal>{said}</Refusal>
         </div>

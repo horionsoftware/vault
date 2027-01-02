@@ -8,7 +8,7 @@ import { expect, test, vi } from 'vitest'
 import { toBitwarden } from '../../src/vault/bitwarden'
 import { Refused } from '../../src/vault/file'
 import { type Rule, newId, newLineId, toEntry, toFields } from '../../src/vault/entry'
-import { isPart, readExport } from '../../src/vault/import'
+import { readExport } from '../../src/vault/import'
 import type { Fields } from '../../src/vault/items'
 import { isSecret, labelOf } from '../../src/vault/kinds'
 import { computer } from '../fakes'
@@ -185,6 +185,13 @@ test('a kind that Vault does not know comes in whole, and goes back out', async 
   expect(['swiftCode', 'driversLicense', 'iban'].map(labelOf)).toEqual(['SWIFT code', "Driver's license", 'IBAN'])
 })
 
+test('a card with nothing in it is still one, also when it goes back out', async () => {
+  const all = [item(1, { type: 3, card: {} }), item(2, { type: 4, identity: {} }), item(3, { type: 6, bankAccount: {}, notes: 'closed' })]
+  const inside = await found(JSON.stringify({ items: all }))
+  expect(Object.values(inside).map(({ type }) => type)).toEqual(['card', 'identity', 'bankAccount'])
+  expect((await out(await device(inside))).items).toMatchObject([{ type: 3, card: {} }, { type: 4, identity: {} }, { type: 6, bankAccount: {}, notes: 'closed' }])
+})
+
 test('a file of a family has shared folders, and one made by hand can lack ids and names', async () => {
   const shared = { id: 'c0000000-0000-4000-8000-000000000001', organizationId: 'a0000000-0000-4000-8000-000000000001', name: 'Home', externalId: null }
   const own = { ...item(1, { login: { username: 'me', password: 'one' } }), collectionIds: [shared.id], organizationId: shared.organizationId }
@@ -206,7 +213,7 @@ test('a file that Vault cannot take says what it is', async () => {
   expect(await readExport(bytes(JSON.stringify(restricted)))).toBe('account')
   // the first file in the ZIP of Bitwarden (libs/tools/export-vault-core/src/services of github.com/bitwarden/clients), of 1Password
   // (support.1password.com/1pux-format) and of Proton Pass (packages/pass/lib/export/archive.ts of github.com/ProtonMail/WebClients)
-  for (const [first, form] of [['data.json', '.json'], ['export.attributes', '.csv'], ['Proton Pass/data.json', '.csv']] as const) {
+  for (const [first, form] of [['data.json', 'archive'], ['export.attributes', 'zip'], ['Proton Pass/data.json', 'zip']] as const) {
     const numbers = [...Array(22).fill(0xe2), first.length, 0, 0, 0] // some of them can be any bytes
     expect(await readExport(Uint8Array.of(...bytes('PK\x03\x04'), ...numbers, ...bytes(first))), first).toBe(form)
   }
@@ -351,34 +358,6 @@ const CSV: Record<string, [end: string, rows: string[], inside: Fields[]]> = {
       { ...NOTE_ROW, folder: 'Home' },
     ],
   ],
-  // libs/tools/export-vault-core/src/services of github.com/bitwarden/clients
-  'Bitwarden': [
-    '\r\n',
-    [
-      'folder,favorite,type,name,notes,fields,reprompt,archivedDate,login_uri,login_username,login_password,login_totp',
-      `Home,1,login,Shop,,"Customer: 1234\nPIN: 0042",1,,"https://a.example/,b.example,https://c.example:8443/",me,pw,${OTP}`,
-      ',,note,Router,below the stairs,,0,,,,,',
-    ],
-    [
-      {
-        ...LOGIN_ROW,
-        sites: ['https://a.example/'],
-        code: OTP,
-        folder: 'Home',
-        favourite: true,
-        lines: [line('fields', 'Customer: 1234\nPIN: 0042', true), line('Website', 'b.example'), line('Website', 'https://c.example:8443/')],
-      },
-      NOTE_ROW,
-    ],
-  ],
-  'Bitwarden, for an organization': [
-    '\r\n',
-    [
-      'collections,type,name,notes,fields,reprompt,archivedDate,login_uri,login_username,login_password,login_totp',
-      '"Home,Money",login,Shop,,,0,,https://shop.example,me,pw,',
-    ],
-    [{ ...LOGIN_ROW, folder: 'Home,Money' }],
-  ],
   // src/format/CsvExporter.cpp of github.com/keepassxreboot/keepassxc
   'KeePassXC': [
     '\n',
@@ -395,10 +374,13 @@ for (const [program, [end, rows, inside]] of Object.entries(CSV)) {
   test(`the list of ${program}`, async () => expect(await logins(rows.join(end))).toEqual(inside))
 }
 
-test('only the list of Bitwarden is known for what is missing in it', () => {
-  const parts = Object.entries(CSV).filter(([, [end, rows]]) => isPart(bytes(rows.join(end))))
-  expect(parts.map(([program]) => program)).toEqual(['Bitwarden', 'Bitwarden, for an organization'])
-  for (const file of [PLAIN, JSON.stringify({ items: [item(1, { notes: 'login_uri' })] }), 'name,password\nlogin_uri,pw']) expect(isPart(bytes(file))).toBe(false)
+test('the list of Bitwarden is refused for what it lacks, and no other file', async () => {
+  // libs/tools/export-vault-core/src/services of github.com/bitwarden/clients, for a person and for an organization
+  for (const head of ['folder,favorite,type,name,notes,fields,reprompt,archivedDate', 'collections,type,name,notes,fields,reprompt,archivedDate']) {
+    const list = `${head},login_uri,login_username,login_password,login_totp\r\n,,login,Shop,,,0,,https://shop.example,me,pw,`
+    for (const mark of ['', '\ufeff']) expect(await readExport(bytes(mark + list))).toBe('list')
+  }
+  for (const file of [PLAIN, JSON.stringify({ items: [item(1, { notes: 'login_uri' })] }), 'name,password\nlogin_uri,pw']) expect(await readExport(bytes(file))).toBeTypeOf('object')
 })
 
 test('what stands in a column or an address that nobody knows is kept as a line', async () => {
@@ -408,24 +390,16 @@ test('what stands in a column or an address that nobody knows is kept as a line'
 })
 
 test('nobody can bring a login to another site with a comma in a link', async () => {
-  const read = async (column: string, cell: string) => {
-    const { sites, lines } = toEntry(Object.values(await found(`${column},username,password\n"${cell}",me,pw`))[0]!)
-    return [sites.map(({ address }) => address), lines.map(({ value }) => value)]
+  for (const address of [
+    'https://bank.example/login?from=,https://other.example',
+    'https://bank.example/,https://other.example',
+    'https://bank.example#,https://other.example',
+    // the host is behind the name
+    'https://other.example,x@bank.example/login',
+  ]) {
+    const { sites, lines } = toEntry(Object.values(await found(`url,username,password\n"${address}",me,pw`))[0]!)
+    expect([sites, lines]).toEqual([[{ address }], []])
   }
-  for (const [address, before] of [
-    ['https://bank.example/login?from=,https://other.example', 'https://bank.example/login?from='],
-    ['https://bank.example/,https://other.example', 'https://bank.example/'],
-    ['https://bank.example#,https://other.example', 'https://bank.example#'],
-  ] as const) {
-    expect(await read('url', address)).toEqual([[address], []])
-    expect(await read('login_uri', address)).toEqual([[before], ['https://other.example']])
-  }
-  const named = 'https://other.example,x@bank.example/login'
-  for (const column of ['url', 'login_uri']) expect(await read(column, named), 'the host is behind the name').toEqual([[named], []])
-  expect(await read('login_uri', 'androidapp://example.nas,192.168.1.10,nas:8080,https://nas.example/,b.example'), 'a host has no comma').toEqual([
-    ['androidapp://example.nas', 'https://192.168.1.10', 'https://nas:8080', 'https://nas.example/'],
-    ['b.example'],
-  ])
 })
 
 test('an address can have another one inside', async () => {
