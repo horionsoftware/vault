@@ -2,7 +2,7 @@
 import { argon2idAsync } from '@noble/hashes/argon2.js'
 
 import { type Bytes, encode, join, random } from '../vault/file'
-import { type Cipher, cipherOf, fromCbor, GCM, long, makeBox, makeKey, openBox, toCbor, XAES } from './cose'
+import { type Cipher, cipherOf, fromCbor, GCM, type Kind, long, makeBox, makeKey, openBox, toCbor, XAES } from './cose'
 
 /** How slow a main password is on purpose: one of two ways, and a person chooses the numbers. */
 export type Slow = { kdfType: number, iterations: number, memory?: number | null, parallelism?: number | null }
@@ -13,7 +13,7 @@ export type Key = {
   id: string
   /** The one of an account since November 2026, where each item is one sealed piece. */
   isNew: boolean
-  open: (locked: string) => Promise<Bytes>
+  open: (locked: string, kind?: Kind) => Promise<Bytes>
   /** A text, or the bytes of another key. */
   lock: (what: string | Bytes) => Promise<string>
   /** 64 bytes, always the same for that text, which nobody finds out without this key. */
@@ -53,8 +53,8 @@ const oldKey = async (bytes: Bytes): Promise<Key> => {
   return {
     id,
     isNew: false,
-    open: async (locked) => {
-      if (locked.startsWith('7.')) return openBox(boxIn(locked), boxes)
+    open: async (locked, kind = 'text') => {
+      if (locked.startsWith('7.')) return openBox(boxIn(locked), kind, boxes)
       const [iv, text, tag] = locked.replace(/^2\./, '').split('|').map((part) => Uint8Array.fromBase64(part)) as [Bytes, Bytes, Bytes]
       return open(iv, text, tag, join(iv, text))
     },
@@ -74,7 +74,7 @@ const newKey = (bytes: Bytes): Key => {
   return {
     id: cipher.id,
     isNew: true,
-    open: async (locked) => openBox(boxIn(locked), cipher),
+    open: async (locked, kind = 'text') => openBox(boxIn(locked), kind, cipher),
     lock: async (what) => `7.${(await (typeof what === 'string' ? makeBox(encode(what), 'text', cipher) : makeBox(what, 'key', cipher))).toBase64()}`,
     derive: deriver(bytes),
   }
@@ -94,7 +94,7 @@ export const seal = async (content: object, key: Key) => {
 }
 export const unseal = async (data: string, key: Key) => {
   const { format_version: format, wrapped_cek: own, envelope } = JSON.parse(data)
-  const { version, content } = fromCbor(await openBox(Uint8Array.fromBase64(envelope), cipherOf(await key.open(own))))
+  const { version, content } = fromCbor(await openBox(Uint8Array.fromBase64(envelope), 'item', cipherOf(await key.open(own, 'key'))))
   if (format !== 1 || version !== '1') throw new Error('an item in another form')
   return content
 }

@@ -76,28 +76,33 @@ export type Cipher = {
   run: (use: 'encrypt' | 'decrypt', iv: Bytes, bytes: Bytes, beside: Bytes) => Promise<Bytes>
 }
 
+export type Kind = 'text' | 'item' | 'key'
 /** What can be locked, what stands beside it, and how much of its length is hidden. */
-const KINDS: Record<'text' | 'item' | 'key', { type: string, more: [name: number, value: number][], size?: (length: number) => number }> = {
+const KINDS: Record<Kind, { type: string, more: [name: number, value: number][], size?: (length: number) => number }> = {
   text: { type: 'application/x.bitwarden.utf8-padded', more: [], size: (length) => length - (length % 32) + 32 },
   item: { type: 'application/x.bitwarden.cbor-padded', more: [[-80002, 2], [-80001, 1]], size: () => 64 },
   key: { type: 'application/x.bitwarden.legacy-key', more: [] },
 }
+/** A key that is not filled up (RFC 9052 has this number for it). Bitwarden's programs open it as well, and may lock so after February 2027. */
+const BARE_KEY = 101
 const besideOf = (about: Bytes) => toCbor(['Encrypt0', about, new Uint8Array()])
 
-export const makeBox = async (bytes: Bytes, kind: keyof typeof KINDS, { id, algorithm, length, run }: Cipher) => {
+export const makeBox = async (bytes: Bytes, kind: Kind, { id, algorithm, length, run }: Cipher) => {
   const { type, more, size } = KINDS[kind]
   const about = toCbor(new Map<number, unknown>([[1, algorithm], [3, type], [4, Uint8Array.fromHex(id)], ...more]))
   const iv = random(length)
   return toCbor([about, new Map([[5, iv]]), await run('encrypt', iv, size ? pad(bytes, size(bytes.length)) : bytes, besideOf(about))])
 }
-export const openBox = async (box: Bytes, { id, algorithm, run }: Cipher) => {
+/** Opens only what was locked as that `kind`, or a text that somebody knows could stand in the place of a key. */
+export const openBox = async (box: Bytes, kind: Kind, { id, algorithm, run }: Cipher) => {
   const [about, open, locked] = fromCbor(box)
   const says = fromCbor(about)
   if (says.get(1) !== algorithm || says.get(4).toHex() !== id) throw new Error('locked with another key')
-  const { more, size } = Object.values(KINDS).find(({ type }) => type === says.get(3)) ?? unknown()
-  if (more.some(([name, value]) => (says.get(name) ?? value) !== value)) unknown()
+  const { type, more, size } = KINDS[kind]
+  const isBare = kind === 'key' && says.get(3) === BARE_KEY
+  if ((!isBare && says.get(3) !== type) || more.some(([name, value]) => (says.get(name) ?? value) !== value)) unknown()
   const bytes = await run('decrypt', open.get(5), locked, besideOf(about))
-  return size ? unpad(bytes) : bytes
+  return isBare ? pad(bytes, 65) : size ? unpad(bytes) : bytes
 }
 
 const gcm = async (secret: Bytes, use: 'encrypt' | 'decrypt', iv: Bytes, bytes: Bytes, additionalData: Bytes) => {

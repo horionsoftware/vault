@@ -39,6 +39,8 @@ const SEALED = JSON.stringify({
   wrapped_cek: '2.AwMDAwMDAwMDAwMDAwMDAw==|43iGbpQRvzNCb0pOkm7md3D5PJWxLNGAGepSNFpltvoO3QnVzI1DoYvb5uzm/qvvfnOA8NJ+F6YUqMK5y4HxAIebI7sgQOnaH5YsZ8ml13s=|CnbLfVmDMUkbbr09kghxhZkB5A55Fqhe7e5NkSiB75Q=',
   envelope: 'g1hHpQEDA3gjYXBwbGljYXRpb24veC5iaXR3YXJkZW4uY2Jvci1wYWRkZWQEUAEBAQEBAQEBAQEBAQEBAQE6AAE4gQI6AAE4gAGhBUwEBAQEBAQEBAQEBARY66Yrp2uMOPk18z/mh9Usd9J+3K1q5kX6FtulfaGq1nm1V9tYTrkWYa9mvd9FhRqNncACacaDZHSRR1pC+UUumaBjPVHdZ9p7bnFIvItEQEBi16pMn/8wPCT8p06I+3Kj49b9WGpTonraNPRZq0mkvB9lUHWVJaSYXjsweht9/KHfHGCZDONqMbybcoycpMffy/lfRctajBs77E/BXGeLR03gQtfZaiB92/3eIzmBICjJJJvRZNgb5beSL4M4eKGFeFiKKvmX6/jBOU9k1U+1iLTunzgexSmHgn9ZfeKrGfpVd2adv8I5FytVkbo=',
 })
+/** The key of that item's content in the other form that their module opens. */
+const BARE = '7.g1gcowE6AAERegMYZQRQDlX5x+Jxx9nrUHZAWEMTBKEFUAUFBQUFBQUFBQUFBQUFBQVYYMVwByLI0CKZbgnBR6IQqbo3p4aVMjepqFI3qjYfnthQtij83ZZyDpnGhF/hkMrsNt9QCzOWqcoSzLGFhty/ZIR4PgdyzDu5THitMxDprifz83rm8IoOm7Q05MyMXyXCkQ=='
 
 const text = (bytes: Bytes) => new TextDecoder().decode(bytes)
 const keyIn = (hex: string) => keyOf(Uint8Array.fromHex(hex))
@@ -52,10 +54,10 @@ test('both kinds of accounts open, and what is locked for them is what Bitwarden
   const item = await keyIn(ITEM_KEY)
   for (const { slow, key, id, locked, itemKey, folder } of [{ ...OLD, folder: undefined }, NEW]) {
     const main = await mainKey(...WHO, slow)
-    expect((await main.open(locked)).toHex()).toBe(key)
+    expect((await main.open(locked, 'key')).toHex()).toBe(key)
     const account = await keyIn(key)
     expect(account.id).toBe(id)
-    expect((await account.open(itemKey)).toHex()).toBe(ITEM_KEY)
+    expect((await account.open(itemKey, 'key')).toHex()).toBe(ITEM_KEY)
     expect(await made(1, () => main.lock(Uint8Array.fromHex(key)))).toBe(locked)
     expect(await made(folder ? 3 : 1, () => account.lock(Uint8Array.fromHex(ITEM_KEY)))).toBe(itemKey)
     if (!folder) continue
@@ -64,7 +66,7 @@ test('both kinds of accounts open, and what is locked for them is what Bitwarden
   }
   expect([text(await item.open(NAME)), text(await item.open(LATER))]).toEqual(['Example', 'Example'])
   expect(await made(2, () => item.lock('Example'))).toBe(NAME)
-  expect(await unseal(SEALED, item)).toEqual(CONTENT)
+  for (const own of [{}, { wrapped_cek: BARE }]) expect(await unseal(JSON.stringify({ ...JSON.parse(SEALED), ...own }), item)).toEqual(CONTENT)
   expect(await made(1, () => seal(CONTENT, item))).toBe(SEALED)
 })
 
@@ -96,8 +98,8 @@ test('texts of any length open again, and say less of it than an old lock does',
 test('nothing opens that was changed, or locked with another key', async () => {
   const [old, now, item] = [await keyIn(OLD.key), await keyIn(NEW.key), await keyIn(ITEM_KEY)]
   const others = [await keyOf(random(64)), await keyOf(makeKey(-70010, [3, 4, 5, 6]))]
-  const opens = (key: Key, locked: string) => key.open(locked).then(() => true, () => false)
-  for (const [key, locked] of [[old, OLD.itemKey], [now, NEW.itemKey], [now, NEW.folder], [item, NAME], [item, LATER]] as const) {
+  const opens = (key: Key, locked: string) => Promise.any([key.open(locked), key.open(locked, 'key')]).then(() => true, () => false)
+  for (const [key, locked] of [[old, OLD.itemKey], [now, NEW.itemKey], [now, NEW.folder], [item, NAME], [item, LATER], [item, BARE]] as const) {
     expect(await opens(key, locked)).toBe(true)
     for (const other of [...others, old, now, item].filter((one) => one !== key)) expect(await opens(other, locked)).toBe(false)
     const [kind, body] = [locked.slice(0, 2), locked.slice(2)]
@@ -107,6 +109,18 @@ test('nothing opens that was changed, or locked with another key', async () => {
     }
   }
   await expect(unseal(SEALED, others[0]!)).rejects.toThrow()
+})
+
+test('a text that somebody knows never stands for a key, nor a key for a text', async () => {
+  const words = 'the name of a folder that somebody else has thought of, 64 long.'
+  for (const [key, locked] of [[await keyIn(NEW.key), NEW.itemKey], [await keyIn(ITEM_KEY), BARE]] as const) {
+    await key.open(locked, 'key')
+    for (const kind of ['text', 'item'] as const) await expect(key.open(locked, kind)).rejects.toThrow()
+  }
+  const account = await keyIn(NEW.key)
+  const name = await account.lock(words)
+  expect(text(await account.open(name))).toBe(words)
+  for (const kind of ['key', 'item'] as const) await expect(account.open(name, kind)).rejects.toThrow()
 })
 
 test('a key or an item in a form that is not known is refused, and not guessed', async () => {

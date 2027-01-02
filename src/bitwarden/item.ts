@@ -3,7 +3,7 @@ import { type Line, type Rule, RULES, typeOf } from '../vault/entry'
 import { encode } from '../vault/file'
 import { equal, type Fields } from '../vault/items'
 import { counted, type Passkey } from '../vault/passkey'
-import { ADDRESS, lineIds, tidy } from '../vault/tidy'
+import { ADDRESS, filled, lineIds, tidy } from '../vault/tidy'
 import { type Key, keyOf, seal, textIn, unseal } from './locks'
 import { asThere, type There } from './merge'
 
@@ -41,7 +41,7 @@ const SAID = [
 /** As many as Bitwarden keeps. */
 const REMEMBERED = 5
 
-const keyFor = async ({ key }: Raw, account: Key) => (key ? keyOf(await account.open(key)) : account)
+const keyFor = async ({ key }: Raw, account: Key) => (key ? keyOf(await account.open(key, 'key')) : account)
 const parts = (raw: Raw): Record<string, unknown> => {
   const rest = Object.fromEntries(Object.entries(raw).filter(([name]) => !SAID.includes(name)))
   // the first website once more, for old programs. In a change it would be one more website
@@ -124,12 +124,13 @@ const summed = async (item: Open): Promise<Open> => {
   return uris.length ? { ...item, login: { ...item.login, uris } } : item
 }
 
-/** Bitwarden's programs cannot open an item with a passkey that lacks one of these. */
-const WHOLE = { counter: '0', discoverable: 'false', creationDate: '1970-01-01T00:00:00.000Z' }
+/** Bitwarden's programs cannot open an item with a passkey that lacks one of these, and in an old account no other item either. */
+const WHOLE = { keyType: 'public-key', keyAlgorithm: 'ECDSA', keyCurve: 'P-256', counter: '0', discoverable: 'false', creationDate: '1970-01-01T00:00:00.000Z' }
 /** The secret behind what a website locks with a passkey has no place there. */
 const bare = (passkey: Passkey): Passkey => {
   const { prf: _, ...others } = counted(passkey)
-  return { ...WHOLE, ...others }
+  if (!others.credentialId || !others.keyValue || !others.rpId) throw new Error('a passkey without all of its parts')
+  return { ...WHOLE, ...(filled(others) as Passkey) }
 }
 
 /** The key of an item that Vault makes there comes from its id here. So each device knows it again, whatever became of the answer. */
@@ -144,7 +145,7 @@ export const read = async (raw: Raw, account: Key, folders: Map<string | undefin
   // of a shared one sometimes only a part comes
   if (raw.organizationId || raw.partialData) return one
   try {
-    const secret = raw.key && (await account.open(raw.key))
+    const secret = raw.key && (await account.open(raw.key, 'key'))
     const key = secret ? await keyOf(secret) : account
     const fields = fromItem(isSealed(raw) ? unfold(raw, await unseal(raw.data!, key)) : await openEach(parts(raw), key), folders)
     const passkeys = Object.entries(fields).filter(([name]) => name.startsWith('passkey '))

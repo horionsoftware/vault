@@ -107,7 +107,7 @@ export const startAccount = (account: Account, memory: { read: () => Promise<Mem
     const kept = await memory.read()
     if (kept.locked === locked) return keyOf(Uint8Array.fromHex(kept.key!))
     const main = await mainKey(account.password, salt.trim().toLowerCase(), kdf)
-    const bytes = await main.open(locked).catch(() => {
+    const bytes = await main.open(locked, 'key').catch(() => {
       throw new Refused('password')
     })
     const opened = await keyOf(bytes).catch(() => {
@@ -135,7 +135,9 @@ export const startAccount = (account: Account, memory: { read: () => Promise<Mem
     read: async (ours: string[] = []): Promise<Omit<Whole, 'revision'>> => {
       const { profile, ciphers, folders, userDecryption } = await ask('/sync?excludeDomains=true')
       // a server in trouble can answer with nothing in it, and that would look as if everything was deleted
-      if (!profile?.id || !Array.isArray(ciphers) || !userDecryption?.masterPasswordUnlock) silent()
+      if (!profile?.id || !Array.isArray(ciphers) || !userDecryption) silent()
+      // such as one into which a company signs its people
+      if (!userDecryption.masterPasswordUnlock) throw new Refused('empty')
       // this number goes up once Bitwarden's programs take something only in a newer form
       if (profile.accountKeys?.securityState?.securityVersion > 2) throw new Refused('newer')
       key = await keyIn(userDecryption.masterPasswordUnlock)

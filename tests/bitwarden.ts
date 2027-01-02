@@ -240,7 +240,7 @@ export const bitwarden = async (clock: () => number, isNew = false) => {
     : Array.isArray(value) ? Promise.all(value.map((one) => unlock(one, own)))
     : value && typeof value === 'object' ? Object.fromEntries(await Promise.all(Object.entries(value).map(async ([part, one]) => [part, await unlock(one, own)])))
     : value
-  const keyFor = async (raw: Raw) => (raw.key ? keyOf(await key.open(raw.key)) : key)
+  const keyFor = async (raw: Raw) => (raw.key ? keyOf(await key.open(raw.key, 'key')) : key)
   /** How they show an item. */
   const show = async (raw: Raw): Promise<Raw> => {
     const { key: _, data, ...others } = raw
@@ -276,7 +276,7 @@ export const bitwarden = async (clock: () => number, isNew = false) => {
     return { ...only(BESIDE, item), data: await seal(readContent({ name, notes, typeData, fields: some(fields), passwordHistory: some(passwordHistory) }), own) }
   }
   /** One of them opens an item and saves it again. */
-  const openOne = async (raw: Raw) => ({ raw, item: await show(raw), own: raw.key ? await key.open(raw.key) : random(64) })
+  const openOne = async (raw: Raw) => ({ raw, item: await show(raw), own: raw.key ? await key.open(raw.key, 'key') : random(64) })
   const saveOne = async ({ id, creationDate, deletedDate }: Raw, item: Raw, own: Uint8Array<ArrayBuffer>) =>
     there.items.set(id, { ...(await save(item, await keyOf(own))), id, key: await key.lock(own), creationDate, deletedDate, revisionDate: now() })
   const folderNames = async () => new Map(await Promise.all([...there.folders].map(async ([id, name]) => [id, new TextDecoder().decode(await key.open(name))] as const)))
