@@ -1,6 +1,6 @@
 import { several, toFolders } from './entry'
 import { type Bytes, changePassword, create, encode, lockKey, mergeCopies, nameOf, open, random, read, Refused, same, save, unlockKey, type Vault } from './file'
-import { equal, erase, type Fields, type Item, type Items, left, merge, set, shown } from './items'
+import { equal, erase, type Fields, isFromFile, type Item, type Items, left, merge, set, shown } from './items'
 import { type Choices, CHOICES } from './maker'
 import { missing, renewed } from './old'
 
@@ -159,8 +159,7 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
       return isThere(item) && !item.kind ? [{ id, deleted: deleted === true, fields: renewed(fields) }] : []
     })
 
-  /** A file counts in seconds. */
-  const timeOf = (at: number) => (at < 1e11 ? at * 1000 : at)
+  const timeOf = (at: number) => (isFromFile(at) ? at * 1000 : at)
   /** Only of the fields that the page with these values shows. */
   const earlierIn = (item: Item = {}) =>
     Object.entries(item).flatMap(([field, all]) => {

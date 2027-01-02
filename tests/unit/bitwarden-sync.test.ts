@@ -97,6 +97,27 @@ test('nothing is done before the person has seen what there is to do', async () 
   expect(Object.values(await shows(device)).map(({ name }) => name).sort()).toEqual(['Bank', 'Only here', 'Only there'])
 })
 
+test('whoever imported their export and went on here and there keeps both, and only what both changed is the later one', async () => {
+  const there = await bitwarden(tick)
+  const id = await there.add({ ...LOGIN, notes: 'in the file', favorite: true, login: { ...LOGIN.login, totp: 'JBSWY3DPEHPK3PXP' } })
+  const { device, sign, agree } = connect(there, await begin())
+  await device.add({ [id]: { type: 'login', name: 'Bank', username: 'ada', password: 'first', code: 'JBSWY3DPEHPK3PXP', notes: 'in the file', 'site https://bank.example': true, favourite: true } })
+  await device.set(id, { username: 'typed here', password: 'typed here', code: null, 'line a': { name: 'PIN', value: '1', hidden: true }, 'site https://pay.bank.example': true })
+  // one date for the whole item, and it is the last one
+  await there.edit(id, ({ login }) => ({ notes: null, favorite: false, login: { ...login, password: 'typed there', uris: [...login.uris, { uri: 'https://app.bank.example', match: null }] } }))
+  await sign()
+  await agree()
+  expect((await shows(device))[id]).toEqual({
+    type: 'login', name: 'Bank', username: 'typed here', password: 'typed there', 'line a': { name: 'PIN', value: '1', hidden: true },
+    'site https://bank.example': true, 'site https://pay.bank.example': true, 'site https://app.bank.example': true,
+  })
+  expect((await device.earlier(id)).map(({ field, value }) => `${field} ${value}`)).toContain('password typed here')
+  const [item] = await there.list()
+  expect(item).toMatchObject({ notes: null, favorite: false, login: { username: 'typed here', password: 'typed there', totp: null }, fields: [{ name: 'PIN' }] })
+  expect(item!.login.uris).toHaveLength(3)
+  await settle(there, connect(there, device))
+})
+
 test('a change here gets there, with nothing else touched, and the other way round', async () => {
   const { there, device, meet } = await pair()
   const fields = [{ type: 0, name: 'PIN', value: '1' }, { type: 0, name: 'Code', value: '2' }]
