@@ -231,12 +231,12 @@ const serve = async () => {
   const there: { bitwarden?: Bitwarden } = {}
   const answer = async (request: IncomingMessage, response: ServerResponse) => {
     const { url = '', method, headers } = request
-    if (/\.bitwarden\.com$/.test(headers.host!)) {
+    if (headers.host!.endsWith('.bitwarden.com')) {
       const text = Buffer.concat(await request.toArray()).toString()
       const body = headers['content-type']?.includes('form') ? new URLSearchParams(text) : text
-      const { status, ...came } = await there.bitwarden!.fetch(`https://${headers.host}${url}`, { method, body, headers: headers as Record<string, string>, credentials: headers.cookie ? 'include' : 'omit' })
-        .then(async (answer) => ({ status: answer.status, text: await answer.text() }))
-      return void response.writeHead(status).end(came.text)
+      const credentials = headers.cookie ? 'include' : 'omit'
+      const came = await there.bitwarden!.fetch(`https://${headers.host}${url}`, { method, body, headers: headers as Record<string, string>, credentials })
+      return void response.writeHead(came.status).end(await came.text())
     }
     const { pathname, search } = new URL(url, 'http://shop.example')
     // some websites never come to an end of their loading
