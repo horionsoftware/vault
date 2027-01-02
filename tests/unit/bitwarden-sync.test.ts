@@ -177,6 +177,25 @@ test('what is deleted on one side goes to the trash of the other, and nothing is
   expect([await here(), await names()]).toEqual([['cd', ''], ['CD', '']])
 })
 
+test('what somebody brings back or changes here is made once more there, when it was deleted there for good meanwhile', async () => {
+  const counts = { credentialId: crypto.randomUUID(), rpId: 'shop.example', userName: 'ada', counter: '7', creationDate: '2026-12-01T00:00:00.000Z' }
+  const { there, device, meet } = await pair({ a: { name: 'A', password: 'a' }, b: { name: 'B' }, c: { name: 'C', [`passkey ${counts.credentialId}`]: counts } })
+  await device.remove('a')
+  await meet()
+  there.emptyTrash()
+  await device.restore('a')
+  expect(await meet()).toEqual({ state: 'done', stuck: [] })
+  expect([Object.keys(await shows(device)).join(''), (await there.list()).map(({ name }) => name).join('')]).toEqual(['abc', 'ABC'])
+
+  const idOf = async (name: string) => (await there.list()).find((item) => item.name === name)!.id
+  await device.set('b', { notes: 'typed here' })
+  there.erase(await idOf('B'), await idOf('C'))
+  await meet()
+  expect(await shows(device), 'nobody touched the other one here, whose passkey counts by the clock').toMatchObject({ a: {}, b: { notes: 'typed here' } })
+  expect([Object.keys(await shows(device, true)), (await there.list()).map(({ name }) => name).join('')]).toEqual([['c'], 'AB'])
+  await settle(there, { meet })
+})
+
 test('two changes of one item both stay, and of one field the later one', async () => {
   const { there, device, meet } = await pair({ a: { name: 'A', username: 'ada', password: 'first', notes: 'n' } })
   const [{ id }] = await there.list() as [{ id: string }]
@@ -256,6 +275,7 @@ test('trouble on one side empties no other', async () => {
   await device.set('i1', { password: 'q' })
   await expect(meet(), 'an answer without an account').rejects.toThrow('silent')
   there.trouble = undefined
+  await meet()
 
   there.erase(...(await there.list()).slice(0, 25).map(({ id }) => id))
   expect(await meet()).toMatchObject({ state: 'asks', question: { here: { ...none, dropped: 25 } } })
@@ -279,6 +299,8 @@ test('what belongs to others, or does not open, stays as it is and comes in nowh
   Object.assign(there.items.get(shared)!, { organizationId: crypto.randomUUID() })
   Object.assign(there.items.get(broken)!.login, { password: there.items.get(shared)!.login.password })
   Object.assign(there.items.get(whole)!, { name: null, login: null, data: '{"format_version":1}' })
+  const half = await there.add({ ...LOGIN, name: 'Only half of it came' })
+  Object.assign(there.items.get(half)!, { partialData: '{}' })
   const before = structuredClone([...there.items.values()])
   // somebody has imported them from a file
   const { sign, meet, agree, device } = connect(there, await begin({ [shared]: { name: 'Shared', password: 'another' }, mine: { name: 'Mine' } }))
@@ -288,8 +310,8 @@ test('what belongs to others, or does not open, stays as it is and comes in nowh
   await device.remove(shared)
   await meet()
   expect(Object.keys(await shows(device))).toEqual(['mine'])
-  expect([...there.items.values()].slice(0, 3)).toEqual(before)
-  expect(there.items.size).toBe(4)
+  expect([...there.items.values()].slice(0, 4)).toEqual(before)
+  expect(there.items.size).toBe(5)
 })
 
 test('one item that the account does not take stops no other, and is not sent again before it changes', async () => {
