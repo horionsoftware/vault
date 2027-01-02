@@ -58,13 +58,12 @@ websites it offers to save a login, fills in the logins, cards and addresses, an
 
 ## Data
 
-Tick these five, and nothing else:
+Tick these four, and nothing else:
 
 - **Personally identifiable information**: usernames, and the names, addresses, email addresses, phone numbers, and
   social security, passport and licence numbers of identities.
 - **Financial and payment information**: cards.
 - **Authentication information**: passwords, verification codes, passkeys and SSH keys.
-- **Web history**: the addresses of the websites of the logins, and that of an open page with a field for one.
 - **Website content**: the picture of the page for "Scan QR code", which is not kept.
 
 Also tick the three sentences below them:
@@ -74,9 +73,13 @@ Also tick the three sentences below them:
 - It is not used to judge whether somebody can pay, nor for lending.
 
 It has to be declared although it is locked before it leaves the device, and also what never leaves it:
-[Chrome's questions 3 and 4](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq). Mozilla counts only what leaves the
-browser: its manifest names the first three as optional, and Firefox asks for them when somebody starts Sync. What leaves has the addresses of saved
-logins, and no visits, so it is no browsing activity there.
+[Chrome's questions 3 and 4](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq).
+
+**Web history** stays out: the store explains it to people as "the list of web pages a user has visited", and Vault keeps no such list. It reads the
+address of the open page, to know which logins fit. If Chrome's reviewer wants it ticked for that, tick it.
+
+Mozilla counts only what leaves the browser: its manifest names the first three as optional, and Firefox asks for them when somebody starts Sync.
+What leaves has the addresses of saved logins, and no visits, so it is no browsing activity there.
 
 ## Pictures
 
