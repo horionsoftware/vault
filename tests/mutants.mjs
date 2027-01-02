@@ -373,6 +373,8 @@ const mutants = [
   ['an item in a later form is read as if it was one of today', '../bitwarden/locks', "if (format !== 1 || version !== '1') throw new Error('an item in another form')", ''],
   ['an old account opens nothing in the form that comes in 2027', '../bitwarden/locks', "if (locked.startsWith('7.')) return openBox(boxIn(locked), boxes)", ''],
   ['the key of an item goes out as a text', '../bitwarden/locks', "makeBox(what, 'key', cipher)", "makeBox(what, 'text', cipher)"],
+  ['one folder that does not open holds up everything', '../bitwarden/account', ', () => []))', '))'],
+  ['folders in a later form are gone here', '../bitwarden/account', "if (named.length && !names.size) throw new Refused('newer')", ''],
   ['an account in a later form is written to', '../bitwarden/account', "if (profile.accountKeys?.securityState?.securityVersion > 2) throw new Refused('newer')", ''],
   ['what nobody here knows is lost from a sealed item', '../bitwarden/item', '...before,\n    name:', 'name:'],
   ['what nobody here knows is lost beside a sealed item', '../bitwarden/item', '{ ...parts(raw), ...(await sealed(', '{ ...(await sealed('],

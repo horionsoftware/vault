@@ -122,8 +122,10 @@ export const startAccount = (account: Account, memory: { read: () => Promise<Mem
       if (profile.accountKeys?.securityState?.securityVersion > 2) throw new Refused('newer')
       key = await keyIn(userDecryption.masterPasswordUnlock)
       whose = { encryptedFor: profile.id, encryptedByKeyId: key.id }
-      const named = (folders as { id: string, name: string }[]).map(async ({ id, name }) => [id, new TextDecoder().decode(await key.open(name))] as const)
-      names = new Map(await Promise.all(named))
+      // one that does not open stays there, and is none here. When none of them does, they are in a form that came later
+      const named = (folders as { id: string, name: string }[]).map(({ id, name }) => key.open(name).then((bytes) => [[id, new TextDecoder().decode(bytes)] as const], () => []))
+      names = new Map((await Promise.all(named)).flat())
+      if (named.length && !names.size) throw new Refused('newer')
       raws = new Map((ciphers as Raw[]).map((raw) => [raw.id, raw]))
       return { email: profile.email, items: await Promise.all([...raws.values()].map((raw) => read(raw, key, names))), folders: ids() }
     },

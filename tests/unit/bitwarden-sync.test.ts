@@ -482,6 +482,22 @@ test('what belongs to others, or does not open, stays as it is and comes in nowh
   expect(there.items.size).toBe(5)
 })
 
+test('a folder whose name does not open stays as it is, and so does where its items lie', async () => {
+  const [there, other] = [await bitwarden(tick), await bitwarden(tick)]
+  const id = await other.addFolder('Lost')
+  const lost = other.folders.get(id)!
+  there.folders.set(id, lost)
+  await there.addFolder('Work')
+  const item = await there.add({ ...LOGIN, folderId: id })
+  const { sign, meet, agree, device } = connect(there, await begin())
+  await sign()
+  await agree()
+  await device.set(item, { password: 'second' })
+  expect(await meet()).toEqual({ state: 'done', stuck: [] })
+  expect([(await shows(device))[item].password, await device.folders()]).toEqual(['second', ['Work']])
+  expect([there.folders.get(id), there.items.get(item)!.folderId]).toEqual([lost, id])
+})
+
 test('one item that the account does not take stops no other, and is not sent again before it changes', async () => {
   const { there, device, meet } = await pair({ a: { name: 'A' }, b: { name: 'B' } })
   const tooLong = 'x'.repeat(isNew ? 400_000 : 10_000)
@@ -548,12 +564,15 @@ test('the main password stays here, one sign-in lasts an hour, and each refusal 
 })
 
 test('an account in a form that came later is left alone', async () => {
-  const { there, device, meet } = await pair({ a: { name: 'A' } })
+  const { there, device, meet } = await pair({ a: { name: 'A', folder: 'Work' } })
   await device.set('a', { name: 'B' })
-  const before = there.asked.length
+  const [before, [work]] = [there.asked.length, [...there.folders]]
   there.version = 3
   await expect(meet()).rejects.toMatchObject({ why: 'newer' })
   there.version = undefined
+  there.folders.set(work![0], '9.AAAA')
+  await expect(meet(), 'each folder would be gone').rejects.toMatchObject({ why: 'newer' })
+  there.folders.set(...work!)
   there.locked = await (await mainKey(PASSWORD, 'ada@mail.example', { kdfType: 0, iterations: 5000 })).lock(random(32))
   await expect(meet()).rejects.toMatchObject({ why: 'newer' })
   expect(there.asked.slice(before).filter((asked) => !asked.startsWith('GET'))).toEqual([])
