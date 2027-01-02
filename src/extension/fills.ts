@@ -47,15 +47,17 @@ export const startFills = (vault: Pick<Vault, 'key' | 'list' | 'use'>) => {
     const item = (await items()).find((item) => item.id === id && !item.deleted)
     const { url } = await chrome.tabs.get(tabId)
     if (!item || !/^https?:/.test(url ?? '')) return false
+    const { origin } = new URL(url!)
     const all = await look(tabId, asksFor(item))
-    const own = all.filter(isOf(new URL(url!).origin))
+    const own = all.filter(isOf(origin))
     if (item.entry.type === 'login') {
       const { rule } = await settings.read()
       const isFor = (href: string) => groupOf(item.entry.sites, placeOf(href), rule) !== 'other'
-      const [first] = own
+      const first = own.find(({ origin, href }) => origin === frame || isFor(href)) ?? own[0]
       if (!first) return false
-      // it can be for the page, and not for a frame of the same owner that has the form
-      if (!sure && frame !== first.origin && !isFor(first.href)) return isFor(url!) && first.origin
+      // It can be for the page, and not for a frame of the same owner that has the form. One from the address of the page is as good as the page
+      const isForPage = isFor(url!)
+      if (!sure && !isFor(first.href) && !(isForPage && [origin, frame].includes(first.origin))) return isForPage && first.origin
       return into([first], item, before)
     }
     // A shop can have the form for a card in a frame of its bank, or a frame for each field. Any other frame, such as an advert, could show such a form as

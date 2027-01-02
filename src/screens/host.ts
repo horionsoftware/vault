@@ -1,6 +1,9 @@
+import type { Account } from '../bitwarden/account'
+import type { Done, Question } from '../bitwarden/sync'
 import type { Entry, Rule } from '../vault/entry'
+import type { Refused } from '../vault/file'
 import type { Place } from '../vault/site'
-import type { Vault } from '../vault/vault'
+import type { Unreached, Vault } from '../vault/vault'
 
 /** The choices of this device. */
 export type Settings = {
@@ -92,10 +95,20 @@ export type Page = Place & {
   scan: () => Promise<string | undefined>
 }
 
+/**
+ * How a Bitwarden account and the vault stand, and when both were last in step (`at`). `looks`: that is not known yet. `asks`: a person looks at the
+ * `question` before anything is done. `kept in`: Firefox lets nothing leave before the person says yes. All others are why it did not work.
+ */
+export type Bitwarden = { email?: string, at?: number } & (
+  { state: 'asks', question: Question } | ({ state: 'done' } & Done) | { state: 'looks' | 'kept in' | Refused['why'] | Unreached['why'] }
+)
+
 /** What differs between the places where the screens show: the website, the extension's tab and its popup. */
 export type Host = {
-  /** The key stays out of every screen. `pin` is how long the PIN is, when there is one. */
-  vault: Omit<Vault, 'key' | 'status' | 'signIn'> & { status: () => Promise<Awaited<ReturnType<Vault['status']>> & { pin?: number }> }
+  /** The key stays out of every screen. `pin` is how long the PIN is, when there is one, and `bitwarden` how it stands with an account there. */
+  vault: Omit<Vault, 'key' | 'status' | 'signIn' | 'whole' | 'takeIn' | 'noteBitwarden'> & {
+    status: () => Promise<Awaited<ReturnType<Vault['status']>> & { pin?: number, bitwarden?: Bitwarden }>
+  }
   /** Calls `heard` when something changed that this window did not do: another window's edit, a sync, a lock. Answers how to stop. */
   listen: (heard: () => void) => () => void
   /** Shows FKN's own sign-in, or its unlock. Answers whether FKN can be asked now. A popup is closed by then. */
@@ -120,6 +133,17 @@ export type Host = {
   leave?: (change: Left) => void
   /** Only in the extension: a PIN that opens the vault until the browser closes. `open` answers whether it did, and `set` without one takes it away. */
   pin?: { set: (pin?: string) => Promise<void>, open: (pin: string) => Promise<boolean> }
+  /**
+   * Only in the extension, since no website may ask Bitwarden: an account that is kept in step. `connect` takes a whole one, or what is new of it, and
+   * answers whether the person let it.
+   */
+  bitwarden?: {
+    connect: (account: Partial<Account>) => Promise<boolean>
+    agree: () => Promise<void>
+    /** Also tries again what was not taken before. */
+    sync: () => Promise<void>
+    drop: () => Promise<void>
+  }
   /** Only where the browser says when the computer locks. */
   hearsLock?: boolean
   /** Only in the extension: how the keyboard fills in a login, and where the browser changes that. */

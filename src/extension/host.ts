@@ -12,6 +12,9 @@ export const background = far<Background>()
 const quiet: Host['vault'] = Object.assign(Object.create(background), { use: async () => {}, keepMade: (made: string) => background.keepMade(made, true) })
 export const vaultFor = (isPrivate?: boolean): Host['vault'] => (isPrivate ? quiet : background)
 
+/** Firefox asks the person before anything leaves. The question comes first after the press, or Firefox does not ask. */
+const mayLeave = async () => import.meta.env.MODE !== 'firefox' || browser.permissions.request({ data_collection: SENT })
+
 /** What the popup and the tab have in common. */
 export const host: Host = {
   vault: background,
@@ -22,8 +25,17 @@ export const host: Host = {
     chrome.runtime.onMessage.addListener(hear)
     return () => chrome.runtime.onMessage.removeListener(hear)
   },
-  // the question comes first after the press, or Firefox does not ask the person
-  signIn: async () => (import.meta.env.MODE !== 'firefox' || (await browser.permissions.request({ data_collection: SENT }))) && background.signIn(),
+  signIn: async () => (await mayLeave()) && background.signIn(),
+  bitwarden: {
+    connect: async (account) => {
+      const isLet = await mayLeave()
+      if (isLet) await background.connectBitwarden(account)
+      return isLet
+    },
+    agree: background.agreeBitwarden,
+    sync: async () => void ((await mayLeave()) && (await background.syncBitwarden())),
+    drop: background.dropBitwarden,
+  },
   pin: { set: background.setPin, open: background.openWithPin },
   hearsLock: !!chrome.idle,
   settings: {
@@ -56,6 +68,8 @@ export const host: Host = {
 // these pages ask
 if (import.meta.env.BUILD) void background.build().catch(() => 0).then((build) => build === import.meta.env.BUILD || chrome.runtime.reload())
 
+// what is new in a Bitwarden account comes in by the time that somebody looks
+void background.meetBitwarden().catch(() => {})
 // opening one of these pages counts too
 void background.use()
 for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => void background.use(), true)
@@ -65,7 +79,7 @@ for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => void
  * be the main password. So no form of these pages is sent, and its listeners hear of it all the same.
  */
 HTMLFormElement.prototype.requestSubmit = function () {
-  this.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true }))
+  if (this.reportValidity()) this.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true }))
 }
 // Enter in a field comes as a click on the button, too
 addEventListener('click', (event) => {

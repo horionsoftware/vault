@@ -57,12 +57,22 @@ const iconOf = (address: string) => {
   return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#2a5cab" d="M0 0h16v16H0z"/><text x="8" y="12" font-size="11" text-anchor="middle" fill="#fff">${new URL(address).host[0]}</text></svg>`)}`
 }
 
+/** What the extension does with a Bitwarden account. */
+const meets = (name: string) => async (...given: unknown[]) => {
+  standIn.calls.push([name, ...given])
+  const { next } = standIn
+  if (next instanceof Error) throw next
+  if (next !== 'no') standIn.bitwarden = next
+  return next !== 'no'
+}
+const act = (name: string) => async () => void (await meets(name)())
+
 /** The first of the steps is among the settings, too. */
 const SAVING = standIn.steps[0]!
 const extension = (): Host => ({
   vault: {
     ...real,
-    status: async () => ({ ...(await real.status()), pin: await pin.length() }),
+    status: async () => ({ ...(await real.status()), pin: await pin.length(), bitwarden: standIn.bitwarden }),
     lock: () => {
       real.lock()
       void session.remove('left')
@@ -75,6 +85,7 @@ const extension = (): Host => ({
     return () => {}
   },
   signIn: () => real.signIn(signIn),
+  bitwarden: { connect: meets('connect'), agree: act('agree'), sync: act('sync'), drop: act('drop') },
   settings,
   draft: {
     read: async () => (vault.key() && (await session.get<{ draft?: Draft }>()).draft) || undefined,

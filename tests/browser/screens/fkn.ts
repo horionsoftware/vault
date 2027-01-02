@@ -1,4 +1,5 @@
 import type { Fkn } from '../../../src/vault/device'
+import type { Bitwarden } from '../../../src/screens/host'
 import { type Reach, Unreached, type Vault } from '../../../src/vault/vault'
 import { account, computer } from '../../fakes'
 
@@ -17,6 +18,9 @@ const standIn = {
   isFull: false,
   /** FKN answers after this. */
   wait: Promise.resolve(),
+  /** How a Bitwarden account stands, and after the next press. Or what that press hears instead. */
+  bitwarden: undefined as Bitwarden | undefined,
+  next: undefined as Bitwarden | 'no' | Error | undefined,
   /** Has the screens look again, as after a change in another window. */
   tell: () => {},
   /** Every call that leaves the screens. */

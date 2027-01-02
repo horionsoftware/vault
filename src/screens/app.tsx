@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { equal } from '../vault/items'
 import { type Item, nested, suggested } from '../vault/shown'
+import { Bitwarden } from './bitwarden'
 import { Edit } from './edit'
 import { useConfirm, useFill } from './fill'
 import { Folders } from './folders'
@@ -41,10 +42,11 @@ const PLACES: Record<string, FunctionComponent> = {
   other: Other,
   import: Import,
   export: Export,
+  bitwarden: Bitwarden,
   ready: Ready,
 }
 /** A popup closes when the browser asks for a file, or shows a window of its own. */
-const IN_TAB = ['create', 'open', 'passkey', 'sync', 'other', 'import', 'export', 'ready']
+const IN_TAB = ['create', 'open', 'passkey', 'sync', 'other', 'import', 'export', 'bitwarden', 'ready']
 
 /** Goes on with what somebody chose in the web page, after the main password where the item wants it. The popup is closed once something is filled. */
 const Begin = ({ item, fills }: { item?: Item, fills: boolean }) => {
@@ -201,7 +203,7 @@ export const App = ({ host }: { host: Host }) => {
     : name === 'past' && item ? <Past key={id} item={item} />
     : name === 'edit' && ((item && !item.deleted) || draft.some((one) => one.id === id)) ? <Edit key={id} id={id} item={item} />
     : Place && <Place />
-  const tab = place.startsWith('settings') || ['password', 'folders', 'trash', 'import', 'export', 'sync', 'other'].includes(name) ? 'settings' : ['generator', 'made'].includes(name) ? 'generator' : ''
+  const tab = place.startsWith('settings') || ['password', 'folders', 'trash', 'import', 'export', 'bitwarden', 'sync', 'other'].includes(name) ? 'settings' : ['generator', 'made'].includes(name) ? 'generator' : ''
   const isBeside = isWide && tab === '' && name !== 'account' && name !== 'ready'
   const isFiltered = Object.values(filter).some((value) => value !== undefined)
   return (

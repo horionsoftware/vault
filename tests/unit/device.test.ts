@@ -84,6 +84,9 @@ test('a backup brings back what is missing and overwrites nothing', async () => 
   await device.erase('erased')
   await device.changePassword(NEW)
   await device.bringBack(backup)
+  const after = await device.backup()
+  await device.bringBack(backup)
+  expect(await device.backup(), 'all of it is there').toBe(after)
   expect(await shows(device)).toEqual({ bank: { password: 'second' }, erased: { password: 'one' }, deleted: { password: 'three' } })
 
   const other = await begin('somebody else')

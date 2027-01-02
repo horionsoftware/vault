@@ -7,7 +7,8 @@ import { expect, test } from 'vitest'
 import { Refused } from '../../src/vault/file'
 import { readExport } from '../../src/vault/import'
 
-const INSIDE = JSON.stringify({ encrypted: false, folders: [], items: [{ id: 'shop', type: 1, name: 'Shop', login: { username: 'me', password: 'pw' } }] })
+const SHOP = '5b1f6c1e-0000-4000-8000-000000000001'
+const INSIDE = JSON.stringify({ encrypted: false, folders: [], items: [{ id: SHOP, type: 1, name: 'Shop', login: { username: 'me', password: 'pw' } }] })
 const refused = (why: Refused['why']) => expect.objectContaining({ why })
 const open = (file: object, password?: string) => readExport(new TextEncoder().encode(JSON.stringify(file)), password)
 
@@ -36,7 +37,7 @@ const lock = (password: string, kdf: { kdfType: 0 | 1, kdfIterations: number, kd
 test('it opens with its password only', async () => {
   for (const kdf of [{ kdfType: 0, kdfIterations: 5000 }, { kdfType: 1, kdfIterations: 2, kdfMemory: 16, kdfParallelism: 4 }] as const) {
     const file = lock('pass wörd', kdf)
-    expect(await open(file, 'pass wörd')).toEqual({ shop: { type: 'login', name: 'Shop', username: 'me', password: 'pw' } })
+    expect(await open(file, 'pass wörd')).toEqual({ [SHOP]: { type: 'login', name: 'Shop', username: 'me', password: 'pw' } })
     await expect(open(file)).rejects.toThrow(refused('password'))
     await expect(open(file, 'another')).rejects.toThrow(refused('password'))
     const changed = { ...file, data: file.data.replace(/^2\.(.)/, (_, letter) => (letter === 'A' ? '2.B' : '2.A')) }

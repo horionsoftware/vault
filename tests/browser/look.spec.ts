@@ -2,6 +2,7 @@
 import { type BrowserContextOptions, expect, type Page, test } from '@playwright/test'
 import axe from 'axe-core'
 
+import type { Bitwarden } from '../../src/screens/host'
 import { several } from '../../src/vault/entry'
 import { begin, changed, choose, exchange, field, fill, lockWithPasskey, names, noDisk, open, PASSWORD, press, search, stand, title, unlock, zip } from './hands'
 import { LOGINS } from './logins'
@@ -407,6 +408,35 @@ walk('the settings', ['popup', 'phone', 'wide'], async (page, look, format, addr
   if (format === 'phone') return
   await tick(page, 'Unlock with a PIN').click()
   await look('ask-pin')
+})
+
+walk('a Bitwarden account', ['popup', 'wide'], async (page, look, format, address) => {
+  const stands = (now?: Bitwarden) => page.evaluate((now) => {
+    standIn.bitwarden = now
+    standIn.tell()
+  }, now)
+  const email = 'ada.augusta.byron.countess.of.lovelace@friends-of-the-botanical-garden.example'
+  await stand(page, address, ITEMS)
+  await stands({ state: 'signed out', email })
+  await expect(page.locator('.line')).toBeVisible()
+  await look('list-bitwarden')
+  if (format === 'popup') return
+  await stands()
+  await open(page, 'Settings', 'Vault', 'Bitwarden')
+  await look('bitwarden')
+  await stands({ state: 'asks', email, question: { email, both: 285, here: { made: 0, changed: 0, dropped: 0 }, there: { made: 12, changed: 1, dropped: 3 } } })
+  await expect(page.getByText('285 items in both')).toBeVisible()
+  await look('bitwarden-asks')
+  await stands({ state: 'done', email, at: Date.now(), stuck: { bank: 'The field Notes exceeds the maximum encrypted value length of 10000 characters.' }, apart: 3 })
+  await expect(page.getByRole('heading', { name: 'Not synced' })).toBeVisible()
+  await look('bitwarden-done')
+  for (const state of ['password', 'signed out', 'silent'] as const) {
+    await stands({ state, email, at: Date.now() })
+    await expect(page.locator('.card')).toHaveText(new RegExp(`${email}.*Bitwarden`))
+    await look(`bitwarden-${state.replace(' ', '-')}`)
+  }
+  await press(page, 'Disconnect')
+  await look('ask-disconnect')
 })
 
 walk('a locked vault', ['popup', 'phone', 'wide'], async (page, look, format, address) => {

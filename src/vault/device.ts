@@ -1,6 +1,7 @@
+import { namesHere } from './bitwarden'
 import { several, toFolders } from './entry'
 import { type Bytes, changePassword, create, encode, lockKey, mergeCopies, nameOf, open, random, read, Refused, same, save, unlockKey, type Vault } from './file'
-import { equal, erase, type Fields, type Item, type Items, left, merge, set, shown } from './items'
+import { equal, erase, type Fields, isFromFile, type Item, type Items, lastOf, left, merge, set, shown } from './items'
 import { type Choices, CHOICES } from './maker'
 import { missing, renewed } from './old'
 
@@ -13,9 +14,10 @@ export type Memory = { used: Record<string, number>, choices: Choices, made: { v
 /**
  * All that a device keeps, always written as a whole: its copy of the vault, and which version at FKN is inside it. `end` is how the file of that version
  * ended. Ours ends otherwise as long as something waits here. `locked` is the vault's key under the answer of the passkey, and `memory` is locked under
- * the vault's key. `signedIn`: somebody signed in to FKN here, which lasts for longer than the vault, until they sign out.
+ * the vault's key, and so is `bitwarden`, what was last seen of an account there. `signedIn`: somebody signed in to FKN here, which lasts for longer than
+ * the vault, until they sign out.
  */
-export type Kept = { file?: Bytes, seen?: { version: string, end: string }, passkey?: Passkey & { locked: Bytes }, memory?: Bytes, signedIn?: true }
+export type Kept = { file?: Bytes, seen?: { version: string, end: string }, passkey?: Passkey & { locked: Bytes }, memory?: Bytes, bitwarden?: Bytes, signedIn?: true }
 /** Gives back exactly what was written, or throws, unless it was asked for `anyway`. */
 export type Store = { read: (anyway?: true) => Promise<Kept>, write: (kept: Kept) => Promise<void> }
 /** Runs one piece of work at a time among all windows of the device. */
@@ -40,10 +42,16 @@ export type Fkn = {
  */
 export type Synced = { state: 'done' | 'locked' | 'busy' | 'empty' | 'other' | 'newer' | 'damaged', version: string | null }
 
+/** The item that says how Vault signs in to a Bitwarden account, when somebody keeps one in step with the vault. It is none of the list, and never goes there. */
+export const BITWARDEN = 'bitwarden'
+
 const REMEMBERED = 200
 
 /** The tag of AES-GCM, which no two files share. */
 const end = (file: Bytes) => file.slice(-16).toHex()
+
+/** An item is gone when nothing is left but what a device that had not heard of that can have written: a star, or another name for its folder. */
+export const isThere = (item: Item = {}) => Object.keys(shown(item)).some((name) => !['deleted', 'type', 'folder', 'favourite'].includes(name))
 
 /** One window's vault. All windows of a device share the store. `changed` runs after every change that is on the disk, and nobody waits for it. */
 export const startDevice = (store: Store, alone: Alone, changed = async () => {}) => {
@@ -85,11 +93,11 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
    */
   const take = (theirs: Vault, bytes: Bytes, version: string, own?: Bytes, wasHere = !!own) =>
     alone(async () => {
-      const { file, passkey, memory, ...kept } = await store.read()
+      const { file, passkey, memory, bitwarden, ...kept } = await store.read()
       if (wasHere && !(own ? await keyOf(file, own) : file)) return undefined
       const both = file ? mergeCopies(await open(file, own ?? theirs.key), theirs) : theirs
-      // both belong to the key of the vault that was here
-      const stays = (await keyOf(file, theirs.key)) && { passkey, memory }
+      // they belong to the key of the vault that was here
+      const stays = (await keyOf(file, theirs.key)) && { passkey, memory, bitwarden }
       await store.write({ ...kept, file: same(both, theirs) ? bytes : await save(both), seen: { version, end: end(bytes) }, ...stays })
       return both
     })
@@ -148,17 +156,16 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
     key = vault.key
   }
 
-  /** It is gone when nothing is left but what a device that had not heard of that can have written: a star, or another name for its folder. */
-  const isThere = (item: Item = {}) => Object.keys(shown(item)).some((name) => !['deleted', 'type', 'folder', 'favourite'].includes(name))
-  /** One with a `kind` is not for the list. */
+  /** One with a `kind` is not for the list. That of a Bitwarden account can have lost its own, when one device ends what another one still adds to. */
   const listOf = (items: Items) =>
     Object.entries(items).flatMap(([id, item]) => {
       const { deleted = false, ...fields } = shown(item)
-      return isThere(item) && !item.kind ? [{ id, deleted: deleted === true, fields: renewed(fields) }] : []
+      return isThere(item) && !item.kind && id !== BITWARDEN ? [{ id, deleted: deleted === true, fields: renewed(fields) }] : []
     })
+  /** Before anything goes to that account again, a person looks at what it is. */
+  const unasked = (items: Items) => (shown(items[BITWARDEN] ?? {}).since ? set(items, { [BITWARDEN]: { since: null } }, by()) : items)
 
-  /** A file counts in seconds. */
-  const timeOf = (at: number) => (at < 1e11 ? at * 1000 : at)
+  const timeOf = (at: number) => (isFromFile(at) ? at * 1000 : at)
   /** Only of the fields that the page with these values shows. */
   const earlierIn = (item: Item = {}) =>
     Object.entries(item).flatMap(([field, all]) => {
@@ -195,8 +202,12 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
       const vault = await create(password, by())
       await begin(vault, await save(vault))
     },
-    /** Starts from a backup, on a device without a vault. */
-    startFrom: async (backup: Bytes, password: string) => begin(await open(backup, password), backup),
+    /** Starts from a backup, on a device without a vault. A Bitwarden account does not come back, as with `bringBack`. */
+    startFrom: async (backup: Bytes, password: string) => {
+      const vault = await open(backup, password)
+      const { [BITWARDEN]: account, ...items } = vault.items
+      await begin({ ...vault, items }, account ? await save({ ...vault, items }) : backup)
+    },
     unlock: async (secret: string | Bytes) => {
       const { file } = await store.read()
       if (!file) throw new Refused('password')
@@ -248,7 +259,8 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
       // it was locked since they asked, or is another one by now
       if (!own || own !== key) throw new Refused('password')
       if (found.version !== version) throw new Refused('other')
-      await goOnWith(found, own)
+      await edit(unasked)
+      await goOnWith({ ...found, vault: { ...found.vault, items: unasked(found.vault.items) } }, own)
     },
     /** Takes the vault off this device, also a damaged one. Answers whether somebody is signed in to FKN here, which stays noted until they sign out. */
     forget: () =>
@@ -317,27 +329,52 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
       edit((items) => {
         const fresh = Object.entries(many).map(([id, fields]) => {
           const [item, now] = [items[id], shown(items[id] ?? {})]
+          // a line has no id in a file, and the one with its label is the same
+          const here = new Map<string, string>(namesHere(now))
           // a passkey stays what it is, and only its count can differ, which an export makes anew
           const isFresh = ([name, value]: [string, unknown]) =>
             !left(item?.[name]).some(([, , before]) => name.startsWith('passkey ') || equal(before, value)) && !(name.startsWith('site ') && isThere(item) && !(name in now))
-          return [id, { ...missing(now), ...Object.fromEntries(Object.entries(fields).filter(isFresh)) }]
+          return [id, { ...missing(now), ...Object.fromEntries(Object.entries(fields).map(([name, value]): [string, unknown] => [here.get(name) ?? name, value]).filter(isFresh)) }]
         })
         return set(items, Object.fromEntries(fresh), by(), seconds())
       }),
 
+    /** For a Bitwarden account that is kept in step: all items with their earlier values, how the file of this moment ends, and what was noted of that account. */
+    whole: async () => {
+      const kept = await store.read()
+      const { items, key: own } = await opened(kept)
+      const noted: unknown = kept.bitwarden && JSON.parse(new TextDecoder().decode(await unlockKey(kept.bitwarden, own)))
+      return { items, end: end(kept.file!), noted }
+    },
+    /** Takes in writes that have their time, as it takes in a copy from FKN. */
+    takeIn: (writes: Items) => edit((items) => merge(items, writes)),
+    noteBitwarden: (noted?: unknown) =>
+      alone(async () => {
+        const kept = await store.read()
+        const own = await keyOf(kept.file)
+        if (!own) throw new Refused('password')
+        await store.write({ ...kept, bitwarden: noted ? await lockKey(encode(JSON.stringify(noted)), own) : undefined })
+      }),
+
     /** The locked file itself. */
     backup: async () => (await store.read()).file,
-    /** Shows again what a backup shows and this vault does not, and overwrites nothing. A backup of another vault needs its password. */
+    /**
+     * Shows again what a backup shows and this vault does not, and overwrites nothing. A backup of another vault needs its password. A Bitwarden account does
+     * not come back: it can be one that somebody has left, or that of somebody else.
+     */
     bringBack: (backup: Bytes, password?: string) =>
       change(async (vault) => {
-        const { items } = await open(backup, password ?? vault.key)
+        const { [BITWARDEN]: _, ...items } = (await open(backup, password ?? vault.key)).items
         const both = merge(vault.items, items)
         const back = Object.entries(items).flatMap(([id, item]) => {
           const { deleted, ...fields } = shown(item)
           const erased = Object.entries(fields).filter(([name]) => !left(both[id]![name]).length)
-          return deleted ? [] : [[id, { ...Object.fromEntries(erased), deleted: null }]]
+          return deleted ? [] : [[id, Object.fromEntries(erased)] as const]
         })
-        return { ...vault, items: set(both, Object.fromEntries(back), by(), seconds()) }
+        // somebody wants them from now on, also those that went to the trash of a Bitwarden account after they were erased here
+        const isGone = ([id]: readonly [string, unknown]) => !isThere(vault.items[id]) || shown(vault.items[id]!).deleted
+        const alive = back.filter(isGone).map(([id]): [string, Item] => [id, { deleted: [[Math.max(Date.now(), lastOf(both[id]!) + 1), by(), null]] }])
+        return { ...vault, items: merge(set(both, Object.fromEntries(back), by(), seconds()), Object.fromEntries(alive)) }
       }),
   }
 }

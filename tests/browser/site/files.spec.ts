@@ -127,7 +127,7 @@ test('what goes in comes out, and what is no export is refused', async ({ page }
   await fill(page, 'Main password', PASSWORD)
   const file = await saved(page, 'Export')
   expect(file.name, 'the day where the person is').toBe('vault-2026-12-23.json')
-  expect(JSON.parse(file.content.toString()).items.map(({ name }: { name: string }) => name)).toEqual(['Bank', 'Wi-Fi'])
+  expect(JSON.parse(file.content.toString()).items.map(({ name }: { name: string }) => name).sort()).toEqual(['Bank', 'Wi-Fi'])
   const backup = await saved(page, 'Save a backup')
   expect(backup.name).toBe('vault-2026-12-23.vault')
   expect(backup.content.toString()).not.toContain('Bank')

@@ -7,6 +7,7 @@ import { resolve } from 'node:path'
 
 import { expect, test } from '@playwright/test'
 
+import type { Bitwarden } from '../../../bitwarden'
 import { addKey, standInPasskey, type Touch } from '../../hands'
 import { openChromium, pressAt } from '../chromium'
 import { openFirefox } from '../firefox'
@@ -69,7 +70,7 @@ export const VALUES = `[...document.querySelectorAll('input')].map(({ value }) =
 
 // Nobody can press the browser's own question in a test, so with `isAllowed` it has its answer already
 
-const chromium = async (isAllowed: boolean): Promise<Browser> => {
+const chromium = async (isAllowed: boolean, port: string): Promise<Browser> => {
   let build = 'build/life-chrome'
   if (isAllowed) {
     cpSync(build, (build += `-allowed-${test.info().parallelIndex}`), { recursive: true })
@@ -77,7 +78,7 @@ const chromium = async (isAllowed: boolean): Promise<Browser> => {
     writeFileSync(`${build}/manifest.json`, JSON.stringify({ ...manifest, permissions: [...manifest.permissions, ...manifest.optional_permissions], optional_permissions: [] }))
   }
   // on its usual screen of 800 x 600 no popup gets its 600 px of height, and it is wider then by a scrollbar where that takes room
-  const args = ['--screen-info={1920x1200}', '--host-resolver-rules=MAP * 127.0.0.1', '--ignore-certificate-errors', '--enable-unsafe-extension-debugging']
+  const args = ['--screen-info={1920x1200}', `--host-resolver-rules=MAP *.bitwarden.com 127.0.0.1:${port}, MAP * 127.0.0.1`, '--ignore-certificate-errors', '--enable-unsafe-extension-debugging']
   const { context, documents, page, close } = await openChromium({ build, args })
   const session = await context.newCDPSession(context.pages()[0]!)
   await session.send('ServiceWorker.enable')
@@ -139,12 +140,13 @@ const chromium = async (isAllowed: boolean): Promise<Browser> => {
 
 const EXTENSION = 'WebExtensionPolicy.getByID("vault@fkn.app")'
 const KEYS = `Cc['@mozilla.org/webauthn/service;1'].getService(Ci.nsIWebAuthnService)`
-const firefox = async (isAllowed: boolean): Promise<Browser> => {
+const firefox = async (isAllowed: boolean, port: string): Promise<Browser> => {
   const build = 'build/life-firefox'
   const { send, go, evaluate, inWindow, allow, documents, close } = await openFirefox({
     build,
     prefs: {
       'network.dns.forceResolve': '127.0.0.1',
+      'network.socket.forcePort': `443=${port}`,
       'extensions.webextOptionalPermissionPrompts': !isAllowed,
       // no real security key, and never the window of the system
       'security.webauth.webauthn_enable_softtoken': true,
@@ -224,9 +226,18 @@ const HEAD = `<style>body { margin: 24px; font: 15px system-ui } input { display
   }).observe(document, { childList: true, subtree: true })
 </script>`
 
-/** Answers `/any/path?<html>` with that html, under every name, on http and on https. */
+/** Answers `/any/path?<html>` with that html, under every name, on http and on https. At Bitwarden is the account that the test puts in `there`. */
 const serve = async () => {
-  const answer = ({ url = '' }: IncomingMessage, response: ServerResponse) => {
+  const there: { bitwarden?: Bitwarden } = {}
+  const answer = async (request: IncomingMessage, response: ServerResponse) => {
+    const { url = '', method, headers } = request
+    if (headers.host!.endsWith('.bitwarden.com')) {
+      const text = Buffer.concat(await request.toArray()).toString()
+      const body = headers['content-type']?.includes('form') ? new URLSearchParams(text) : text
+      const credentials = headers.cookie ? 'include' : 'omit'
+      const came = await there.bitwarden!.fetch(`https://${headers.host}${url}`, { method, body, headers: headers as Record<string, string>, credentials })
+      return void response.writeHead(came.status).end(await came.text())
+    }
     const { pathname, search } = new URL(url, 'http://shop.example')
     // some websites never come to an end of their loading
     if (pathname === '/never') return
@@ -237,6 +248,7 @@ const serve = async () => {
   const servers = { http: createServer(answer), https: createSecureServer({ key: pem, cert: pem }, answer) }
   for (const server of Object.values(servers)) await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
   return {
+    there,
     originOf: (host: string, scheme: keyof typeof servers = 'https') => `${scheme}://${host}:${(servers[scheme].address() as AddressInfo).port}`,
     stop: () => {
       for (const server of Object.values(servers)) {
@@ -282,8 +294,8 @@ const CORNER = `(() => {
 })()`
 
 const start = async (name: 'chrome' | 'firefox', isAllowed: boolean) => {
-  const { originOf, stop } = await serve()
-  const browser = await { chrome: chromium, firefox }[name](isAllowed)
+  const { there, originOf, stop } = await serve()
+  const browser = await { chrome: chromium, firefox }[name](isAllowed, new URL(originOf('localhost')).port)
   const close = async () => {
     await browser.close()
     stop()
@@ -318,6 +330,7 @@ const start = async (name: 'chrome' | 'firefox', isAllowed: boolean) => {
 
   return {
     ...browser,
+    there,
     originOf,
     inside,
     own: {

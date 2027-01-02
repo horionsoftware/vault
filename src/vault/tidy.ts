@@ -31,6 +31,9 @@ export const nameFrom = ({ sites, username }: { sites: Site[], username?: string
 
 type Found = { [name in Exclude<keyof Entry, 'sites' | 'lines'>]?: Entry[name] | null } & { sites?: Site[], lines: Omit<Line, 'id'>[] }
 
+/** By its name, so that a line that comes in later changes no other. All of them stand before those that a person adds. */
+export const lineIds = (lines: { name: string }[]) => lines.map(({ name }, at) => `0${lines.slice(0, at).filter((line) => line.name === name).length} ${name}`)
+
 /** The fields of what another program wrote, where anything can be missing, `null` or empty. `new URL` takes each address that is no pattern. */
 export const tidy = ({ name, sites = [], lines, ...others }: Found): Fields => {
   const texts = sites.map(({ address, ...rule }) => ({ address: address.trim(), ...rule })).filter(({ address }) => address)
@@ -38,13 +41,12 @@ export const tidy = ({ name, sites = [], lines, ...others }: Found): Fields => {
   const isGood = ({ address, rule }: Site) => rule === 'pattern' || !!hostOf(address)
   const good = addresses.filter(isGood)
   const bad = texts.filter((_, at) => !isGood(addresses[at]!)).map(({ address }) => address)
-  // by its name, so that a line that comes in later changes no other. All of them stand before those that a person adds
-  const idOf = (name: string, at: number) => `0${lines.slice(0, at).filter((line) => line.name === name).length} ${name}`
+  const ids = lineIds(lines)
   return toFields({
     ...filled({ name: name?.trim() || nameFrom({ sites: good, username: others.username }), ...others }),
     sites: good,
     lines: [
-      ...lines.map((line, at) => ({ id: idOf(line.name, at), ...line })),
+      ...lines.map((line, at) => ({ id: ids[at]!, ...line })),
       ...bad.map((value) => ({ id: ADDRESS + value, name: 'Website', value, hidden: false })),
     ],
   })

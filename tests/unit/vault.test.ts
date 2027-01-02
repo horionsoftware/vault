@@ -2,6 +2,7 @@ import '../weak'
 
 import { expect, test, vi } from 'vitest'
 
+import { BITWARDEN } from '../../src/vault/device'
 import { Refused } from '../../src/vault/file'
 import { startVault, Unreached } from '../../src/vault/vault'
 import { account, computer } from '../fakes'
@@ -211,6 +212,7 @@ test('what somebody asked for is not done with the vault that was made after it'
     const done = work()
     await vault.forget()
     await vault.create('another horse battery staple')
+    await vault.set(BITWARDEN, { kind: BITWARDEN, since: 1 })
     turn.resolve()
     return done
   }
@@ -222,6 +224,7 @@ test('what somebody asked for is not done with the vault that was made after it'
   vault.lock()
   await vault.unlock('another horse battery staple')
   expect(await vault.list()).toEqual([])
+  expect((await vault.whole()).items[BITWARDEN]!.since, 'its Bitwarden account waits for no yes').toHaveLength(1)
 })
 
 test('a sync whose copy found no room here did not go well', async () => {
