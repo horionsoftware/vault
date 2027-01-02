@@ -44,7 +44,7 @@ const Connect = ({ state }: { state?: Stand['state'] }) => {
     await refresh()
   }
   return (
-    <Form button={state ? 'Save' : 'Connect'} words={{ ...SAYS, password: WORDS.password! }} send={connect}>
+    <Form button={state ? 'Save' : 'Connect'} atOnce words={{ ...SAYS, password: WORDS.password! }} send={connect}>
       {asks.all && <Pick label="Server" value={server} set={setServer} from={SERVERS.map((one) => [one, one] as const)} />}
       {asks.secret && (
         <a class="button" href={`https://vault.${server}/#/settings/security/security-keys`} target="_blank" rel="noreferrer"><ExternalLink aria-hidden />View API key in Bitwarden</a>
