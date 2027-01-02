@@ -18,21 +18,15 @@ const inPattern = (pattern: string, href: string) => {
   }
 }
 
-/** A router or a computer at home: a number, or a name, that only its own network knows. It has no certificate as a rule. */
-const isAtHome = ({ hostname }: URL) =>
-  /^(10|127|169\.254|172\.(1[6-9]|2\d|3[01])|192\.168)(\.\d+)+$|^\[(::1]|f[cd]|fe[89ab])|^[^.[]+$|\.(local|lan|home|internal|localhost|home\.arpa)$/.test(hostname)
-
 /**
  * How an item stands to a web page, by the addresses it was saved for. `here`: the same host and port, or what its rule says. `near`: another host of the
- * same owner. A page on http gets only what was saved there, but not at home: an address that was written without `http://` is kept with `https://`.
- * `usual` is the rule of an address without one of its own.
+ * same owner. A page on http gets only what was saved there. `usual` is the rule of an address without one of its own.
  */
 export const groupOf = (sites: Site[], { href, isNear }: Place, usual: Rule = 'domain'): Group => {
   const page = new URL(href)
-  const isSure = page.protocol === 'https:' || isAtHome(page)
   const groups = sites.map(({ address, rule = usual }): Group => {
     const saved = URL.parse(address)
-    const isHere = saved?.origin === page.origin || (isSure && !!saved && /^https?:$/.test(saved.protocol) && saved.host === page.host)
+    const isHere = saved?.origin === page.origin || (saved?.protocol === 'http:' && page.protocol === 'https:' && saved.host === page.host)
     // `saved.href` ends the host with a slash, so that `https://shop.example` is no beginning of `https://shop.example.net`
     const holds = {
       domain: isHere,
@@ -42,7 +36,7 @@ export const groupOf = (sites: Site[], { href, isNear }: Place, usual: Rule = 'd
       pattern: inPattern(address, page.href),
       never: false,
     }[rule]
-    return holds ? 'here' : rule === 'domain' && isSure && isNear(address) ? 'near' : 'other'
+    return holds ? 'here' : rule === 'domain' && page.protocol === 'https:' && isNear(address) ? 'near' : 'other'
   })
   return groups.includes('here') ? 'here' : groups.includes('near') ? 'near' : 'other'
 }
