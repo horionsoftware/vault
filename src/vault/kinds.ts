@@ -45,6 +45,12 @@ export const usernameOf = ({ username, email }: Parts, part: string) => (part ==
 export const wholeAddress = ({ address1, address2, address3, city, state, postalCode, country }: Parts) =>
   [address1, address2, address3, [city, state, postalCode].filter(Boolean).join(', '), country].filter(Boolean).join('\n')
 
+/** The first address that a browser can open, of those that count before those that never do. Any other kind could run something. */
+export const websiteOf = ({ sites }: Entry) => {
+  const open = sites.filter(({ address, rule }) => rule !== 'pattern' && /^https?:\/\//.test(address))
+  return (open.find(({ rule }) => rule !== 'never') ?? open[0])?.address
+}
+
 /** What a list says of an item under its name. */
 export const detailOf = ({ type, username, parts: { brand, number, firstName, lastName, keyFingerprint } }: Entry) =>
   type === 'card' ? [brand, number && `*${number.slice(-4)}`].filter(Boolean).join(', ')

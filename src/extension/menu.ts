@@ -1,6 +1,6 @@
 import { code } from '../vault/code'
 import { newId } from '../vault/entry'
-import { usernameOf } from '../vault/kinds'
+import { usernameOf, websiteOf } from '../vault/kinds'
 import { make } from '../vault/maker'
 import type { Item } from '../vault/shown'
 import { isBlocked } from '../vault/site'
@@ -35,7 +35,7 @@ const nameOf = (tabId: number) => `field ${tabId}`
 const alone = (token: string) =>
   `:popover-open:not([data-vault="${token}"]), ::view-transition { display: none !important; transition: none !important } :root { filter: none !important; transition: none !important }`
 
-export const toRow = ({ id, name, detail, entry: { type, sites } }: Item): Row => ({ id, type, name, detail, website: sites.find(({ address, rule }) => rule !== 'pattern' && /^https?:/.test(address))?.address })
+export const toRow = ({ id, name, detail, entry }: Item): Row => ({ id, type: entry.type, name, detail, website: websiteOf(entry) })
 
 const drop = (tabId: number) => chrome.storage.session.remove(nameOf(tabId))
 

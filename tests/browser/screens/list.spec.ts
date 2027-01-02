@@ -199,6 +199,11 @@ test('a section that somebody closed stays closed, but shows what they look for'
   await page.getByRole('heading', { name: 'All items' }).click()
   await expect(all.getByRole('button', SHOP)).toBeVisible()
   await expect.poll(closed).toBe(0)
+  await search(page).fill('shop')
+  await page.getByRole('heading', { name: 'Search results' }).click()
+  await expect(section(page, 'Search results').getByRole('button', SHOP)).toBeHidden()
+  await search(page).fill('')
+  await expect(all.getByRole('button', SHOP), 'nobody closed this one').toBeVisible()
   await page.reload()
   await expect(all.getByRole('button', SHOP)).toBeVisible()
 })
@@ -292,10 +297,61 @@ test('of a long list only the rows around those that show are in the page, and e
   const names = Object.values({ ...LOGINS, ...many(250) }).map(({ name }) => name as string)
   expect([...seen.values()]).toEqual(names.sort(new Intl.Collator(undefined, { numeric: true }).compare))
 
-  await scroll(page, 0)
-  await expect.poll(async () => (await inSight(page, 'All items')).length).toBeLessThan(15)
+})
+
+test('the rows that show are there, whatever became larger or smaller, and however many there are', async ({ page }) => {
+  await stand(page, '/?tab', many(200))
+  await page.setViewportSize(PHONE)
+  const list = section(page, 'All items').getByRole('list')
+  /** Scrolls so that this row is the first that shows. */
+  const scrollTo = (row: number) =>
+    list.evaluate((list, row) => {
+      const body = list.closest('.body')!
+      body.scrollTop += list.getBoundingClientRect().top - body.getBoundingClientRect().top + row * (list.getBoundingClientRect().height / Number(list.firstElementChild!.ariaSetSize))
+    }, row)
+  /** How many of the places in sight have no row, one every ten pixels. */
+  const missing = () =>
+    list.evaluate((list) => {
+      const { top, height } = list.closest('.body')!.getBoundingClientRect()
+      const rows = [...list.children].map((row) => row.getBoundingClientRect())
+      return Array.from({ length: Math.floor(height / 10) }, (_, at) => top + 10 * at).filter((y) => !rows.some((row) => row.top - 10 < y && y < row.bottom + 10)).length
+    })
+  await scrollTo(182)
+  await expect.poll(missing).toBe(0)
+  await page.evaluate(async (more) => {
+    await standIn.vault.add(more)
+    standIn.tell()
+  }, Object.fromEntries(Object.entries(many(220)).slice(200)))
+  await expect(list.locator('li').first()).toHaveAttribute('aria-setsize', '220')
+  // whoever still counts with 200 rows takes that for the same place
+  await scrollTo(200.2)
+  await expect.poll(missing, 'there are more').toBe(0)
+  await scrollTo(100)
+  await expect.poll(missing).toBe(0)
+  for (const size of ['24px', '12px', '']) {
+    await page.evaluate((size) => void (document.documentElement.style.fontSize = size), size)
+    await expect.poll(missing, `the text is ${size || 'as before'}`).toBe(0)
+  }
   await page.setViewportSize({ width: 390, height: 3000 })
-  await expect.poll(async () => (await inSight(page, 'All items')).length, 'the window is higher now').toBeGreaterThan(40)
+  await expect.poll(missing, 'the window is higher').toBe(0)
+})
+
+test('arrows that come faster than the screen shows them go one row each', async ({ page }) => {
+  await stand(page, '/?tab', many(200))
+  await page.setViewportSize(PHONE)
+  await expect(search(page)).toBeFocused()
+  await page.evaluate(async () => {
+    const { port1, port2 } = new MessageChannel()
+    for (let presses = 0; presses < 60; presses += 1) {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+      // a task of its own for each, as the browser does it, and no time to draw
+      await new Promise((done) => {
+        port1.onmessage = done
+        port2.postMessage('')
+      })
+    }
+  })
+  await expect(page.getByRole('button', { name: 'Login 59', exact: true })).toBeFocused()
 })
 
 test('the list stays where it was while somebody looks at an item', async ({ page }) => {
@@ -314,10 +370,12 @@ test('the keyboard goes on from the row that somebody was in, however far they s
   await stand(page, '/?tab', { ...LOGINS, ...many(250) })
   await page.setViewportSize(PHONE)
   const row = (name: string) => page.getByRole('button', { name, exact: true })
-  const goAway = async () => {
-    await scroll(page, 9000)
-    await expect.poll(async () => (await inSight(page, /./))[0]?.[0]).toBeGreaterThan(100)
-  }
+  // more than once: WebKit can bring a row with the keyboard into sight a moment after it got it
+  const goAway = () =>
+    expect.poll(async () => {
+      await scroll(page, 9000)
+      return (await inSight(page, /./))[0]?.[0]
+    }).toBeGreaterThan(100)
   for (const [words, first] of [['login', 'Login 1'], ['', 'Bank 40291177']] as const) {
     await search(page).fill(words)
     await goAway()

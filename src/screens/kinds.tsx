@@ -1,7 +1,7 @@
 import { CreditCard, FileText, Globe, IdCard, KeyRound, type LucideIcon, StickyNote } from 'lucide-preact'
 
 import type { Entry } from '../vault/entry'
-import { labelOf, wholeAddress } from '../vault/kinds'
+import { labelOf, websiteOf, wholeAddress } from '../vault/kinds'
 import type { Item } from '../vault/shown'
 import { useHere } from './here'
 
@@ -19,12 +19,6 @@ export const typeOf = (type: string) => TYPES[type] ?? { name: labelOf(type), ic
 export const titleOf = (does: string, type: string) => {
   const { name } = typeOf(type)
   return `${does} ${name.startsWith('SSH') ? name : name.toLowerCase()}`
-}
-
-/** The first address that a browser can open, of those that count before those that never do. Any other kind could run something. */
-export const websiteOf = ({ sites }: Entry) => {
-  const open = sites.filter(({ address, rule }) => rule !== 'pattern' && /^https?:\/\//.test(address))
-  return (open.find(({ rule }) => rule !== 'never') ?? open[0])?.address
 }
 
 export const Face = ({ item: { entry } }: { item: Item }) => {

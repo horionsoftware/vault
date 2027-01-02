@@ -2,11 +2,10 @@ import { useState } from 'preact/hooks'
 
 import { code } from '../vault/code'
 import type { Entry } from '../vault/entry'
-import { detailOf } from '../vault/kinds'
+import { detailOf, websiteOf } from '../vault/kinds'
 import type { Item } from '../vault/shown'
 import { groupOf, isBlocked } from '../vault/site'
 import { useHere } from './here'
-import { websiteOf } from './kinds'
 import { Ask, Dialog, Field, Form, useAct, useCopy } from './parts'
 
 const Again = ({ sure, close }: { sure: () => void, close: () => void }) => {

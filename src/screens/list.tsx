@@ -4,13 +4,14 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 
 import { newId, toEntry } from '../vault/entry'
 import type { Fields } from '../vault/items'
+import { websiteOf } from '../vault/kinds'
 import { type Item, nested, plain, suggested } from '../vault/shown'
 import { isBlocked } from '../vault/site'
 import { hostOf } from '../vault/tidy'
 import { useConfirm, useCopyOf, useDelete, useFill } from './fill'
 import { FolderName } from './folders'
 import { useHere } from './here'
-import { copiesOf, Face, TYPES, typeOf, websiteOf } from './kinds'
+import { copiesOf, Face, TYPES, typeOf } from './kinds'
 import { Long } from './long'
 import { Choice, Corner, Menu, Press, Title, useAct } from './parts'
 import { Line } from './sync'
@@ -85,9 +86,10 @@ export const List = ({ isAlone, isAway }: { isAlone: boolean, isAway: boolean })
     } else if (event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey) search.current!.focus()
   }
 
-  // what somebody looks for shows in any case
+  // What somebody looks for shows in any case, in a section of its own: whoever shuts that one means no other
   const section = (key: string, name: string, inside: Item[]) => inside.length > 0 && (
     <details
+      key={query ? 'found' : key}
       class="group"
       open={!!query || !closed.includes(key)}
       onToggle={({ currentTarget: { open } }) => {
