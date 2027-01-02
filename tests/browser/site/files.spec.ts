@@ -152,6 +152,7 @@ test('a backup opens in a new browser, and brings back what was deleted', async 
   await give(page, 'my.vault', backup)
   await press(page, 'Import')
   await press(page, 'Done')
+  await expect(page, 'where somebody began it').toHaveURL(/#settings$/)
   await expect(names(page)).toHaveText(['Bank', 'Wi-Fi'])
   await open(page, 'Settings', 'Vault', 'Import')
   await page.locator('input[type=file]').setInputFiles('docs/example.vault')

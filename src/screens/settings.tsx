@@ -298,7 +298,7 @@ const OTHERWISE = {
   zip: 'Unpack it, or export it as .csv',
 }
 export const Import = () => {
-  const { host: { vault, steps }, status, refresh, go } = useHere()
+  const { host: { vault }, refresh } = useHere()
   const { said, run } = useWork(FILE_WORDS)
   const [file, setFile] = useState<Bytes>()
   const [asks, setAsks] = useState(false)
@@ -338,8 +338,7 @@ export const Import = () => {
       {isDone ? (
         <div class="stack">
           {found !== 'backup' && <p>Now delete the file</p>}
-          {/* whoever sets up a browser goes on there */}
-          <button type="button" class="main" onClick={() => go(steps && !status.shared ? 'ready' : '')}>Done</button>
+          <button type="button" class="main" onClick={() => back()}>Done</button>
         </div>
       ) : found || asks ? (
         <Form button={found ? 'Import' : 'Open'} words={FILE_WORDS} send={found ? take : () => open(file!, password)}>
