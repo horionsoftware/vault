@@ -177,7 +177,7 @@ const mutants = [
   ['an unknown kind loses its number', 'bitwarden', '...(!TYPES[type] && { type: number }),', ''],
   ['a checkbox comes in as text', 'bitwarden', "...(type === CHECKBOX && { type: 'checkbox' }),", ''],
   ['a linked field comes in empty', 'bitwarden', '(type === LINKED ? parts[linkedId! - first] : value)', 'value'],
-  ['a linked field goes out for another one', 'bitwarden', 'linkedId: first + parts.indexOf(value)', 'linkedId: first'],
+  ['a linked field goes out for another one', 'bitwarden', '? first + parts.indexOf(value)', '? first'],
   ['a hidden field shows on its way out', 'bitwarden', 'hidden ? HIDDEN : TEXT', 'TEXT'],
   ['a shared item loses its folder when somebody has put it into one of their own', 'bitwarden', '.map((id) => id && groups.get(id)).find(Boolean)', '.map((id) => id && groups.get(id))[0]'],
   ['a folder without an item does not come in', 'bitwarden', '...(groups.size ? [toFolders([...groups.values()])] : [])', ''],
