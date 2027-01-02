@@ -79,7 +79,7 @@ for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => void
  * be the main password. So no form of these pages is sent, and its listeners hear of it all the same.
  */
 HTMLFormElement.prototype.requestSubmit = function () {
-  this.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true }))
+  if (this.reportValidity()) this.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true }))
 }
 // Enter in a field comes as a click on the button, too
 addEventListener('click', (event) => {

@@ -15,6 +15,7 @@ inBoth((rig) => {
     await expect.poll(own.text).toContain('Settings')
     for (const way of ['Settings', 'Vault', 'Bitwarden']) await own.press(way)
     await own.type('client_id', account.client)
+    await own.press('Connect')
     await own.type('client_secret', account.secret)
     await own.type("Bitwarden's master password", THEIRS)
     await own.press('Connect')
