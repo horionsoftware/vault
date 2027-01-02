@@ -304,6 +304,12 @@ test('what an item lacks that Bitwarden needs is there, and empty', async () => 
   expect([a!.name ?? '', b!.sshKey.privateKey, b!.sshKey.publicKey ?? '']).toEqual(['', 'PRIVATE', ''])
   expect(await sentOf(there, a!.id)).not.toContain('"prf"')
   await settle(there, { meet })
+
+  const part = { credentialId: crypto.randomUUID(), rpId: 'shop.example', keyCurve: null }
+  for (const [id, keyValue] of [['c', 'MIG'], ['d', undefined]]) await device.set(id!, { type: 'login', name: id, [`passkey ${part.credentialId}`]: { ...part, keyValue } })
+  expect(await meet(), 'in an old account it would close all others, too').toEqual({ ...DONE, stuck: { d: 'a passkey without all of its parts' } })
+  const { keyType, keyAlgorithm, keyCurve } = PASSKEY
+  expect((await there.list()).find(({ name }) => name === 'c')!.login.fido2Credentials).toMatchObject([{ keyType, keyAlgorithm, keyCurve, keyValue: 'MIG' }])
 })
 
 test('what was locked wrongly never gets there', async () => {
@@ -586,6 +592,16 @@ test('the main password stays here, one sign-in lasts an hour, and each refusal 
   there.secret = 'a new one'
   there.tokens.clear()
   await expect(meet()).rejects.toMatchObject({ why: 'signed out' })
+})
+
+test('an account without a main password says so', async () => {
+  const { there, device, meet } = await pair({ a: { name: 'A' } })
+  await device.set('a', { name: 'B' })
+  const sync = { profile: { id: crypto.randomUUID() }, ciphers: [], folders: [], userDecryption: { masterPasswordUnlock: null } }
+  there.trouble = (asked) => (asked === 'GET /sync' ? new Response(JSON.stringify(sync)) : undefined)
+  await expect(meet()).rejects.toMatchObject({ why: 'empty' })
+  there.trouble = undefined
+  await settle(there, { meet })
 })
 
 test('an account in a form that came later is left alone', async () => {
@@ -1041,6 +1057,11 @@ test('a backup brings no Bitwarden account along, and two vaults that are put to
   const mine = connect(theirs.there, await begin({ my: { name: 'Mine' } }))
   await mine.device.bringBack((await theirs.device.backup())!, MAIN)
   expect([await mine.meet(), Object.keys(await shows(mine.device)).sort()]).toEqual([{ state: 'off' }, ['my', 'their']])
+  const anew = connect(theirs.there, computer().window())
+  await anew.device.startFrom((await theirs.device.backup())!, MAIN)
+  anew.device.lock()
+  await anew.device.unlock(MAIN)
+  expect([await anew.meet(), Object.keys((await anew.device.whole()).items)]).toEqual([{ state: 'off' }, ['their']])
 
   const fkn = account()
   await theirs.device.sync(fkn.fkn, null)

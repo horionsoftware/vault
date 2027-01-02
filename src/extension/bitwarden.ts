@@ -36,13 +36,15 @@ export const startBitwarden = (vault: Pick<Vault, 'key' | 'whole' | 'takeIn' | '
   }
   const hear = async () => (await vault.status()).shared && vault.sync()
 
+  /** The key of the vault in which somebody disconnects at the moment. */
+  let left: unknown
   type How = { isAgreed?: boolean, isAsked?: boolean }
   const look = async (how: How) => {
     const own = vault.key()
     if (!own) return
-    /** Once somebody has locked the vault, or has another one here, nothing goes out any more, and nothing comes in. */
+    /** Once somebody has locked the vault, or has another one here, or disconnects, nothing goes out any more, and nothing comes in. */
     const only = <Given extends unknown[], Value>(work: (...given: Given) => Promise<Value>) => async (...given: Given) => {
-      if (vault.key() !== own) throw new Unreached('shut')
+      if (vault.key() !== own || left === own) throw new Unreached('shut')
       return work(...given)
     }
     const note = only(async (now: Bitwarden) => {
@@ -60,7 +62,8 @@ export const startBitwarden = (vault: Pick<Vault, 'key' | 'whole' | 'takeIn' | '
     // already now: a browser can stop this script in the middle
     await chrome.alarms.create('bitwarden', { delayInMinutes: OFTEN })
     const { [LAST]: at } = await chrome.storage.local.get<{ [LAST]?: number }>(LAST)
-    if (!(await last())) await note({ state: 'looks', email, at })
+    // the first time can take minutes
+    if (how.isAgreed || !(await last())) await note({ state: 'looks', email, at })
     if (!(await mayLeave())) return note({ state: 'kept in', email, at })
     const device = { whole: only(vault.whole), takeIn: only(takeIn), noteBitwarden: only(vault.noteBitwarden) }
     try {
@@ -82,6 +85,14 @@ export const startBitwarden = (vault: Pick<Vault, 'key' | 'whole' | 'takeIn' | '
     const mine = turn.then(work)
     turn = mine.catch(() => {})
     return mine
+  }
+  /** Does what somebody pressed for, and only with the vault that was here then: `check` throws once it is another one. */
+  const pressed = <Value>(work: (check: () => void) => Promise<Value>) => {
+    const own = vault.key()
+    const check = () => {
+      if (vault.key() !== own) throw new Unreached('shut')
+    }
+    return inTurn(async () => (check(), work(check)))
   }
   let next: Promise<void> | undefined
   /** Whoever asks while another one waits for its turn shares that one. */
@@ -116,12 +127,13 @@ export const startBitwarden = (vault: Pick<Vault, 'key' | 'whole' | 'takeIn' | '
     },
     /** Signs in before it keeps any of it. Without a `client` it is a new key or main password of the account that is set. */
     connect: async (given: Partial<Account>) => {
-      await inTurn(async () => {
+      await pressed(async (check) => {
         const before = await accountIn()
         const account = { ...(given.client ? { device: name } : before), ...given } as Account
         let mine: Memory = {}
         const own = { read: async () => mine, write: async (change: Memory) => void (mine = { ...mine, ...change }) }
         const { email } = await awake(() => startAccount(account, own).read())
+        check()
         if (given.client) name = crypto.randomUUID()
         if (given.client && before.client) await leave()
         await vault.set(BITWARDEN, { kind: BITWARDEN, ...account, email })
@@ -131,14 +143,16 @@ export const startBitwarden = (vault: Pick<Vault, 'key' | 'whole' | 'takeIn' | '
     },
     /** The person has seen what is to be done. */
     agree: () =>
-      inTurn(async () => {
+      pressed(async () => {
         await vault.set(BITWARDEN, { since: Date.now() })
         await run({ isAgreed: true })
       }),
-    drop: () =>
-      inTurn(async () => {
-        await leave()
+    drop: () => {
+      left = vault.key()
+      return pressed(async () => {
+        await leave().finally(() => (left = undefined))
         await run()
-      }),
+      })
+    },
   }
 }

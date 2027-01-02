@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, type Page } from '@playwright/test'
 
 import type { Bitwarden } from '../../../src/screens/host'
+import type { Fields } from '../../../src/vault/items'
 import { choose, field, fill, names, open, PASSWORD, press, stand, test, title } from '../hands'
 import { LOGINS } from '../logins'
 import { OTHERS } from '../others'
@@ -367,11 +368,10 @@ test('folders are made, get another name and go, and what is in them stays', asy
 })
 
 test('an export asks for the main password, and an import on another device brings back all of it', async ({ page, browser }) => {
-  const items = {
-    ...LOGINS,
-    ...OTHERS,
-    bank: { ...bank, folder: 'Money', favourite: true, reprompt: true, 'site https://bank.example': 'exact' },
-  }
+  const before: Fields = { ...bank, folder: 'Money', favourite: true, reprompt: true, 'site https://bank.example': 'exact' }
+  // as long as those that Vault makes, which come back as they were
+  const idOf = (name: string) => Buffer.from(name.padEnd(8)).toString('hex').slice(0, 16)
+  const items = Object.fromEntries(Object.entries({ ...LOGINS, ...OTHERS, bank: before }).map(([name, fields]) => [idOf(name), fields]))
   await stand(page, '/?tab', items)
   await page.evaluate(async () => {
     await standIn.vault.setFolder('Attic')
@@ -397,10 +397,10 @@ test('an export asks for the main password, and an import on another device brin
   await expect(fresh.getByText('Now delete the file')).toBeVisible()
   await press(fresh, 'Done')
   await expect(names(fresh)).toHaveCount(18)
-  const { 'line 1': line, ...known } = items.bank as Record<string, unknown>
+  const { 'line 1': line, ...known } = before
   const now = await kept(fresh)
-  expect(now).toMatchObject({ ...items, bank: known })
-  expect(Object.values(now.bank!), 'a field of its own has another id there').toContainEqual(line)
+  expect(now).toMatchObject({ ...items, [idOf('bank')]: known })
+  expect(Object.values(now[idOf('bank')]!), 'a field of its own has another id there').toContainEqual(line)
   expect(await fresh.evaluate(() => standIn.vault.folders())).toEqual(['Attic', 'Money'])
   await elsewhere.close()
 })
@@ -515,7 +515,9 @@ test('a new key or main password of Bitwarden is asked for, or both, and the lis
     await expect(names(page), 'where they came from').not.toHaveCount(0)
     await expect(line).toHaveCount(0)
   }
-  for (const [state, says] of [['newer', 'Update Vault to sync with Bitwarden'], ['kept in', 'Firefox has to allow Bitwarden first']] as const) {
+  for (const [state, says] of [
+    ['newer', 'Update Vault to sync with Bitwarden'], ['kept in', 'Firefox has to allow Bitwarden first'], ['empty', 'This Bitwarden account has no master password'],
+  ] as const) {
     await stands(page, { state, email })
     await expect(line).toHaveText(`${says}Look`)
   }
@@ -528,7 +530,7 @@ test('a new key or main password of Bitwarden is asked for, or both, and the lis
   await press(page, 'Look')
   await expect(page.locator('.card')).toHaveText(`${email}Bitwarden was not reachedLast synced22 Dec 2026, 14:05Sync now`)
   await stands(page, { state: 'looks', email })
-  await expect(page.locator('.card')).toHaveText(`${email}Not synced yetSync now`)
+  await expect(page.locator('.card')).toHaveText(`${email}Syncing`)
   await expect(field(page, 'client_id'), 'an account is set').toHaveCount(0)
 })
 

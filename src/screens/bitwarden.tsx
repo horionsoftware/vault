@@ -10,11 +10,12 @@ import { back } from './place'
 
 const SAYS: typeof WORDS = {
   ...WORDS,
-  looks: 'Not synced yet',
+  looks: 'Syncing',
   asks: 'Bitwarden waits for your yes',
   password: 'Bitwarden has another master password',
   'signed out': 'Bitwarden does not know this API key',
   newer: 'Update Vault to sync with Bitwarden',
+  empty: 'This Bitwarden account has no master password',
   'kept in': 'Firefox has to allow Bitwarden first',
   silent: 'Bitwarden was not reached',
 }
@@ -85,7 +86,7 @@ export const Bitwarden = () => {
             {apart > 0 && <div><span class="label">Only in Bitwarden</span><div>{number(apart, 'item')}</div></div>}
             {now.at !== undefined && <div><span class="label">Last synced</span><div>{timeOf(now.at)}</div></div>}
             {now.state === 'asks' ? <button type="button" class="main" onClick={then(bitwarden!.agree)}>Synchronize</button>
-              : now.state !== 'password' && now.state !== 'signed out' && <button type="button" onClick={then(bitwarden!.sync)}>Sync now</button>}
+              : !['password', 'signed out', 'looks'].includes(now.state) && <button type="button" onClick={then(bitwarden!.sync)}>Sync now</button>}
           </div>
         )}
         {left.length > 0 && (

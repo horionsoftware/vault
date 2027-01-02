@@ -111,7 +111,11 @@ beforeEach(async () => {
   await startBackground()
   await browser.ask('create', 'correct horse battery staple')
 })
-afterEach(() => vi.useRealTimers())
+afterEach(async () => {
+  // what still goes on with an account there would write to the disk of the next test
+  await browser.ask('meetBitwarden')
+  vi.useRealTimers()
+})
 
 const pass = (minutes: number) => vi.setSystemTime(Date.now() + minutes * 60_000)
 
@@ -836,6 +840,56 @@ test('a lock ends what goes to Bitwarden after the one request that is on its wa
   await ask('unlock', 'correct horse battery staple')
   await expect.poll(stands, { timeout: 10_000 }).toMatchObject({ state: 'done' })
   expect(await names(), 'the first one is known again').toEqual(['One', 'Three', 'Two'])
+}, 20_000)
+
+test('the first time says that it syncs, and whoever disconnects in the middle of it waits for no other item', async () => {
+  const { ask, storage } = browser
+  const { there, hold, names, writes, stands } = await startAccount()
+  for (const name of ['One', 'Two', 'Three']) await ask('set', name, { name })
+  await ask('connectBitwarden', there.account())
+  const { came, go } = hold(/POST .*ciphers/)
+  const agreed = ask('agreeBitwarden')
+  await came
+  expect(await stands()).toEqual({ state: 'looks', email: 'ada@mail.example' })
+  const dropped = ask('dropBitwarden')
+  go()
+  expect(await dropped).toEqual({ value: undefined })
+  await agreed
+  expect([writes(), await stands(), Object.keys(storage.session.kept), await names()]).toEqual([['POST /ciphers'], undefined, ['key'], ['One']])
+  await ask('connectBitwarden', there.account())
+  expect(await stands(), 'that one is in both by now').toMatchObject({ state: 'asks', question: { both: 1, there: { made: 2 } } })
+  await ask('agreeBitwarden')
+  expect(await names()).toEqual(['One', 'Three', 'Two'])
+}, 20_000)
+
+test('what somebody entered or agreed to counts for no vault that came in the place of theirs', async () => {
+  const { ask } = browser
+  const { there, hold, writes, stands } = await startAccount()
+  const first = hold(/GET .*sync/)
+  const connected = ask('connectBitwarden', there.account())
+  await first.came
+  const exchange = async () => {
+    await ask('forget')
+    await ask('create', 'the password of somebody else')
+  }
+  await exchange()
+  first.go()
+  expect(await connected).toEqual({ unreached: 'shut' })
+  await ask('meetBitwarden')
+  expect(await stands()).toBeUndefined()
+
+  await ask('connectBitwarden', there.account())
+  const second = hold(/GET .*revision/)
+  const met = ask('meetBitwarden')
+  await second.came
+  const agreed = ask('agreeBitwarden')
+  await exchange()
+  second.go()
+  await met
+  expect(await agreed).toEqual({ unreached: 'shut' })
+  await ask('set', 'else', { name: 'Of somebody else' })
+  await ask('connectBitwarden', there.account())
+  expect([await stands(), writes()]).toMatchObject([{ state: 'asks' }, []])
 }, 20_000)
 
 test('nor does anything of the account stay that is written just when somebody locks the vault', async () => {

@@ -202,8 +202,12 @@ export const startDevice = (store: Store, alone: Alone, changed = async () => {}
       const vault = await create(password, by())
       await begin(vault, await save(vault))
     },
-    /** Starts from a backup, on a device without a vault. */
-    startFrom: async (backup: Bytes, password: string) => begin(await open(backup, password), backup),
+    /** Starts from a backup, on a device without a vault. A Bitwarden account does not come back, as with `bringBack`. */
+    startFrom: async (backup: Bytes, password: string) => {
+      const vault = await open(backup, password)
+      const { [BITWARDEN]: account, ...items } = vault.items
+      await begin({ ...vault, items }, account ? await save({ ...vault, items }) : backup)
+    },
     unlock: async (secret: string | Bytes) => {
       const { file } = await store.read()
       if (!file) throw new Refused('password')
