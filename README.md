@@ -5,6 +5,7 @@ that on, and nothing else does.
 
 - Logins, passkeys, cards, identities, notes and SSH keys, with folders and fields of your own.
 - An extension for Chrome, Edge and Firefox that fills them in and signs you in with passkeys, and the same vault as a website.
+- It takes all of them over from Bitwarden, and the `.csv` of browsers and other password managers. An export gives them back in Bitwarden's form.
 - It works with no network and with no account.
 - With an [FKN](https://fkn.app) account, the locked file travels between your devices. FKN cannot open it.
 
