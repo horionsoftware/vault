@@ -73,7 +73,7 @@ An item shows the newest value of each field, and nothing where that is `null`. 
 | --- | --- |
 | `type` | what it is: `login`, `note`, `card`, `identity`, `sshKey`, or another one that an import brought. Without it an item is a login when it has a username, a password, a code, a passkey or a web address, and else a note |
 | `name`, `username`, `password`, `notes`, `folder` | text |
-| `code` | the secret of the one-time codes: Base32 text or a whole `otpauth://totp/` address, or what else another program had there |
+| `code` | the secret of the one-time codes: Base32 text, a whole `otpauth://totp/` address, `steam://` and Base32 text for the codes of Steam, or what else another program had there |
 | `favourite` | `true` |
 | `reprompt` | `true`: an app asks for the main password before it opens the item, shows a code of it, fills it in or signs in with a passkey of it. The value is locked no better than the others |
 | `deleted` | `true`: the item stands under the deleted ones, until somebody restores or erases it |
