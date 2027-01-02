@@ -16,7 +16,7 @@ inBoth((rig) => {
     for (const way of ['Settings', 'Vault', 'Bitwarden']) await own.press(way)
     await own.type('client_id', account.client)
     await own.type('client_secret', account.secret)
-    await own.type("Bitwarden's main password", THEIRS)
+    await own.type("Bitwarden's master password", THEIRS)
     await own.press('Connect')
     await expect.poll(own.text).toMatch(/0 items in both\s+Comes into Vault\s+1 new\s+Goes to Bitwarden\s+1 new/)
     expect(await names(), 'nobody said yes').toEqual(['Theirs'])

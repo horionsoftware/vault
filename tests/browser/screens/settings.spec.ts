@@ -431,7 +431,7 @@ test('a Bitwarden account is connected with its key, and somebody looks before a
   await expect(page.getByRole('link', { name: 'View API key in Bitwarden' })).toHaveAttribute('href', 'https://vault.bitwarden.eu/#/settings/security/security-keys')
   await fill(page, 'client_id', ' user.1 ')
   await fill(page, 'client_secret', 'key ')
-  await fill(page, "Bitwarden's main password", ' seven lamps ')
+  await fill(page, "Bitwarden's master password", ' seven lamps ')
   for (const [next, says] of [[{ why: 'signed out' }, 'Bitwarden does not know this API key'], [{ why: 'password' }, 'Wrong password'], ['no', 'Firefox has to allow Bitwarden first'], [{ why: 'silent' }, 'Bitwarden was not reached']] as const) {
     await after(page, next)
     await press(page, 'Connect')
@@ -465,7 +465,7 @@ test('a new key or main password of Bitwarden is asked for alone, and the list s
   await stand(page, '/?tab', LOGINS)
   const line = page.locator('.line')
   for (const [state, says, label, name] of [
-    ['password', 'Bitwarden has another main password', "Bitwarden's main password", 'password'], ['signed out', 'Bitwarden does not know this API key', 'client_secret', 'secret'],
+    ['password', 'Bitwarden has another master password', "Bitwarden's master password", 'password'], ['signed out', 'Bitwarden does not know this API key', 'client_secret', 'secret'],
   ] as const) {
     await stands(page, { state, email })
     await expect(line).toHaveText(`${says}Look`)
