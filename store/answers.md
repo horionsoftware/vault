@@ -21,8 +21,9 @@ For the first version, which Chrome and Edge take only by hand. Mozilla gets the
 
 ## Single purpose
 
-Vault is a password manager: it keeps a person's logins, passkeys, cards and addresses in a locked file, on their other devices too if they use Sync. On
-websites it offers to save a login, fills in the logins, cards and addresses, and makes and uses the passkeys.
+Vault is a password manager: it keeps a person's logins, passkeys, cards and addresses in a locked file, on their other devices too if they use Sync, and in
+step with their Bitwarden account if they connect one. On websites it offers to save a login, fills in the logins, cards and addresses, and makes and uses
+the passkeys.
 
 ## Permissions
 
@@ -32,7 +33,7 @@ websites it offers to save a login, fills in the logins, cards and addresses, an
   field had the menu or that waits for a passkey, with what it asked.
 - **`unlimitedStorage`**: Keeps the browser from clearing the locked file when the disk is nearly full.
 - **`alarms`**: Locks the vault after the time that the person chose, forgets a sign-in after five minutes when nobody saved it, clears what was
-  copied, and tries again to sync what was not sent.
+  copied, tries again to sync what was not sent, and looks for changes in the Bitwarden account of a person who connected one.
 - **`idle`**: Locks the vault when the computer is locked, if the person chose that or a time after which it locks.
 - **`scripting`**: Looks which fields of a page are for a login, a card or an address, and fills them in when the person asks for it. Also starts Vault
   in the tabs that were open before it was installed or updated.
@@ -54,7 +55,7 @@ websites it offers to save a login, fills in the logins, cards and addresses, an
   settings, where the same press brings it back.
 - **`*://*/*`**, all sites: People have logins on any site. Vault looks for fields for logins, cards and addresses in every page, shows its icon and a
   menu at them, fills them in on a press and offers to save a login that was typed. It also offers to save and use passkeys where a website asks for one.
-  Its button shows how many logins there are for the page in front.
+  Its button shows how many logins there are for the page in front. Of a person who connected a Bitwarden account it also reads and changes the items there.
 
 ## Data
 

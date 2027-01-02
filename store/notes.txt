@@ -14,7 +14,7 @@ What runs in web pages
 - carry.js, only on https://vault.fkn.app/carry/, an empty page: carries the locked file to FKN and back, since FKN answers only websites and FKN WebExtension. It opens unseen, in Firefox in one hidden tab that stays, and in front only to sign in. FKN's other code runs in a frame of that page, as a website.
 
 Data
-- Nothing of the vault leaves the device until the person signs in to FKN for Sync. Then one locked file goes to their account. Only they can open it. The manifest names what is in it as optional data, and Firefox asks first. The file has the websites of logins and when they were saved, but no visits, so no browsing activity.
+- Nothing of the vault leaves the device until the person signs in to FKN for Sync or connects Bitwarden. Then it goes there, locked, and only they can open it. The manifest names what is in it as optional data, and Firefox asks first. It has the websites of logins and when they were saved, but no visits, so no browsing activity.
 - Does a file only the person can open count as collected data? If not, we take the optional data out.
 - Nothing typed on a page in a private window is kept.
 - The clipboard is read only to clear what Vault copied, and to see that it arrived.

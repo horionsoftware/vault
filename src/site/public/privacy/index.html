@@ -39,10 +39,19 @@
 
     <h2>At FKN, when you use Sync</h2>
     <ul>
-      <li>Your vault leaves the device only when you sign in to <a href="https://fkn.app">FKN</a> for Sync. The locked file then goes to your account there, and on to your other devices.</li>
+      <li>Your vault goes there only when you sign in to <a href="https://fkn.app">FKN</a> for Sync. The locked file then goes to your account there, and on to your other devices.</li>
       <li>It is locked before it leaves the device, with your main password and once more with the key of your FKN account. FKN cannot open it.</li>
       <li>FKN can see that your account has a file of Vault, about how large it is and when it last changed. <a href="https://fkn.app/privacy">FKN's privacy page</a> says what else it keeps about an account.</li>
       <li>Once you use Sync, Vault looks for changes at FKN each time you open it, come back to it or change something, and every 15 minutes while a change waits to be sent. FKN and Cloudflare then see the IP address of your device.</li>
+    </ul>
+
+    <h2>At Bitwarden, when you connect it</h2>
+    <ul>
+      <li>The extension can keep a Bitwarden account in step with your vault. It does so only after you entered that account in the settings and pressed <b>Synchronize</b>.</li>
+      <li>Your items then go to your account at Bitwarden, each locked with the key of that account before it leaves the device, and the items there come into your vault. <a href="https://bitwarden.com/privacy/">Bitwarden's privacy page</a> says what it keeps about an account.</li>
+      <li>The API key and the master password of that account are kept in your locked file, so they go to your other devices if you use Sync. Bitwarden gets the API key, and never the master password.</li>
+      <li>While the vault is open, the extension looks for changes there every five minutes, each time you open the popup, and when you change something. Bitwarden then sees the IP address of your device.</li>
+      <li><b>Disconnect</b> in the settings ends it. Both keep their items.</li>
     </ul>
 
     <h2>On this website</h2>

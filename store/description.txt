@@ -13,6 +13,7 @@ Where your vault is
 - On your device, in the locked file. That works with no network and with no account.
 - On your other devices too, if you sign in to FKN (https://fkn.app). The locked file then travels through your account there. FKN cannot open it.
 - Vault is also a website, https://vault.fkn.app. With Sync it has the same vault.
+- In your Bitwarden account too, if you connect one. Vault then keeps both in step.
 
 Good to know
 - Nobody can reset the main password for you, and nobody can open the vault for you.
