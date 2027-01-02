@@ -3,9 +3,11 @@ import '../weak'
 import { beforeEach, expect, test, vi } from 'vitest'
 
 import { type Memory, startAccount } from '../../src/bitwarden/account'
+import { keyOf } from '../../src/bitwarden/locks'
 import { ACCOUNT } from '../../src/bitwarden/merge'
 import { meetOnce } from '../../src/bitwarden/sync'
 import type { Device } from '../../src/vault/device'
+import { encode, random } from '../../src/vault/file'
 import type { Fields } from '../../src/vault/items'
 import { type Bitwarden, bitwarden, PASSWORD } from '../bitwarden'
 import { account, computer } from '../fakes'
@@ -67,6 +69,17 @@ const settle = async (there: Bitwarden, ...all: { meet: () => Promise<unknown> }
 
 const LOGIN = { type: 1, name: 'Bank', login: { username: 'ada', password: 'first', uris: [{ uri: 'https://bank.example', match: null }] } }
 
+test('a text that was changed, or locked with another key, does not open', async () => {
+  const [bytes, other] = [random(64), random(64)]
+  const key = await keyOf(bytes)
+  const text = encode('longer than one block, and the change is in the first one')
+  const locked = await key.lock(text)
+  expect(await key.open(locked)).toEqual(text)
+  await expect(key.open(locked.replace(/^2\.(.)/, (_, one) => `2.${one === 'A' ? 'B' : 'A'}`))).rejects.toThrow()
+  // only the half that seals is another one
+  await expect((await keyOf(new Uint8Array([...bytes.subarray(0, 32), ...other.subarray(32)]))).open(locked)).rejects.toThrow()
+})
+
 test('nothing is done before the person has seen what there is to do', async () => {
   const there = await bitwarden(tick)
   const both = await there.add(LOGIN)
@@ -86,14 +99,16 @@ test('nothing is done before the person has seen what there is to do', async () 
 
 test('a change here gets there, with nothing else touched, and the other way round', async () => {
   const { there, device, meet } = await pair()
-  const id = await there.add({ ...LOGIN, fields: [{ type: 0, name: 'PIN', value: '1' }, { type: 0, name: 'Code', value: '2' }], login: { ...LOGIN.login, autofillOnPageLoad: true } })
+  const fields = [{ type: 0, name: 'PIN', value: '1' }, { type: 0, name: 'Code', value: '2' }]
+  const long = { archivedDate: '2026-12-01T00:00:00.000Z', passwordHistory: [{ password: 'long ago', lastUsedDate: '2026-11-01T00:00:00.000Z' }] }
+  const id = await there.add({ ...LOGIN, ...long, fields, login: { ...LOGIN.login, autofillOnPageLoad: true } })
   await meet()
   expect((await shows(device))[id]).toMatchObject({ name: 'Bank', username: 'ada', password: 'first', 'site https://bank.example': true })
   const before = structuredClone(there.items.get(id)!)
   await device.set(id, { password: 'second' })
   await meet()
   const [item] = await there.list()
-  expect(item).toMatchObject({ login: { password: 'second', autofillOnPageLoad: true }, passwordHistory: [{ password: 'first' }] })
+  expect(item).toMatchObject({ login: { password: 'second', autofillOnPageLoad: true }, archivedDate: long.archivedDate, passwordHistory: [{ password: 'first' }, ...long.passwordHistory] })
   const rest = (raw: Record<string, any>) => {
     const { revisionDate: _, passwordHistory: __, login: { password: ___, passwordRevisionDate: ____, fido2Credentials: _____, ...login }, ...others } = raw
     return { ...others, login }
@@ -138,7 +153,7 @@ test('everything that a vault can have gets there and back, and then nothing dif
   expect(shop.login.uris).toEqual([
     { uri: '^https://x', match: 4 }, { uri: 'https://pay.shop.example', match: 1 }, { uri: 'https://shop.example', match: null }, { uri: 'no address', match: null },
   ].map((one) => ({ ...one, uriChecksum: expect.any(String) })))
-  expect(JSON.stringify(shop)).not.toContain('c2VjcmV0')
+  expect(JSON.stringify(there.sent), 'what a website locked with the passkey').not.toContain('"prf"')
   expect(shop.fields).toEqual([
     { name: 'Yes', value: 'true', type: 2 }, { name: 'PIN', value: '1234', type: 1 }, { name: 'PIN', value: 'the second', type: 0 }, { name: 'user', value: null, type: 3, linkedId: 100 },
   ])
@@ -385,7 +400,7 @@ test('what another device has just taken there is no new item, once FKN was hear
   const window = computer().window()
   await window.unlockFrom(fkn.fkn, MAIN)
   let heard = 0
-  const other = connect(there, window, async () => void (heard += 1, await window.sync(fkn.fkn)))
+  const other = connect(there, window, async () => (heard += 1, window.sync(fkn.fkn)))
   await other.meet()
   expect(heard, 'nothing is only on one side').toBe(0)
   await device.set('b', { name: 'B' })
@@ -395,6 +410,42 @@ test('what another device has just taken there is no new item, once FKN was hear
   await other.meet()
   expect([heard, Object.keys((await window.whole()).items).sort()]).toEqual([1, ['a', 'b', ACCOUNT]])
   expect(there.asked.slice(before).filter((asked) => !asked.startsWith('GET'))).toEqual([])
+})
+
+test('what another device took there and what came in from there are one item, and the one that somebody typed stays', async () => {
+  const fkn = account()
+  const { there, device, meet } = await pair()
+  await device.sync(fkn.fkn, null)
+  const other = connect(there, computer().window())
+  await other.device.unlockFrom(fkn.fkn, MAIN)
+  await device.set('typed', { name: 'B', password: 'first' })
+  await device.set('typed', { password: 'second' })
+  await meet()
+  // it looks before it hears of that from FKN, and takes it for an item of Bitwarden
+  await other.meet()
+  expect(Object.keys(await shows(other.device))).toEqual([(await there.list())[0]!.id])
+  for (const one of [device, other.device, device]) await one.sync(fkn.fkn)
+  for (const one of [other, { device, meet }]) {
+    await one.meet()
+    expect(Object.keys(await shows(one.device))).toEqual(['typed'])
+  }
+  expect((await device.earlier('typed')).map(({ value }) => value)).toEqual(['first'])
+  expect((await there.list()).map(({ name }) => name)).toEqual(['B'])
+  expect(await there.list(true)).toEqual([])
+})
+
+test('what was noted outlives a sync with FKN', async () => {
+  const fkn = account()
+  const { there, device, meet } = await pair({ a: { name: 'A' }, b: { name: 'B' } })
+  await device.sync(fkn.fkn, null)
+  const other = computer().window()
+  await other.unlockFrom(fkn.fkn, MAIN)
+  await other.set('c', { name: 'C' })
+  await other.sync(fkn.fkn)
+  await device.sync(fkn.fkn)
+  there.erase((await there.list())[0]!.id)
+  await meet()
+  expect([Object.keys(await shows(device)), Object.keys(await shows(device, true))]).toEqual([['b', 'c'], ['a']])
 })
 
 test('what was noted of a connection counts for that one alone', async () => {
@@ -428,6 +479,19 @@ test('what was noted of a connection counts for that one alone', async () => {
   await connect(empty, other.device).meet()
   expect(Object.values(await shows(other.device)).map(({ name }) => name).sort()).toEqual(['A2', 'B'])
   expect((await empty.list()).map(({ name }) => name)).toEqual(['A2', 'B'])
+})
+
+test('changes go one after the other, as fast as the servers take them', async () => {
+  const there = await bitwarden(tick)
+  const { device, sign } = connect(there, await begin({ a: { name: 'A' }, b: { name: 'B' }, c: { name: 'C' } }))
+  await sign()
+  await device.set(ACCOUNT, { since: 1 })
+  vi.mocked(Date.now).mockRestore()
+  const at: number[] = []
+  there.trouble = (asked) => void (asked.startsWith('POST') && at.push(Date.now()))
+  await meetOnce(device, (account) => startAccount(account, memoryOf(), 60))
+  const gaps = at.slice(1).map((time, one) => time - at[one]!)
+  expect([at.length, gaps.every((gap) => gap > 50 && gap < 200)], String(gaps)).toEqual([3, true])
 })
 
 test('whatever request fails, at any moment, the next time makes up for it', async () => {
