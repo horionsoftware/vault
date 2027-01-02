@@ -134,6 +134,23 @@ test('a button that is pressed twice goes one step back', async ({ page }) => {
   await expect(title(page)).toHaveText('Settings')
 })
 
+test('a step back that was one of a frame in the page holds up no other', async ({ page }) => {
+  await stand(page, '/?tab', {})
+  await open(page, 'Settings', 'Account security')
+  await page.evaluate(async () => {
+    const frame = document.createElement('iframe')
+    frame.srcdoc = '<p>'
+    const loaded = new Promise((done) => frame.addEventListener('load', done))
+    document.body.append(frame)
+    await loaded
+    frame.contentWindow!.history.pushState(1, '')
+  })
+  await expect(async () => {
+    await press(page, 'Back')
+    await expect(title(page)).toHaveText('Settings', { timeout: 300 })
+  }).toPass({ timeout: 5000 })
+})
+
 test('the shortcut is changed in the browser', async ({ page }) => {
   await stand(page, '/?tab', {})
   await open(page, 'Settings', 'Autofill')

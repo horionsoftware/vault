@@ -39,6 +39,9 @@ export const back = (parent = '', from = placeNow()) => {
   if (!history.state?.ours) return move(parent, true)
   // the browser does it a moment later, and a second press before that is none of its own
   goesBack = true
-  addEventListener('popstate', () => void (goesBack = false), { once: true })
+  const isBack = () => void (goesBack = false)
+  addEventListener('popstate', isBack, { once: true })
+  // the last step can have been one of a frame, and then nothing says so here
+  setTimeout(isBack, 500)
   history.back()
 }
