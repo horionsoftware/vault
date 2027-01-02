@@ -12,6 +12,9 @@ const isBackup = (file: Bytes) => {
   }
 }
 
+/** Bitwarden's `.csv`, known by the name of a column, lacks the passkeys and all that is neither a login nor a note. */
+export const isPart = (file: Bytes) => /^[^{\n]*login_uri/.test(new TextDecoder().decode(file))
+
 /**
  * By site and username, so that a new password finds its login again. Where several logins share those, all that is in a login names it, and one that was
  * changed since comes in as one more.

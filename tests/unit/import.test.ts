@@ -8,7 +8,7 @@ import { expect, test, vi } from 'vitest'
 import { toBitwarden } from '../../src/vault/bitwarden'
 import { Refused } from '../../src/vault/file'
 import { type Rule, newId, newLineId, toEntry, toFields } from '../../src/vault/entry'
-import { readExport } from '../../src/vault/import'
+import { isPart, readExport } from '../../src/vault/import'
 import type { Fields } from '../../src/vault/items'
 import { computer } from '../fakes'
 
@@ -387,6 +387,12 @@ const CSV: Record<string, [end: string, rows: string[], inside: Fields[]]> = {
 for (const [program, [end, rows, inside]] of Object.entries(CSV)) {
   test(`the list of ${program}`, async () => expect(await logins(rows.join(end))).toEqual(inside))
 }
+
+test('only the list of Bitwarden is known for what is missing in it', () => {
+  const parts = Object.entries(CSV).filter(([, [end, rows]]) => isPart(bytes(rows.join(end))))
+  expect(parts.map(([program]) => program)).toEqual(['Bitwarden', 'Bitwarden, for an organization'])
+  for (const file of [PLAIN, JSON.stringify({ items: [item(1, { notes: 'login_uri' })] }), 'name,password\nlogin_uri,pw']) expect(isPart(bytes(file))).toBe(false)
+})
 
 test('what stands in a column or an address that nobody knows is kept as a line', async () => {
   expect(await logins('name,password,url,Security Question,\nShop,pw,"https://sh op.example",First pet?,beyond\n')).toEqual([

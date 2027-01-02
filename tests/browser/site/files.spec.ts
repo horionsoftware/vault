@@ -128,6 +128,22 @@ test('what goes in comes out, and what is no export is refused', async ({ page }
   expect(backup.content.toString()).not.toContain('Bank')
 })
 
+test("the .csv of Bitwarden comes in, and it says before that what is only in the .json", async ({ page }) => {
+  const missing = page.getByText('Passkeys, cards and identities are only in the .json')
+  await begin(page)
+  await press(page, 'Import from Bitwarden or a browser')
+  await give(page, 'chrome.csv', 'name,url,username,password\nBank,https://bank.example,ada,wide-Harbor-41!')
+  await expect(page.getByText('1 item')).toBeVisible()
+  await expect(missing, 'a browser has nothing else').toHaveCount(0)
+  await open(page, 'Settings', 'Vault', 'Import')
+  await give(page, 'bitwarden.csv', 'folder,favorite,type,name,notes,fields,reprompt,archivedDate,login_uri,login_username,login_password,login_totp\n,,login,Shop,,,0,,https://shop.example,me,pw,')
+  await expect(page.getByText('1 item')).toBeVisible()
+  await expect(missing).toBeVisible()
+  await press(page, 'Import')
+  await press(page, 'Done')
+  await expect(names(page)).toHaveText(['Shop'])
+})
+
 test('a backup opens in a new browser, and brings back what was deleted', async ({ page }) => {
   const backup = await backupOf({ bank: { name: 'Bank' }, wifi: { name: 'Wi-Fi' } })
   await page.goto('/')

@@ -6,7 +6,7 @@ import { version } from '../../package.json'
 import { toBitwarden } from '../vault/bitwarden'
 import { type Rule, RULES } from '../vault/entry'
 import type { Bytes } from '../vault/file'
-import { readExport } from '../vault/import'
+import { isPart, readExport } from '../vault/import'
 import type { Fields } from '../vault/items'
 import type { Item } from '../vault/shown'
 import { addressOf, hostOf } from '../vault/tidy'
@@ -337,6 +337,7 @@ export const Import = () => {
         <Form button={found ? 'Import' : 'Open'} words={FILE_WORDS} send={found ? take : () => open(file!, password)}>
           {asks && <Field label="Its password" type="password" autocomplete="current-password" value={password} set={setPassword} keyboard />}
           {found && !asks && <p>{found === 'backup' ? 'A backup' : number(Object.values(found).filter(isLogin).length, 'item')}</p>}
+          {found && isPart(file!) && <p>Passkeys, cards and identities are only in the .json</p>}
         </Form>
       ) : (
         <div class="stack">
