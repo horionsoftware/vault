@@ -54,6 +54,9 @@ export const set = (items: Items, many: Record<string, Fields>, by: string, cloc
   return merge(items, Object.fromEntries(written))
 }
 
+/** What was typed counts in milliseconds, and a file in seconds. */
+export const isFromFile = (at: number) => at < 1e11
+
 /** For good, on every device that takes this in. What was typed elsewhere meanwhile has a stamp of its own, and stays. */
 export const erase = (items: Items, id: string): Items =>
   merge(items, { [id]: { erased: Object.values(items[id] ?? {}).flat().map(([at, by]): Write => [at, by]) } })

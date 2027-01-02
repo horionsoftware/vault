@@ -1,7 +1,7 @@
 import { fromItem, type Item as Theirs, namesHere, toItem } from '../vault/bitwarden'
 import { isThere } from '../vault/device'
 import { several } from '../vault/entry'
-import { equal, type Fields, type Item, type Items, merge, set, shown } from '../vault/items'
+import { equal, type Fields, isFromFile, type Item, type Items, merge, set, shown } from '../vault/items'
 
 /** The item of the vault that says how Vault signs in to a Bitwarden account. It is none of the list, and never goes there. */
 export const ACCOUNT = 'bitwarden'
@@ -46,10 +46,16 @@ export const meet = (item: Item, { at, fields: theirs = {} }: There, by: string,
   const ours = asThere(before)
   const here = namesHere(before)
   const names = namesOf(ours, theirs)
-  const isNew = (name: string) => !seen?.theirs || !isSame(name, theirs[name], seen.theirs[name])
+  const fieldOf = (name: string) => here.get(name as `line ${string}`) ?? name
+  /** Before both were ever compared, what was here says how it was there, since an item with the same id came in from a file of that account. */
+  const isNew = (name: string) => {
+    if (seen?.theirs) return !isSame(name, theirs[name], seen.theirs[name])
+    const all = item[fieldOf(name)] ?? []
+    return name in theirs ? !all.some(([, , value]) => isSame(name, value, theirs[name])) : !!all[0] && isFromFile(all[0][0])
+  }
   const isOurs = (name: string, now = ours) => !seen || !isSame(name, now[name], seen.ours[name])
   const writes = names.filter((name) => !isSame(name, ours[name], theirs[name]) && isNew(name)).map((name) => {
-    const field = here.get(name as `line ${string}`) ?? name
+    const field = fieldOf(name)
     const last = Math.max(...[item[field], item.erased].map((all) => all?.[0]?.[0] ?? 0))
     return [field, [[isOurs(name) ? at : Math.max(at, last + 1), by, theirs[name] ?? null]]]
   })
