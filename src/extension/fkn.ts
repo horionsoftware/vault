@@ -76,9 +76,13 @@ const openHidden = async () => {
       // with only private windows open the sign-in of the others stays, and whoever removes the vault has to hear that
       return asked[0] === 'signOut' && (await browser.tabs.get(tabId)).incognito ? { why: 'silent' } : answer
     },
-    // without the permission, which a person can take back, we may not read its address, and would not find it again. Firefox (162) keeps that from us
-    // for a moment, too, while it says that nobody answered
-    close: async () => ((await browser.permissions.contains({ origins: [page] })) ? browser.tabs.discard(tabId) : browser.tabs.remove(tabId)),
+    close: async () => {
+      // without the permission, which a person can take back, we may not read its address, and would not find it again
+      const mayRead = await browser.permissions.contains({ origins: [page] })
+      if (mayRead) await browser.tabs.discard(tabId)
+      // and Firefox (162) can lose the address itself when it unloads a page that nobody answered for
+      if (!mayRead || (await browser.tabs.get(tabId)).url !== address) await browser.tabs.remove(tabId)
+    },
   }
 }
 

@@ -116,26 +116,26 @@ for (const name of ['chrome', 'firefox'] as const) {
         expect((await hidden()).map(({ id }) => id)).toEqual([tab?.id])
       })
 
-      test('one hidden tab is kept and unloaded, also after an error in it, and after the person went to it', async () => {
+      test('never more than one hidden tab is there, and it is kept and unloaded, also after the person went to it', async () => {
         const before = await device.evaluate('browser.tabs.getCurrent()')
+        // before the first page that comes, which stays in the browser. Firefox (162) can lose the address of the tab with the error, and then the tab goes
         network.gone.push('vault.fkn.app')
         expect(await device.ask('sync')).toEqual(silent)
-        const [tab] = await hidden()
-        expect(tab?.discarded).toBe(true)
-        // Firefox (162) keeps the address of a page with an error from us for a moment, and whoever syncs again within it gets a second tab
-        await expect.poll(() => device.evaluate(`browser.tabs.query({ url: 'https://vault.fkn.app/carry/*' }).then(({ length }) => length)`)).toBe(1)
+        expect((await hidden()).filter(({ discarded }) => !discarded)).toEqual([])
         network.gone.pop()
         const works = async () => {
           expect(await device.ask('sync')).toEqual(signedOut)
-          expect((await hidden()).map(({ id, discarded }) => [id, discarded])).toEqual([[tab?.id, true]])
+          const all = await hidden()
+          expect(all.map(({ discarded }) => discarded)).toEqual([true])
+          return all[0]!.id
         }
-        await works()
-        await goTo(tab?.id)
+        const id = await works()
+        await goTo(id)
         // while it comes back it has no address for some milliseconds, and nobody would know it as ours
-        const back = `browser.tabs.get(${tab?.id}).then(({ discarded, status, url }) => !discarded && status === 'complete' && url)`
+        const back = `browser.tabs.get(${id}).then(({ discarded, status, url }) => !discarded && status === 'complete' && url)`
         await expect.poll(() => device.evaluate(back)).toContain('/carry/')
         await goTo(before.id)
-        await works()
+        expect(await works()).toBe(id)
       })
 
       test('a hidden tab that goes elsewhere in the middle of a sync ends that one, and not the next', async () => {
