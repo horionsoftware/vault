@@ -1,13 +1,16 @@
 import { fromItem, type Item, toField, toItem } from '../vault/bitwarden'
-import { type Line, type Rule, RULES } from '../vault/entry'
-import { type Bytes, encode, random } from '../vault/file'
+import { type Line, type Rule, RULES, typeOf } from '../vault/entry'
+import { encode, random } from '../vault/file'
 import { equal, type Fields } from '../vault/items'
 import { counted, type Passkey } from '../vault/passkey'
 import { ADDRESS, lineIds, tidy } from '../vault/tidy'
-import { type Key, keyOf } from './locks'
+import { type Key, keyOf, seal, unseal } from './locks'
 import { asThere, type There } from './merge'
 
-/** An item as the account has it: its texts are locked, and its numbers, ticks and dates are not. */
+/**
+ * An item as the account has it. In an old account each of its texts is locked, and its numbers, ticks and dates are not. In a new one nearly all of it is one
+ * sealed piece, `data`, and the places of its texts are empty. An account can have some of both, and a change leaves each in its form.
+ */
 export type Raw = {
   id: string
   revisionDate: string
@@ -16,10 +19,15 @@ export type Raw = {
   organizationId?: string | null
   /** The item's own key, locked with that of the account. Not every item has one. */
   key?: string | null
+  name?: string | null
+  data?: string | null
   [name: string]: unknown
 }
 /** The same, opened. */
 type Open = Item & { passwordHistory?: { password: string, lastUsedDate: string }[] | null, login?: Item['login'] & { passwordRevisionDate?: string | null } }
+
+/** What is inside a sealed one. The word `type` says under which name an `Open` one has the others beside it. */
+type Content = { typeData: { type: string, fido2Credentials?: object[], [name: string]: unknown }, [name: string]: unknown }
 
 /**
  * What a server says of an item, and must not hear back: with `data` it takes that text and nothing else. All other names go back with a change, also those
@@ -46,24 +54,64 @@ const walk = async (value: unknown, work: (text: string) => Promise<string>): Pr
   if (!value || typeof value !== 'object') return value
   return Object.fromEntries(await Promise.all(Object.entries(value).map(async ([name, one]) => [name, await walk(one, work)])))
 }
-const open = async (locked: object, key: Key) => (await walk(locked, async (text) => new TextDecoder().decode(await key.open(text)))) as Open
+const openEach = async (raw: object, key: Key) => (await walk(raw, async (text) => new TextDecoder().decode(await key.open(text)))) as Open
 
 /** Locks what differs from how it `was`, and leaves everything else as it came. Dates and the id of a folder stay readable. */
-const seal = async (now: unknown, key: Key, was?: unknown, locked?: unknown): Promise<unknown> => {
-  if (was !== undefined && equal(now, was)) return locked
-  if (typeof now === 'string') return key.lock(encode(now))
+const lockEach = async (now: unknown, key: Key, was?: unknown, raw?: unknown): Promise<unknown> => {
+  if (was !== undefined && equal(now, was)) return raw
+  if (typeof now === 'string') return key.lock(now)
   if (!now || typeof now !== 'object') return now
   const inside = (name: string, one: unknown) =>
-    (/Date$|^folderId$/.test(name) ? one : seal(one, key, (was as Record<string, unknown>)?.[name], (locked as Record<string, unknown>)?.[name]))
+    (/Date$|^folderId$/.test(name) ? one : lockEach(one, key, (was as Record<string, unknown>)?.[name], (raw as Record<string, unknown>)?.[name]))
   const all = await Promise.all(Object.entries(now).map(async ([name, one]) => [name, await inside(name, one)] as const))
   return Array.isArray(now) ? all.map(([, one]) => one) : Object.fromEntries(all)
 }
 
 /** The servers take whatever is locked, and nobody gets back what was locked wrongly. So it is opened once before it goes. */
-const sealed = async (now: Open, key: Key, was?: Open, locked?: object) => {
-  const all = (await seal(now, key, was, locked)) as object
-  if (!equal(await open(all, key), now)) throw new Error('the locked item does not open as it was')
+const check = (opened: unknown, now: unknown) => {
+  if (!equal(opened, now)) throw new Error('the locked item does not open as it was')
+}
+const locked = async (now: Open, key: Key, was?: Open, raw?: object) => {
+  const all = (await lockEach(now, key, was, raw)) as object
+  check(await openEach(all, key), now)
   return all
+}
+
+/** What has another name inside the seal. */
+const RENAMED: Record<string, string[]> = { secureNote: ['type', 'secureNoteType'], sshKey: ['keyFingerprint', 'fingerprint'] }
+const rename = (of: object, [before, after]: string[] = []) => Object.fromEntries(Object.entries(of).map(([name, one]) => [name === before ? after! : name, one]))
+
+const isSealed = ({ name }: Raw) => typeof name !== 'string'
+const unfold = (raw: Raw, { name, notes, fields, passwordHistory, typeData: { type: kind, ...own } }: Content) => {
+  // a number and a tick there, and text everywhere else
+  const passkeys = (own.fido2Credentials as Passkey[] | undefined)?.map((one) => ({ ...one, counter: String(one.counter), discoverable: String(one.discoverable) }))
+  return { ...parts(raw), name, notes, fields, passwordHistory, [kind]: { ...rename(own, RENAMED[kind]?.toReversed()), fido2Credentials: passkeys } } as unknown as Open
+}
+/** Bitwarden's programs cannot open any of a sealed item in which a name, a part of a key, a list or a tick is `null`. */
+const fold = (item: Open, kind: string, before?: Content): Content => {
+  const own = rename(item[kind as keyof Open] as object, RENAMED[kind])
+  return {
+    ...before,
+    name: item.name ?? '',
+    notes: item.notes,
+    fields: item.fields,
+    passwordHistory: item.passwordHistory,
+    typeData: {
+      type: kind,
+      ...own,
+      ...(kind === 'sshKey' && Object.fromEntries(['privateKey', 'publicKey', 'fingerprint'].map((part) => [part, own[part] ?? '']))),
+      fido2Credentials: item.login?.fido2Credentials?.map((one) => ({ ...one, counter: Number(one.counter), discoverable: one.discoverable === 'true' })),
+    },
+  }
+}
+
+/** What stays readable beside the sealed piece. */
+const BESIDE = ['type', 'folderId', 'favorite', 'reprompt', 'archivedDate'] as (keyof Open)[]
+const sealed = async (now: Open, kind: string, key: Key, before?: Content) => {
+  const content = fold(now, kind, before)
+  const data = await seal(content, key)
+  check(await unseal(data, key), content)
+  return { ...Object.fromEntries(BESIDE.map((name) => [name, now[name]])), data }
 }
 
 /** Bitwarden's programs leave out a website without the right sum beside it, and lose it for good when they save the item. */
@@ -73,19 +121,22 @@ const summed = async (item: Open): Promise<Open> => {
   return uris.length ? { ...item, login: { ...item.login, uris } } : item
 }
 
+/** Bitwarden's programs cannot open an item with a passkey that lacks one of these. */
+const WHOLE = { counter: '0', discoverable: 'false', creationDate: '1970-01-01T00:00:00.000Z' }
 /** The secret behind what a website locks with a passkey has no place there. */
 const bare = (passkey: Passkey): Passkey => {
   const { prf: _, ...others } = counted(passkey)
-  return others
+  return { ...WHOLE, ...others }
 }
 
 /** An item there, for a comparison. Without fields when it belongs to others, or does not open. `folders` has the names by their ids. */
 export const read = async (raw: Raw, account: Key, folders: Map<string | undefined, string>): Promise<There> => {
   const one = { id: raw.id, at: Date.parse(raw.revisionDate) }
-  // the newest accounts have an item as one locked piece, and nothing in the places where its texts were. And of a shared one sometimes only a part comes
-  if (raw.organizationId || raw.partialData || typeof raw.name !== 'string') return one
+  // of a shared one sometimes only a part comes
+  if (raw.organizationId || raw.partialData) return one
   try {
-    const fields = fromItem(await open(parts(raw), await keyFor(raw, account)), folders)
+    const key = await keyFor(raw, account)
+    const fields = fromItem(isSealed(raw) ? unfold(raw, await unseal(raw.data!, key)) : await openEach(parts(raw), key), folders)
     const passkeys = Object.entries(fields).filter(([name]) => name.startsWith('passkey '))
     return { ...one, fields: { ...asThere({ ...fields, deleted: !!raw.deletedDate }), ...Object.fromEntries(passkeys), ...(!!fields.bitwarden && { bitwarden: fields.bitwarden }) } }
   } catch {
@@ -147,16 +198,24 @@ const put = (item: Open, send: Fields, type: string, folders: Map<string, string
 /** What to send for an item that is there, so that it has what is new here. */
 export const change = async (raw: Raw, send: Fields, type: string, account: Key, folders: Map<string, string>) => {
   const key = await keyFor(raw, account)
-  const was = await open(parts(raw), key)
-  const now = await sealed(await summed(put(was, send, type, folders)), key, was, parts(raw))
-  return { ...now, key: raw.key ?? null, lastKnownRevisionDate: raw.revisionDate }
+  const beside = { key: raw.key ?? null, lastKnownRevisionDate: raw.revisionDate }
+  if (isSealed(raw)) {
+    const content: Content = await unseal(raw.data!, key)
+    const now = put(unfold(raw, content), send, type, folders)
+    return { ...parts(raw), ...(await sealed(now, content.typeData.type, key, content)), ...beside }
+  }
+  const was = await openEach(parts(raw), key)
+  return { ...(await locked(await summed(put(was, send, type, folders)), key, was, parts(raw))), ...beside }
 }
 
 /** What to send for an item that is not there yet. It gets a key of its own, as Bitwarden's programs do it. */
 export const make = async (fields: Fields, account: Key, folders: Map<string, string>) => {
-  const secret: Bytes = random(64)
-  const { id: _, ...item } = toItem('', { ...asThere(fields), bitwarden: fields.bitwarden }, folders.get(fields.folder as string)) as Open
+  const secret = random(64)
+  const key = await keyOf(secret)
+  const all = { ...asThere(fields), bitwarden: fields.bitwarden }
+  const { id: _, ...item } = toItem('', all, folders.get(fields.folder as string)) as Open
   const { login } = item
   const whole = { ...item, ...(login && { login: { ...login, fido2Credentials: (login.fido2Credentials ?? []).map(bare) } }) }
-  return { ...(await sealed(await summed(whole), await keyOf(secret))), key: await account.lock(secret) }
+  const kind = 'secureNote' in item ? 'secureNote' : typeOf(all)
+  return { ...(account.isNew ? await sealed(whole, kind, key) : await locked(await summed(whole), key)), key: await account.lock(secret) }
 }

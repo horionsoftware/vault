@@ -126,7 +126,8 @@ export const fromBitwarden = async (file: Plain | Locked, password: string) => {
 
 export const toField = ({ name, value, hidden, type }: Omit<Line, 'id'>, kind: string): Field => {
   const [first, parts] = LINKS[kind] ?? [0, []]
-  if (type === 'linked') return { name, value: null, type: LINKED, linkedId: first + parts.indexOf(value) }
+  // Bitwarden's programs open no item with a number that stands for nothing
+  if (type === 'linked') return { name, value: null, type: LINKED, linkedId: parts.includes(value) ? first + parts.indexOf(value) : null }
   return { name, value, type: type === 'checkbox' ? CHECKBOX : hidden ? HIDDEN : TEXT }
 }
 

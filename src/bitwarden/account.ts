@@ -1,4 +1,4 @@
-import { type Bytes, encode, join, Refused } from '../vault/file'
+import { Refused } from '../vault/file'
 import type { Fields } from '../vault/items'
 import { Unreached } from '../vault/vault'
 import { change, make, type Raw, read } from './item'
@@ -93,18 +93,17 @@ export const startAccount = (account: Account, memory: { read: () => Promise<Mem
   /** The account's key, opened with the main password as often as it is another one, since that is slow. */
   const keyIn = async ({ kdf, salt, masterKeyEncryptedUserKey: locked }: { kdf: Slow, salt: string, masterKeyEncryptedUserKey: string }) => {
     const kept = await memory.read()
-    if (kept.locked === locked) return Uint8Array.fromHex(kept.key!)
+    if (kept.locked === locked) return keyOf(Uint8Array.fromHex(kept.key!))
     const main = await mainKey(account.password, salt.trim().toLowerCase(), kdf)
     const bytes = await main.open(locked).catch(() => {
       throw new Refused('password')
     })
-    // accounts since November 2026 have another kind of key, and older ones get it some day
-    if (bytes.length !== 64) throw new Refused('newer')
+    const opened = await keyOf(bytes).catch(() => {
+      throw new Refused('newer')
+    })
     await memory.write({ locked, key: bytes.toHex() })
-    return bytes
+    return opened
   }
-  /** What a key is called: its sum in the form of RFC 9679. */
-  const nameOf = async (bytes: Bytes) => new Uint8Array(await crypto.subtle.digest('SHA-256', join(new Uint8Array([0xa2, 1, 4, 0x20, 0x58, 64]), bytes)), 0, 16).toHex()
 
   /** What came back of an item that was written. */
   const came = async (raw: Raw) => {
@@ -119,9 +118,10 @@ export const startAccount = (account: Account, memory: { read: () => Promise<Mem
       const { profile, ciphers, folders, userDecryption } = await ask('/sync?excludeDomains=true')
       // a server in trouble can answer with nothing in it, and that would look as if everything was deleted
       if (!profile?.id || !Array.isArray(ciphers) || !userDecryption?.masterPasswordUnlock) throw new Unreached('silent')
-      const bytes = await keyIn(userDecryption.masterPasswordUnlock)
-      key = await keyOf(bytes)
-      whose = { encryptedFor: profile.id, encryptedByKeyId: await nameOf(bytes) }
+      // this number goes up once Bitwarden's programs take something only in a newer form
+      if (profile.accountKeys?.securityState?.securityVersion > 2) throw new Refused('newer')
+      key = await keyIn(userDecryption.masterPasswordUnlock)
+      whose = { encryptedFor: profile.id, encryptedByKeyId: key.id }
       const named = (folders as { id: string, name: string }[]).map(async ({ id, name }) => [id, new TextDecoder().decode(await key.open(name))] as const)
       names = new Map(await Promise.all(named))
       raws = new Map((ciphers as Raw[]).map((raw) => [raw.id, raw]))
@@ -146,7 +146,7 @@ export const startAccount = (account: Account, memory: { read: () => Promise<Mem
     restore: (ids: string[]) => ask('/ciphers/restore', 'PUT', { ids }),
     move: (all: string[], folder?: string) => ask('/ciphers/move', 'PUT', { ids: all, folderId: folder ? ids().get(folder) : null }),
     addFolder: async (name: string) => {
-      const { id } = await ask('/folders', 'POST', { name: await key.lock(encode(name)) })
+      const { id } = await ask('/folders', 'POST', { name: await key.lock(name) })
       names.set(id, name)
     },
     dropFolder: (name: string) => ask(`/folders/${ids().get(name)}`, 'DELETE'),
