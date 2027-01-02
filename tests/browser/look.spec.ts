@@ -80,6 +80,9 @@ const walk = (name: string, formats: Format[], way: (page: Page, look: Look, for
             .filter((one) => one.checkVisibility() && one.getBoundingClientRect().right > one.closest('.card')!.getBoundingClientRect().right)
             .map((one) => one.outerHTML.slice(0, 80)))
         expect.soft(out, `${screen}: something stands out of its card`).toEqual([])
+        const cut = await page.evaluate(() =>
+          [...document.querySelectorAll('.rows > li, .lines > li')].filter((one) => one.checkVisibility() && one.scrollHeight > one.clientHeight).map((one) => one.outerHTML.slice(0, 80)))
+        expect.soft(cut, `${screen}: a line is higher than its place`).toEqual([])
         const aside = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.front')].map((one) => one.offsetWidth - one.clientWidth))
         expect.soft(aside.filter(Boolean), `${screen} keeps room free for a scrollbar, which a Mac does not have`).toEqual([])
         const { width, height } = page.viewportSize()!

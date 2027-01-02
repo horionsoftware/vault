@@ -11,11 +11,9 @@ import { useConfirm, useCopyOf, useDelete, useFill } from './fill'
 import { FolderName } from './folders'
 import { useHere } from './here'
 import { copiesOf, Face, TYPES, typeOf, websiteOf } from './kinds'
+import { Long } from './long'
 import { Choice, Corner, Menu, Press, Title, useAct } from './parts'
 import { Line } from './sync'
-
-/** More than any screen shows. The next ones come when somebody scrolls that far. All 3,000 at once would hold up a letter in the search for 0.2 s. */
-const ROWS = 100
 
 /** Opens the form of a new item, or goes on with one that was left unfinished here. */
 export const useAdd = () => {
@@ -40,7 +38,6 @@ export const List = ({ isAlone, isAway }: { isAlone: boolean, isAway: boolean })
   const confirm = useConfirm()
   const add = useAdd()
   const [query, setQuery] = useState(left?.query ?? '')
-  const [rows, setRows] = useState(ROWS)
   const search = useRef<HTMLInputElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const { folder, type } = filter
@@ -54,7 +51,6 @@ export const List = ({ isAlone, isAway }: { isAlone: boolean, isAway: boolean })
   }, [isAlone])
   useLayoutEffect(() => {
     body.current!.scrollTop = 0
-    setRows(ROWS)
     leave?.({ query, folder, type })
   }, [query, filter])
 
@@ -99,7 +95,7 @@ export const List = ({ isAlone, isAway }: { isAlone: boolean, isAway: boolean })
       }}
     >
       <summary><h2>{name}</h2><span>{inside.length}</span><ChevronDown aria-hidden /></summary>
-      <Rows items={inside.slice(0, rows)} chosen={chosen} open={open} />
+      <Rows items={inside} chosen={chosen} open={open} />
     </details>
   )
 
@@ -165,34 +161,24 @@ export const List = ({ isAlone, isAway }: { isAlone: boolean, isAway: boolean })
           </div>
         )}
       </div>
-      <div
-        class="body list"
-        ref={body}
-        onScroll={({ currentTarget: { scrollTop, scrollHeight, clientHeight } }) => {
-          if (rows < found.length && scrollHeight - scrollTop < 3 * clientHeight) setRows(rows + ROWS)
-        }}
-      >
+      <div class="body list" ref={body}>
         <Line />
-        {query ? section('all', 'Search results', found) : (
-          <>
-            {page && !isBlocked(blocked, page.href) && all.length > 0 && (
-              <div class="group">
-                <div class="heading"><h2>Autofill suggestions</h2><span>{suggestions.length}</span></div>
-                {[['login', ''], ['card', 'Cards'], ['identity', 'Identities']].map(([type, name]) => {
-                  const inside = suggestions.filter(({ entry }) => entry.type === type)
-                  return inside.length > 0 && (
-                    <>
-                      {name && inside.length < suggestions.length && <h3>{name}</h3>}
-                      <Rows items={inside} fills open={open} />
-                    </>
-                  )
-                })}
-              </div>
-            )}
-            {section('favourites', 'Favorites', favourites)}
-            {section('all', isFiltered ? 'Items' : 'All items', found)}
-          </>
+        {!query && page && !isBlocked(blocked, page.href) && all.length > 0 && (
+          <div class="group">
+            <div class="heading"><h2>Autofill suggestions</h2><span>{suggestions.length}</span></div>
+            {[['login', ''], ['card', 'Cards'], ['identity', 'Identities']].map(([type, name]) => {
+              const inside = suggestions.filter(({ entry }) => entry.type === type)
+              return inside.length > 0 && (
+                <>
+                  {name && inside.length < suggestions.length && <h3>{name}</h3>}
+                  <Rows items={inside} fills open={open} />
+                </>
+              )
+            })}
+          </div>
         )}
+        {!query && section('favourites', 'Favorites', favourites)}
+        {section('all', query ? 'Search results' : isFiltered ? 'Items' : 'All items', found)}
         {!all.length && (
           <div class="stack none">
             <p>Your vault is empty</p>
@@ -220,11 +206,11 @@ const Rows = ({ items, chosen, fills = false, open }: { items: Item[], chosen?: 
   const { host: { vault } } = useHere()
   const { fill } = useFill()
   return (
-    <ul class="rows">
-      {items.map((item) => {
+    <Long items={items} chosen={chosen}>
+      {(item) => {
         const website = websiteOf(item.entry)
         return (
-          <li key={item.id} class={item === chosen ? 'chosen' : undefined}>
+          <>
             <button type="button" class="row" title={fills ? 'Autofill' : undefined} onClick={() => void (fills ? fill(item) : open(item))}>
               <Face item={item} />
               <span><b>{item.name}</b>{item.detail && <small>{item.detail}</small>}</span>
@@ -237,10 +223,10 @@ const Rows = ({ items, chosen, fills = false, open }: { items: Item[], chosen?: 
             )}
             <Copies item={item} />
             <More item={item} fills={fills} open={open} />
-          </li>
+          </>
         )
-      })}
-    </ul>
+      }}
+    </Long>
   )
 }
 

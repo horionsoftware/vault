@@ -7,7 +7,7 @@ export const kept = (page: Page) =>
   page.evaluate(async () => Object.fromEntries((await standIn.vault.list()).filter(({ deleted }) => !deleted).map(({ id, fields }) => [id, fields])))
 
 /** One of the list, such as `Favorites`. */
-export const section = (page: Page, name: string) => page.locator('.group', { has: page.getByRole('heading', { name, exact: true }) })
+export const section = (page: Page, name: string | RegExp) => page.locator('.group', { has: page.getByRole('heading', { name, exact: true }) })
 export const namesIn = (page: Page, name: string) => section(page, name).locator('.row b')
 /** An item can stand in two sections, and has its menus in both. */
 export const chooseIn = async (within: Locator, menu: string, name: string) => {

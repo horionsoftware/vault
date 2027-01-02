@@ -15,6 +15,7 @@ import { useConfirm, useDelete } from './fill'
 import { FILE_WORDS, number, useHere, whyOf } from './here'
 import type { Host, Settings as Choices } from './host'
 import { Face } from './kinds'
+import { Long } from './long'
 import { Ask, Check, Choose, Corner, Dialog, download, Field, Form, Pick, Press, Refusal, Screen, Secret, useAct, useWork } from './parts'
 import { forgetPasskey, makePasskey } from './passkey'
 import { back } from './place'
@@ -380,18 +381,18 @@ export const Trash = () => {
       foot={deleted.length > 0 && <button type="button" class="danger" onClick={() => void empty()}>Empty the trash</button>}
     >
       {!deleted.length && <p class="none">Nothing in the trash</p>}
-      <ul class="rows">
-        {deleted.map((item) => (
-          <li key={item.id}>
+      <Long items={deleted}>
+        {(item) => (
+          <>
             <button type="button" class="row" onClick={async () => (await confirm(item.entry)) && go(`item/${item.id}`)}>
               <Face item={item} />
               <span><b>{item.name}</b>{item.detail && <small>{item.detail}</small>}</span>
             </button>
             <Press icon={RotateCcw} label="Restore" of={item.name} onClick={() => void restore(item)} />
             <Press icon={Trash2} label="Delete" of={item.name} class="icon danger" onClick={async () => (await confirm(item.entry)) && remove(item)} />
-          </li>
-        ))}
-      </ul>
+          </>
+        )}
+      </Long>
     </Screen>
   )
 }

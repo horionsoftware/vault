@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 import type { Fields } from '../../../src/vault/items'
 import { choose, field, names, open, press, search, stand, test, title } from '../hands'
@@ -22,6 +22,7 @@ test.describe('beside a web page', () => {
     await expect(namesIn(page, 'Autofill suggestions'), 'another host of the same owner comes last').toHaveText(['Shop', 'Shop, work', 'Shop seller', 'Debit card', 'Me'])
     await expect(page.getByRole('heading', { level: 3 })).toHaveText(['Cards', 'Identities'])
     await expect(namesIn(page, 'Favorites'), 'without what stands above').toHaveText(['Bank'])
+    await scroll(page, 1e6)
     await expect(namesIn(page, 'All items')).toHaveText(['Bank', 'Cinema', 'Debit card', /./, /./, /./, /./, /./, 'Me', /./, /./, 'Server', 'Shop', 'Shop seller', 'Shop, work', 'Trains', 'Wi-Fi'])
     await expect(page.locator('.group > :is(.heading, summary)')).toHaveText(['Autofill suggestions5', 'Favorites1', 'All items17'])
 
@@ -262,20 +263,110 @@ test('the arrows go through the rows, and what somebody types goes to the search
   await expect(search(page), 'the only row is the one that Enter takes').toBeFocused()
 })
 
-test('every row comes into sight, and the list stays where it was', async ({ page }) => {
-  const many = Object.fromEntries(Array.from({ length: 250 }, (_, at) => [`many ${at}`, { name: `Login ${at}`, password: 'made up' }]))
-  await stand(page, '/?tab', { ...LOGINS, ...many })
+const many = (count: number, more?: Fields) => Object.fromEntries(Array.from({ length: count }, (_, at) => [`many ${at}`, { name: `Login ${at}`, password: 'made up', ...more }]))
+const scroll = (page: Page, to: number) => page.locator('.body').last().evaluate((body, to) => void (body.scrollTop = to), to)
+/** What shows of the long list with that name: the place and the name of each row, from the top. */
+const inSight = (page: Page, name: string | RegExp) =>
+  section(page, name).locator('li').evaluateAll((rows) => {
+    const body = rows[0]!.closest('.body')!.getBoundingClientRect()
+    const isSeen = (row: Element) => row.getBoundingClientRect().bottom > body.top && row.getBoundingClientRect().top < body.bottom
+    return rows.filter(isSeen).map((row) => [Number(row.ariaPosInSet), row.querySelector('b')!.textContent] as const)
+  })
+
+test('of a long list only the rows around those that show are in the page, and each comes into sight', async ({ page }) => {
+  await stand(page, '/?tab', { ...LOGINS, ...many(250) })
   await page.setViewportSize(PHONE)
-  await expect(async () => {
-    await page.locator('.body.list').evaluate((list) => list.scrollTo(0, list.scrollHeight))
-    await expect(names(page).last()).toHaveText('Wi-Fi', { timeout: 200 })
-    await expect(names(page).last()).toBeInViewport({ timeout: 200 })
-  }).toPass()
-  await expect(names(page)).toHaveCount(264)
+  const rows = section(page, 'All items').locator('li')
+  await expect(rows.first()).toHaveAttribute('aria-setsize', '264')
+  const seen = new Map<number, string | null>()
+  for (let top = 0; seen.size < 264 && top < 264 * 80; top += 500) {
+    await scroll(page, top)
+    // none is missing between the first and the last one that show, and they fill the screen
+    const shows = async () => (await inSight(page, 'All items')).map(([place]) => place)
+    await expect.poll(async () => (await shows()).length, `at ${top}`).toBeGreaterThan(top ? 9 : 7)
+    const places = await shows()
+    expect(places).toEqual(places.map((_, at) => places[0]! + at))
+    for (const [place, name] of await inSight(page, 'All items')) seen.set(place, name)
+    expect(await rows.count()).toBeLessThan(60)
+  }
+  const names = Object.values({ ...LOGINS, ...many(250) }).map(({ name }) => name as string)
+  expect([...seen.values()]).toEqual(names.sort(new Intl.Collator(undefined, { numeric: true }).compare))
+
+  await scroll(page, 0)
+  await expect.poll(async () => (await inSight(page, 'All items')).length).toBeLessThan(15)
+  await page.setViewportSize({ width: 390, height: 3000 })
+  await expect.poll(async () => (await inSight(page, 'All items')).length, 'the window is higher now').toBeGreaterThan(40)
+})
+
+test('the list stays where it was while somebody looks at an item', async ({ page }) => {
+  await stand(page, '/?tab', { ...LOGINS, ...many(250) })
+  await page.setViewportSize(PHONE)
+  await scroll(page, 1e6)
+  await expect(names(page).last()).toHaveText('Wi-Fi')
+  await expect(names(page).last()).toBeInViewport()
   await names(page).last().click()
   await expect(title(page)).toHaveText('View note')
   await page.goBack()
   await expect(names(page).last()).toBeInViewport()
+})
+
+test('the keyboard goes on from the row that somebody was in, however far they scrolled since', async ({ page }) => {
+  await stand(page, '/?tab', { ...LOGINS, ...many(250) })
+  await page.setViewportSize(PHONE)
+  const row = (name: string) => page.getByRole('button', { name, exact: true })
+  const goAway = async () => {
+    await scroll(page, 9000)
+    await expect.poll(async () => (await inSight(page, /./))[0]?.[0]).toBeGreaterThan(100)
+  }
+  for (const [words, first] of [['login', 'Login 1'], ['', 'Bank 40291177']] as const) {
+    await search(page).fill(words)
+    await goAway()
+    await page.keyboard.press('ArrowDown')
+    await expect(row(first), 'out of the search').toBeFocused()
+    await expect(row(first)).toBeInViewport()
+  }
+  for (let presses = 0; presses < 8; presses += 1) await page.keyboard.press('ArrowDown')
+  for (const [key, next] of [['ArrowDown', 'Login 3'], ['ArrowUp', 'Login 2'], ['ArrowUp', 'Login 1']] as const) {
+    await goAway()
+    await page.keyboard.press(key)
+    await expect(row(next)).toBeFocused()
+    await expect(row(next)).toBeInViewport()
+  }
+  await goAway()
+  await page.keyboard.type('login 24')
+  await expect(search(page)).toHaveValue('login 24')
+  await expect.poll(() => inSight(page, 'Search results'), 'from the top').toEqual(expect.arrayContaining([[1, 'Login 24'], [2, 'Login 124'], [3, 'Login 224']]))
+})
+
+test('the arrows get from one long section to the next, and what comes up when one closes is there', async ({ page }) => {
+  await stand(page, '/?tab', { ...LOGINS, ...many(60, { favourite: true }) })
+  await page.setViewportSize(PHONE)
+  const row = (within: string, name: string) => section(page, within).getByRole('button', { name, exact: true })
+  await page.keyboard.press('ArrowDown')
+  await expect(row('Favorites', 'Login 0')).toBeFocused()
+  await row('Favorites', 'Login 59').focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(row('All items', 'Bank 40291177')).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(row('Favorites', 'Login 59')).toBeFocused()
+  await scroll(page, 0)
+  await page.getByRole('heading', { name: 'Favorites' }).click()
+  await expect.poll(async () => (await inSight(page, 'All items')).map(([place]) => place)).toEqual(expect.arrayContaining([1, 2, 3, 4, 5, 6, 7, 8]))
+})
+
+test('the trash can be long, too', async ({ page }) => {
+  await stand(page, '/?tab', { ...LOGINS, ...many(120, { deleted: true }) })
+  await page.setViewportSize(PHONE)
+  await open(page, 'Settings', 'Vault', 'Trash (120)')
+  const rows = page.locator('.screen').last().locator('li')
+  expect(await rows.count()).toBeLessThan(60)
+  await scroll(page, 1e6)
+  await expect(rows.last()).toContainText('Login 119')
+  await expect(rows.nth(-5)).toContainText('Login 115')
+  await expect(rows.nth(-5)).toBeInViewport()
+  await press(page, 'Restore, Login 117')
+  await expect(toast(page)).toHaveText('Restored')
+  await expect(rows.nth(-3)).toContainText('Login 116')
 })
 
 /** Two folders, one inside of the other, and something in no folder. */
